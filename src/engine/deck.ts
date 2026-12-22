@@ -1,0 +1,229 @@
+import * as THREE from 'three';
+import { getCardType, resolveData, resolveTimelineSpec } from '../cards';
+import type { CardType } from '../cards/types';
+import { createCard, type Card } from './card';
+import { clamp01 } from './ease';
+import { FACE_H, FACE_W, drawBack, makeFaceCanvas, toTexture } from './faces';
+import { CARD_H, CARD_W, FOV, computeLayout, groundZ } from './layout';
+import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
+import { buildTimeline, type Timeline } from './timeline';
+import type { DeckSpec } from './types';
+
+const DEFAULT_BG = '#e7e4df';
+
+const luminance = (hex: string): number => {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+};
+
+/** A card's front face: a canvas redrawn as a pure function of local time, uploaded when it changes. */
+interface Face {
+  type: CardType<Record<string, unknown>>;
+  data: Record<string, unknown>;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  tex: THREE.CanvasTexture;
+  prepared: unknown;
+  duration: number;
+  lastKey: number;
+}
+
+/**
+ * The whole composition: cards in a 3D scene plus a screen-space overlay. Everything is a pure
+ * function of `t`, so live preview and frame-by-frame export share this path.
+ * Call `prepare()` once (loads images) before the first `render`.
+ */
+export class DeckScene {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(FOV, 9 / 16, 0.1, 100);
+  private readonly cards: Card[];
+  private readonly faces: Face[];
+  private readonly overlay = new Overlay();
+  private timeline!: Timeline;
+  private width = 0;
+  private height = 0;
+  private ready = false;
+
+  constructor(
+    private readonly spec: DeckSpec,
+    maxAniso: number,
+  ) {
+    const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
+    this.scene.background = new THREE.Color(bg);
+    this.overlay.colors = luminance(bg) < 0.45 ? DARK_SHELL : LIGHT_SHELL;
+
+    this.faces = spec.cards.map((c) => {
+      const type = getCardType(c.type);
+      const data = resolveData(c);
+      const { canvas, ctx } = makeFaceCanvas();
+      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), lastKey: NaN };
+    });
+
+    this.cards = spec.cards.map((c, i) => {
+      const face = this.faces[i];
+      let sticker: Parameters<typeof createCard>[0]['sticker'];
+      const sp = face.type.sticker;
+      if (sp) {
+        const rect = sp.rect(face.data);
+        const sc = document.createElement('canvas');
+        sc.width = rect.w;
+        sc.height = rect.h;
+        const sctx = sc.getContext('2d')!;
+        sp.draw(sctx, rect.w, rect.h, face.data, c.theme);
+        const tex = new THREE.CanvasTexture(sc);
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.anisotropy = maxAniso;
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        sticker = { texture: tex, rect, faceW: FACE_W, faceH: FACE_H };
+      }
+      const card = createCard({
+        width: CARD_W,
+        height: CARD_H,
+        radius: 0.2,
+        depth: 0.07,
+        front: face.tex,
+        backOverlay: drawBack(c.back, maxAniso, `${spec.header.brand} ${spec.header.suffix}`.trim()),
+        sticker,
+      });
+      this.scene.add(card.group);
+      return card;
+    });
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 80),
+      new THREE.ShadowMaterial({ color: 0x3a312a, opacity: 0.22 }),
+    );
+    ground.position.z = groundZ(spec.cards.length);
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+
+    this.scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+    const light = new THREE.DirectionalLight(0xffffff, 1.6);
+    light.position.set(-0.4, 2.6, 8);
+    light.castShadow = true;
+    // Low-res map + large radius = wide, diffuse shadow.
+    light.shadow.mapSize.set(512, 512);
+    light.shadow.radius = 18;
+    light.shadow.blurSamples = 25;
+    light.shadow.bias = -0.0004;
+    const sc = light.shadow.camera;
+    sc.left = -9;
+    sc.right = 9;
+    sc.top = 9;
+    sc.bottom = -9;
+    sc.near = 1;
+    sc.far = 30;
+    this.scene.add(light, light.target);
+
+    this.setSize(1080, 1920);
+  }
+
+  /** Loads images and other assets the card types need. Must finish before `render`. */
+  async prepare(): Promise<void> {
+    await Promise.all(
+      this.faces.map(async (f, i) => {
+        const theme = this.spec.cards[i].theme;
+        f.prepared = f.type.prepare ? await f.type.prepare(f.data, theme) : null;
+      }),
+    );
+    this.ready = true;
+  }
+
+  get duration(): number {
+    return this.timeline.duration;
+  }
+
+  /** Global times for card i: landing, end of its reveal, and end of its hold. */
+  cardTimes(i: number): { landing: number; revealed: number; holdEnd: number } {
+    const tl = this.timeline;
+    return { landing: tl.landing[i], revealed: tl.revealAt[i] + this.faces[i].duration, holdEnd: tl.holdEnd[i] };
+  }
+
+  /** Frees GPU resources; the scene cannot be used afterwards. */
+  dispose(): void {
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+        if (m instanceof THREE.ShaderMaterial) {
+          for (const u of Object.values(m.uniforms)) if (u.value instanceof THREE.Texture) u.value.dispose();
+        }
+        m.dispose();
+      }
+    });
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
+    });
+    for (const f of this.faces) f.tex.dispose();
+    this.overlay.dispose();
+  }
+
+  get cardCount(): number {
+    return this.faces.length;
+  }
+
+  typeOf(i: number): string {
+    return this.spec.cards[i].type;
+  }
+
+  /** Seconds of content reveal for card i (its local time runs 0..this). */
+  faceDuration(i: number): number {
+    return this.faces[i].duration;
+  }
+
+  /** Drawing-buffer size in pixels. Rebuilds layout, camera and timeline for the aspect. */
+  setSize(w: number, h: number): void {
+    if (w === this.width && h === this.height) return;
+    this.width = w;
+    this.height = h;
+    const layout = computeLayout(w / h);
+    this.camera.aspect = w / h;
+    this.camera.position.set(0, 0, layout.camZ);
+    this.camera.updateProjectionMatrix();
+    this.timeline = buildTimeline(resolveTimelineSpec(this.spec), layout);
+    this.overlay.resize(w, h);
+  }
+
+  /** Redraw card i's face for local time `lt` (clamped) if it changed; returns the canvas. */
+  drawFace(i: number, lt: number): HTMLCanvasElement {
+    if (!this.ready) throw new Error('DeckScene.prepare() must finish before drawing');
+    const f = this.faces[i];
+    const key = Math.min(Math.max(lt, 0), f.duration);
+    if (key !== f.lastKey) {
+      const { ctx } = f;
+      ctx.reset();
+      f.type.draw(
+        { ctx, w: FACE_W, h: FACE_H, theme: this.spec.cards[i].theme, brand: this.spec.header.brand, index: i, total: this.faces.length },
+        f.data,
+        f.prepared,
+        key,
+      );
+      f.tex.needsUpdate = true;
+      f.lastKey = key;
+    }
+    return f.canvas;
+  }
+
+  render(renderer: THREE.WebGLRenderer, t: number): void {
+    const poses = this.timeline.poses(t);
+    poses.forEach((p, i) => {
+      const card = this.cards[i];
+      const g = card.group;
+      g.position.set(p.x, p.y, p.z);
+      g.rotation.set(p.rx, p.ry, p.rz);
+      g.scale.setScalar(p.s);
+      card.holo.uniforms.uTime.value = t;
+
+      const lt = t - this.timeline.revealAt[i];
+      this.drawFace(i, lt);
+      const sp = this.faces[i].type.sticker;
+      if (card.sticker && sp) card.sticker.setPeel(clamp01((lt - sp.start) / sp.duration));
+    });
+    this.overlay.draw(this.timeline.shell(t));
+    renderer.render(this.scene, this.camera);
+    this.overlay.render(renderer);
+  }
+}

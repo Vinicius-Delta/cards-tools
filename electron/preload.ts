@@ -1,0 +1,14 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+contextBridge.exposeInMainWorld('api', {
+  args: () => ipcRenderer.invoke('app:args'),
+  exportStart: (opts: unknown) => ipcRenderer.invoke('export:start', opts),
+  exportFrame: (rgba: Uint8Array) => ipcRenderer.invoke('export:frame', rgba),
+  exportEnd: () => ipcRenderer.invoke('export:end'),
+  openProject: (dir: string | null) => ipcRenderer.invoke('project:open', dir),
+  lastProject: () => ipcRenderer.invoke('project:last'),
+  saveProject: (o: unknown) => ipcRenderer.invoke('project:save', o),
+  pickExportPath: (suggested: string) => ipcRenderer.invoke('export:pick', suggested),
+  saveStill: (name: string, png: Uint8Array) => ipcRenderer.invoke('still:save', name, png),
+  quit: (code: number, message: string) => ipcRenderer.invoke('app:quit', code, message),
+});

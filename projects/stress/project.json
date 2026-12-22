@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "name": "stress",
+  "format": "9:16",
+  "theme": {
+    "background": "#e7e4df",
+    "palettes": {
+      "paper": {
+        "top": "#f6f4f0",
+        "bottom": "#ebe7e0",
+        "ink": "#262523",
+        "muted": "#6f6a63"
+      },
+      "sage": {
+        "top": "#a9b98c",
+        "bottom": "#8fa46f",
+        "ink": "#20261a",
+        "muted": "#3f4a32"
+      },
+      "amber": {
+        "top": "#e9c98e",
+        "bottom": "#dfae6c",
+        "ink": "#2e2210",
+        "muted": "#5a4524"
+      },
+      "ink": {
+        "top": "#2a2a2c",
+        "bottom": "#1c1c1e",
+        "ink": "#f4f2ee",
+        "muted": "#b9b5ad"
+      },
+      "lilac": {
+        "top": "#b4a6dc",
+        "bottom": "#9f8fd0",
+        "ink": "#1d1633",
+        "muted": "#3b3060"
+      },
+      "sand": {
+        "top": "#e3ded6",
+        "bottom": "#d6d0c6",
+        "ink": "#262523",
+        "muted": "#5f5a52"
+      },
+      "dusk": {
+        "top": "#e6a28f",
+        "bottom": "#2f4f58",
+        "ink": "#ffffff",
+        "muted": "#e9ddf0"
+      }
+    }
+  },
+  "header": {
+    "brand": "cards.demo",
+    "suffix": "2026"
+  },
+  "intro": {
+    "kicker": "Case study",
+    "headline": "Orbit, a year of shipping, in 7 cards."
+  },
+  "cards": [
+    {
+      "id": "s1",
+      "type": "statement",
+      "data": {
+        "title": "An extraordinarily long headline that keeps going well past what any sensible designer would ever put on a single card",
+        "body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+        "meta": "A very long label here · 12/12"
+      },
+      "palette": "paper",
+      "back": {
+        "label": "statement",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "s2",
+      "type": "chips",
+      "data": {
+        "title": "An extraordinarily long headline that keeps going well past what any sensible designer would ever put on a single card",
+        "chips": [
+          {
+            "label": "TypeScript",
+            "count": 0
+          },
+          {
+            "label": "Kubernetes",
+            "count": 13
+          },
+          {
+            "label": "PostgreSQL",
+            "count": 26
+          },
+          {
+            "label": "GraphQL",
+            "count": 39
+          },
+          {
+            "label": "Go",
+            "count": 52
+          },
+          {
+            "label": "Rust",
+            "count": 65
+          },
+          {
+            "label": "Webpack",
+            "count": 78
+          },
+          {
+            "label": "Tailwind CSS",
+            "count": 91
+          },
+          {
+            "label": "TypeScript v8",
+            "count": 104
+          },
+          {
+            "label": "Kubernetes v9",
+            "count": 117
+          },
+          {
+            "label": "PostgreSQL v10",
+            "count": 130
+          },
+          {
+            "label": "GraphQL v11",
+            "count": 143
+          },
+          {
+            "label": "Go v12",
+            "count": 156
+          },
+          {
+            "label": "Rust v13",
+            "count": 169
+          },
+          {
+            "label": "Webpack v14",
+            "count": 182
+          },
+          {
+            "label": "Tailwind CSS v15",
+            "count": 195
+          }
+        ],
+        "slotsLabel": "Retired tools and services",
+        "slots": [
+          "Figma",
+          "Notion",
+          "Zeplin",
+          "Jira",
+          "Slack",
+          "Miro",
+          "Linear",
+          "Asana",
+          "Trello",
+          "Basecamp"
+        ]
+      },
+      "palette": "sage",
+      "back": {
+        "label": "chips",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "s3",
+      "type": "device-mock",
+      "data": {
+        "title": "An extraordinarily long headline that keeps going well past what any sensible designer would ever put on a single card",
+        "device": "phone",
+        "stat": {
+          "value": 1234567.5,
+          "suffix": "%",
+          "label": "a really long stat label that needs wrapping around"
+        }
+      },
+      "palette": "amber",
+      "back": {
+        "label": "device-mock",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "s4",
+      "type": "badge",
+      "data": {
+        "title": "An extraordinarily long headline that keeps going well past what any sensible designer would ever put on a single card",
+        "label": "EXTRAORDINARILY",
+        "ring": "A VERY LONG RIM TEXT THAT GOES AROUND",
+        "sub": "And a long subtitle line that sits under the badge to test wrapping"
+      },
+      "palette": "ink",
+      "back": {
+        "label": "badge",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "s5",
+      "type": "board",
+      "data": {
+        "title": "An extraordinarily long headline that keeps going well past what any sensible designer would ever put on a single card",
+        "rows": [
+          {
+            "left": "WEEK 1 OF THE LONG PROJECT",
+            "right": "A VERY LONG DESCRIPTION OF WORK"
+          },
+          {
+            "left": "WEEK 2 OF THE LONG PROJECT",
+            "right": "A VERY LONG DESCRIPTION OF WORK"
+          },
+          {
+            "left": "WEEK 3 OF THE LONG PROJECT",
+            "right": "A VERY LONG DESCRIPTION OF WORK"
+          },
+          {
+            "left": "WEEK 4 OF THE LONG PROJECT",
+            "right": "A VERY LONG DESCRIPTION OF WORK"
+          },
+          {
+            "left": "WEEK 5 OF THE LONG PROJECT",
+            "right": "A VERY LONG DESCRIPTION OF WORK"
+          },
+          {
+            "left": "WEEK 6 OF THE LONG PROJECT",
+            "right": "A VERY LONG DESCRIPTION OF WORK"
+          }
+        ]
+      },
+      "palette": "lilac",
+      "back": {
+        "label": "board",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "s6",
+      "type": "device-mock",
+      "data": {
+        "title": "x",
+        "device": "browser",
+        "url": "a-very-long-subdomain.example-company-name.com/with/a/long/path/segment",
+        "stat": {
+          "value": 0,
+          "suffix": "",
+          "label": ""
+        }
+      },
+      "palette": "sand",
+      "back": {
+        "label": "device-mock",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "s7",
+      "type": "cover",
+      "data": {
+        "name": "A LONG PROJECT NAME THAT KEEPS GOING",
+        "title": "An extraordinarily long headline that keeps going well past what any sensible designer would ever put on a single card",
+        "tagline": "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+        "items": [
+          "One",
+          "Two",
+          "Three",
+          "Four",
+          "Five",
+          "Six"
+        ],
+        "accent": "#d8668a"
+      },
+      "palette": "dusk",
+      "back": {
+        "label": "cover",
+        "pattern": "grid"
+      },
+      "transition": "swipe"
+    }
+  ],
+  "outro": {
+    "headline": "Orbit, in seven cards.",
+    "lead": "See the whole project, and try it yourself",
+    "url": "orbit.example.com",
+    "hold": 2.6
+  }
+}

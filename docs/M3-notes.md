@@ -1,0 +1,75 @@
+# M3 – App shell (editor)
+
+Status: done. A React editor around the deck engine: schema-driven forms, deck list, theme panel, live preview, project save/load, MP4 export from the UI.
+
+## Use it
+
+- `npm run build && npm start` opens the desktop app (opens the last project, or the Orbit demo on first run).
+- `npm run dev` serves the same UI in a browser for quick looks (Open/Save/Export are disabled there: they need Electron).
+- `npm run make:demo-project` writes `projects/orbit-demo/` (project.json + assets/); a test image is already in it.
+- CLI: `npx electron . --project=projects/orbit-demo --export=out/x.mp4 --format=16:9` renders any project; `--stills=<dir> --faces=… --times=…` dumps review PNGs; `--shot=<png>` screenshots the real window.
+- Shortcuts: Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+Z / Ctrl+Shift+Z undo/redo (when not typing in a field), Space play/pause.
+
+## Layout
+
+| Area | What it does |
+|---|---|
+| Top bar | New, Open…, Save, Save as…, Undo, Redo, status line, Export MP4 |
+| Left | "Deck & text", "Theme", the card list (click to select, drag to reorder), "+ Add card…" (inserts after the selected card) |
+| Centre | Live 3D preview in the project's format, transport (play, replay selected card, scrub, 9:16/16:9) |
+| Right | Inspector for the selection: card form, deck text, or theme |
+
+Selecting a card seeks the preview to that card fully revealed and keeps following it while you edit (the deck rebuilds ~140 ms after the last keystroke). Scrubbing or playing stops following.
+
+## How it fits together
+
+- **Project file** (`src/project/schema.ts`): `version, name, format, theme {background, palettes}, header, intro, outro, cards[]`. A card is `{id, type, data, palette, back, transition, hold?}`; `palette` is a key into `theme.palettes`. Images are stored as `assets/<file>` strings. `parseProject` validates and fills gaps; `toDeckSpec` turns it into the engine's `DeckSpec`.
+- **Forms come from the card modules' `fields`** (`Field` is now a union: text, multiline, number, select, color, image, `group`, `list` of one item field). Adding a card type needs no UI work. Fields named `meta`, `kicker`, `line` are shown under "Label & caption".
+- **Assets** (`src/project/assets.ts`): picked images are kept as bytes, served to the engine as `blob:` URLs (same origin, so WebGL can upload them), and written to `<project>/assets/` on save. Only images the project still uses are written. A missing/broken image falls back to the placeholder screen instead of freezing the preview.
+- **Preview** (`src/app/preview.ts`): owns the WebGL renderer outside React. `setDeck` builds the new scene, waits for its assets, swaps, then disposes the old one (`DeckScene.dispose`).
+- **History** (`src/app/history.ts`): undo/redo, typing in one field merges into one step (900 ms).
+- **Electron** (`electron/main.ts`, `project-io.ts`): open/save dialogs, project folder read/write (asset names validated, `project.json` written atomically), save dialog for MP4, last-project memory in userData.
+- **Theme**: page background plus any number of named card colour sets (top, bottom, text, muted). The header/caption text switches to light on dark backgrounds.
+
+## Verified
+
+- Browser pane: select card (preview jumps to it), edit text (live), add/remove list items, undo, add a card, upload an image (appears in the phone mock), theme background to dark (shell text flips), 16:9 switch.
+- Real Electron window (`--shot`): opens a project folder, status line, forms, preview, 1440×900 layout.
+- Project folder with an asset renders through `--project` in Electron (image reaches WebGL).
+- `npm run test:io`: project.json + asset round trip, bad asset names rejected (`../`, spaces, subfolders), invalid JSON refused without touching the old file, schema parse errors, image mapping.
+- `tsc --noEmit` clean; `check:clip` 0 intersections in both formats.
+- Determinism: three consecutive 9:16 exports have the same MP4 bytes and the same frame digest.
+
+## Found and fixed on the way
+
+- Empty screenshot slot or a missing image froze the preview ("Could not load image") → empty slots are ignored, failed images fall back to the placeholder.
+- **Frame 509 (mid-peel) flipped between two pixel states from run to run** (MP4 identical, raw digest not). Cause: Chrome can switch a busy 2D canvas between GPU and CPU rasterization mid-run. Face and overlay canvases are now created with `willReadFrequently` (CPU-backed), after which exports are stable.
+- Frame digests changed from M2: caption/CTA text uses one shared text colour (`#2b2a28` instead of `#262523`), and the CPU canvases rasterize slightly differently. Baseline for the demo (9:16) at the end of M3: `94644a91…` (superseded, see the bug-fix pass).
+
+## Bug-fix pass (after M3)
+
+Found by auditing the editor code, by checking decks of other sizes, and by stress-testing card faces with extreme text (`projects/stress/`).
+
+- **Big decks pushed cards through the shadow-catcher ground** (about 18+ cards, `card N x ground`). The ground now sits lower for big decks (`groundZ(n)` in `layout.ts`; unchanged up to 15 cards). `npm run check:clip:sizes` runs the clip check for 1 to 30 cards with alternating / all-flip / all-swipe transitions in both formats: clean.
+- **Long text overflowed card faces** (titles ran into the phone, board, badge or body; chips and the cover list ran into the footer; badge rim text overlapped itself; stat numbers and URLs ran out of their boxes). A shared `fitText` / `ellipsize` in `cards/kit.ts` now shrinks titles to a minimum size and cuts with "…" only past that; chips scale down to fit with the slots row; board text is limited to 10 + 12 characters and 6 rows. Text that already fit renders pixel-identically (verified by frame digest).
+- **Stat label jumped around while the number counted up** (it followed the current width): it now uses the final width.
+- **Card backs always said "CARDS.DEMO 2026"**: they now show the project's header brand and suffix.
+- **Undo after adding a card left the right panel blank** (selection pointed at a card that no longer existed): falls back to "Deck & text".
+- **Deleting every card** left a stale preview and a "Deck needs at least one card" error: shows an empty state, Export is disabled.
+- **Export could use a stale deck** (edits still inside the 140 ms rebuild delay), and a rebuild landing mid-export could swap decks inside one video: export now rebuilds from the current project first, and deck swaps wait for a running export.
+- **Closing the window with unsaved changes** now asks (Discard changes / Keep editing).
+- **Hand-edited or damaged `project.json`** (wrong types in card data, bad `back`/`hold`/`caption`) is repaired against each card type's fields on load instead of crashing the card drawing code. Covered in `npm run test:io`.
+- Space on a focused button no longer also toggles playback; selecting a card no longer yanks the playhead while playing.
+
+Determinism after this pass: two exports give the same MP4 bytes and frame digest; new 9:16 baseline `bbdf259d…` (the only visible change from the previous baseline is the steadier stat label).
+
+## Known gaps
+
+- **Not clicked through in the real app:** the Open… / Save… / Export… native dialogs (they cannot be driven headlessly). Their file logic is tested (`test:io`) and the export path is the one the CLI uses, but the dialog flow itself has not been exercised by a person.
+- Export has progress but no cancel (M4).
+- No autosave / crash recovery; "unsaved changes" is only a dot, and closing the window does not warn.
+- Image fields take one file at a time; no drag-and-drop yet. No screen-recording clips (v2).
+- Fonts: system fonts only; the theme panel has no font choice yet.
+- Card list shows a swatch and title, no thumbnail of the real face.
+- Format change rebuilds the whole deck (cheap, but not needed).
+- Window narrower than ~1000 px is cramped (Electron enforces that minimum; the browser pane does not).

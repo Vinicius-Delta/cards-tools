@@ -1,0 +1,258 @@
+import * as THREE from 'three';
+import { DeckScene } from '../engine/deck';
+import { FORMAT_SIZE, type DeckSpec, type Format } from '../engine/types';
+import type { ExportOptions, ExportResult } from '../renderer/api';
+
+/**
+ * Owns the WebGL renderer and the current DeckScene, outside React. The UI calls `setDeck` whenever
+ * the project changes (the old scene is disposed once the new one is ready), and reads time/playing
+ * through `subscribe`.
+ */
+export class Preview {
+  readonly renderer: THREE.WebGLRenderer;
+  private deck: DeckScene | null = null;
+  private format: Format = '9:16';
+  private t = 0;
+  private playing = false;
+  private stopAt: number | null = null;
+  private dirty = true;
+  private last = performance.now();
+  private gen = 0;
+  private busy = false; // exporting: the preview loop must not touch the canvas
+  private raf = 0;
+  private readonly listeners = new Set<() => void>();
+  private readonly resizeObs: ResizeObserver | null;
+  private version = 0;
+  /** Resolves when no export is running; deck swaps wait for it so a video never mixes two decks. */
+  private idle: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly stage: HTMLElement | null,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
+    this.resizeObs = stage ? new ResizeObserver(() => this.layout()) : null;
+    if (stage) this.resizeObs?.observe(stage);
+    const loop = (now: number): void => {
+      this.tick(now);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  // ---- state for the UI ------------------------------------------------------------------------
+  /** Changes whenever time, play state, or the deck changes (for useSyncExternalStore). */
+  get snapshot(): number {
+    return this.version;
+  }
+  get time(): number {
+    return this.t;
+  }
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+  get duration(): number {
+    return this.deck?.duration ?? 0;
+  }
+  get currentFormat(): Format {
+    return this.format;
+  }
+  get cardCount(): number {
+    return this.deck?.cardCount ?? 0;
+  }
+  cardTimes(i: number): { landing: number; revealed: number; holdEnd: number } | null {
+    return this.deck && i >= 0 && i < this.deck.cardCount ? this.deck.cardTimes(i) : null;
+  }
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  private notify(): void {
+    this.version++;
+    for (const l of this.listeners) l();
+  }
+
+  // ---- control ---------------------------------------------------------------------------------
+  /** Swaps in a new deck once its assets are loaded; stale calls (superseded by a newer one) are dropped. */
+  async setDeck(spec: DeckSpec): Promise<void> {
+    await this.idle;
+    const my = ++this.gen;
+    const next = new DeckScene(spec, this.renderer.capabilities.getMaxAnisotropy());
+    try {
+      await next.prepare();
+    } catch (err) {
+      next.dispose();
+      throw err;
+    }
+    if (my !== this.gen) {
+      next.dispose();
+      return;
+    }
+    const prev = this.deck;
+    this.deck = next;
+    this.applySize();
+    prev?.dispose();
+    this.t = Math.min(this.t, next.duration);
+    this.dirty = true;
+    this.notify();
+  }
+
+  /** Drops the current deck (the project has no cards) and blanks the canvas. */
+  clear(): void {
+    this.gen++;
+    this.deck?.dispose();
+    this.deck = null;
+    this.t = 0;
+    this.playing = false;
+    this.stopAt = null;
+    this.renderer.setClearColor(0x17181b, 1);
+    this.renderer.clear();
+    this.notify();
+  }
+
+  setFormat(f: Format): void {
+    if (f === this.format) return;
+    this.format = f;
+    this.layout();
+  }
+
+  seek(t: number): void {
+    this.t = Math.min(Math.max(t, 0), this.duration);
+    this.stopAt = null;
+    this.dirty = true;
+    this.notify();
+  }
+
+  play(from?: number, stopAt?: number): void {
+    if (from !== undefined) this.t = Math.min(Math.max(from, 0), this.duration);
+    else if (this.t >= this.duration - 0.01) this.t = 0;
+    this.stopAt = stopAt ?? null;
+    this.playing = true;
+    this.last = performance.now();
+    this.notify();
+  }
+
+  pause(): void {
+    if (!this.playing) return;
+    this.playing = false;
+    this.stopAt = null;
+    this.notify();
+  }
+
+  toggle(): void {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf);
+    this.resizeObs?.disconnect();
+    this.deck?.dispose();
+    this.renderer.dispose();
+  }
+
+  // ---- layout + drawing ------------------------------------------------------------------------
+  /** Fits the canvas into the stage at the current format's aspect ratio. */
+  layout(): void {
+    if (this.busy) return;
+    const { width, height } = FORMAT_SIZE[this.format];
+    const aspect = width / height;
+    const maxW = Math.max(40, this.stage?.clientWidth ?? 540);
+    const maxH = Math.max(40, this.stage?.clientHeight ?? 960);
+    let w = maxW;
+    let h = w / aspect;
+    if (h > maxH) {
+      h = maxH;
+      w = h * aspect;
+    }
+    this.canvas.style.width = `${Math.floor(w)}px`;
+    this.canvas.style.height = `${Math.floor(h)}px`;
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setSize(Math.floor(w), Math.floor(h), false);
+    this.applySize();
+    this.dirty = true;
+  }
+
+  private applySize(): void {
+    if (!this.deck) return;
+    const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.deck.setSize(buf.x, buf.y);
+  }
+
+  /** Draws the scene at time `t` (the single path used by preview, stills and export). */
+  renderAt(t: number): void {
+    this.deck?.render(this.renderer, t);
+  }
+
+  /** Face canvas of card i at local time `lt` (for review stills). */
+  faceAt(i: number, lt: number): HTMLCanvasElement | null {
+    return this.deck ? this.deck.drawFace(i, lt) : null;
+  }
+
+  get deckInfo(): { count: number; typeOf: (i: number) => string } | null {
+    const d = this.deck;
+    return d ? { count: d.cardCount, typeOf: (i) => d.typeOf(i) } : null;
+  }
+
+  private tick(now: number): void {
+    if (this.busy) return;
+    if (this.playing) {
+      this.t += (now - this.last) / 1000;
+      if (this.stopAt !== null && this.t >= this.stopAt) {
+        this.t = Math.min(this.stopAt, this.duration);
+        this.playing = false;
+        this.stopAt = null;
+      } else if (this.t > this.duration) {
+        this.t = 0;
+      }
+      this.dirty = true;
+      this.notify();
+    }
+    this.last = now;
+    if (this.dirty && this.deck) {
+      this.renderAt(this.t);
+      this.dirty = false;
+    }
+  }
+
+  // ---- export ----------------------------------------------------------------------------------
+  /** Renders every frame at the given size and streams it to ffmpeg through the main process. */
+  async exportMp4(opts: ExportOptions, onProgress?: (done: number, total: number) => void): Promise<ExportResult> {
+    if (!this.deck) throw new Error('Nothing to export');
+    const { width, height, fps } = opts;
+    this.pause();
+    let release!: () => void;
+    this.idle = new Promise<void>((r) => (release = r));
+    this.busy = true;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.deck.setSize(width, height);
+      await window.api.exportStart(opts);
+      const gl = this.renderer.getContext();
+      const buf = new Uint8Array(width * height * 4);
+      const frames = Math.round(this.deck.duration * fps);
+      for (let i = 0; i < frames; i++) {
+        this.renderAt(i / fps);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        await window.api.exportFrame(buf);
+        if (i % 15 === 0) onProgress?.(i, frames);
+      }
+      onProgress?.(frames, frames);
+      return await window.api.exportEnd();
+    } finally {
+      this.busy = false;
+      release();
+      this.layout();
+    }
+  }
+
+  /** Review stills at an exact size (used by the --stills mode). */
+  setCaptureSize(width: number, height: number): void {
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.deck?.setSize(width, height);
+  }
+}

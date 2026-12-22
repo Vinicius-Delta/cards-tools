@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-electron/
+out/
+
+# Broken local Windows junctions pointing to old directory name (cards-cards)
+.claude/skills/apple-design
+.claude/skills/planning-and-task-breakdown
+.claude/skills/stageshow

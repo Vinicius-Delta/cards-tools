@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "name": "Orbit (demo)",
+  "format": "9:16",
+  "theme": {
+    "background": "#e7e4df",
+    "palettes": {
+      "paper": {
+        "top": "#f6f4f0",
+        "bottom": "#ebe7e0",
+        "ink": "#262523",
+        "muted": "#6f6a63"
+      },
+      "sage": {
+        "top": "#a9b98c",
+        "bottom": "#8fa46f",
+        "ink": "#20261a",
+        "muted": "#3f4a32"
+      },
+      "amber": {
+        "top": "#e9c98e",
+        "bottom": "#dfae6c",
+        "ink": "#2e2210",
+        "muted": "#5a4524"
+      },
+      "ink": {
+        "top": "#2a2a2c",
+        "bottom": "#1c1c1e",
+        "ink": "#f4f2ee",
+        "muted": "#b9b5ad"
+      },
+      "lilac": {
+        "top": "#b4a6dc",
+        "bottom": "#9f8fd0",
+        "ink": "#1d1633",
+        "muted": "#3b3060"
+      },
+      "sand": {
+        "top": "#e3ded6",
+        "bottom": "#d6d0c6",
+        "ink": "#262523",
+        "muted": "#5f5a52"
+      },
+      "dusk": {
+        "top": "#e6a28f",
+        "bottom": "#2f4f58",
+        "ink": "#ffffff",
+        "muted": "#e9ddf0"
+      }
+    }
+  },
+  "header": {
+    "brand": "cards.demo",
+    "suffix": "2026"
+  },
+  "intro": {
+    "kicker": "Case study",
+    "headline": "Orbit, a year of shipping, in 7 cards."
+  },
+  "cards": [
+    {
+      "id": "d1",
+      "type": "statement",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The problem · 1/7",
+        "title": "2 of 5",
+        "body": "of the screens in Orbit were designed straight in code."
+      },
+      "palette": "paper",
+      "back": {
+        "label": "The problem",
+        "pattern": "grid"
+      },
+      "caption": {
+        "kicker": "The problem",
+        "line": "Handoff cost more than the design."
+      },
+      "transition": "flip"
+    },
+    {
+      "id": "d2",
+      "type": "chips",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The stack · 2/7",
+        "title": "Four tools replaced eleven",
+        "chips": [
+          {
+            "label": "React",
+            "count": 42
+          },
+          {
+            "label": "TypeScript",
+            "count": 38
+          },
+          {
+            "label": "Three.js",
+            "count": 12
+          },
+          {
+            "label": "Electron",
+            "count": 6
+          },
+          {
+            "label": "ffmpeg",
+            "count": 3
+          },
+          {
+            "label": "Vite",
+            "count": 9
+          }
+        ],
+        "slotsLabel": "Retired",
+        "slots": [
+          "Figma",
+          "Notion",
+          "Zeplin",
+          "Jira"
+        ]
+      },
+      "palette": "sage",
+      "back": {
+        "label": "The stack",
+        "pattern": "circles"
+      },
+      "caption": {
+        "kicker": "The stack",
+        "line": "Four tools replaced eleven."
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "d3",
+      "type": "device-mock",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The idea · 3/7",
+        "title": "First launch to first value",
+        "stat": {
+          "value": 58,
+          "suffix": "s",
+          "label": "to first value"
+        },
+        "device": "phone",
+        "images": [
+          "assets/test-screen.png"
+        ],
+        "url": "example.com"
+      },
+      "palette": "amber",
+      "back": {
+        "label": "The idea",
+        "pattern": "grid"
+      },
+      "caption": {
+        "kicker": "The idea",
+        "line": "Work anywhere, sync later."
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "d4",
+      "type": "badge",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The proof · 4/7",
+        "title": "One in sixteen teams ships this fast",
+        "label": "RARE",
+        "ring": "ONE IN SIXTEEN",
+        "sub": "Top 6% of the testers",
+        "peelGlyph": "?",
+        "peelHint": "PEEL ME"
+      },
+      "palette": "ink",
+      "back": {
+        "label": "The proof",
+        "pattern": "circles"
+      },
+      "caption": {
+        "kicker": "The proof",
+        "line": "Retention beat the target."
+      },
+      "transition": "flip"
+    },
+    {
+      "id": "d5",
+      "type": "board",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The timeline · 5/7",
+        "title": "Six weeks, start to beta",
+        "rows": [
+          {
+            "left": "WEEK 1",
+            "right": "SKETCH"
+          },
+          {
+            "left": "WEEK 2",
+            "right": "PROTOTYPE"
+          },
+          {
+            "left": "WEEK 4",
+            "right": "PRIVATE BETA"
+          },
+          {
+            "left": "WEEK 6",
+            "right": "PUBLIC BETA"
+          }
+        ]
+      },
+      "palette": "lilac",
+      "back": {
+        "label": "The timeline",
+        "pattern": "grid"
+      },
+      "caption": {
+        "kicker": "The timeline",
+        "line": "Six weeks, start to beta."
+      },
+      "transition": "swipe"
+    },
+    {
+      "id": "d6",
+      "type": "device-mock",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The edge · 6/7",
+        "title": "Built to be used and shown",
+        "stat": {
+          "value": 3,
+          "suffix": "x",
+          "label": "faster than the old flow"
+        },
+        "device": "browser",
+        "images": [],
+        "url": "orbit.example.com/app"
+      },
+      "palette": "sand",
+      "back": {
+        "label": "The edge",
+        "pattern": "circles"
+      },
+      "caption": {
+        "kicker": "The edge",
+        "line": "Small team, loud results."
+      },
+      "transition": "flip"
+    },
+    {
+      "id": "d7",
+      "type": "cover",
+      "data": {
+        "kicker": "",
+        "line": "",
+        "meta": "The result · 7/7",
+        "name": "ORBIT",
+        "title": "The Experimenter, rising.",
+        "tagline": "Built to be used and shown.",
+        "items": [
+          "Product design",
+          "Prototyping",
+          "Front-end"
+        ],
+        "accent": "#d8668a"
+      },
+      "palette": "dusk",
+      "back": {
+        "label": "The result",
+        "pattern": "grid"
+      },
+      "caption": {
+        "kicker": "The result",
+        "line": "You can try it today."
+      },
+      "transition": "swipe"
+    }
+  ],
+  "outro": {
+    "headline": "Orbit, in seven cards.",
+    "lead": "See the whole project, and try it yourself",
+    "url": "orbit.example.com",
+    "hold": 2.6
+  }
+}

@@ -1,0 +1,69 @@
+export interface ExportOptions {
+  out: string;
+  width: number;
+  height: number;
+  fps: number;
+}
+
+export interface LaunchArgs {
+  /** Output path when launched with --export=<path>; null in interactive mode. */
+  export: string | null;
+  width: number;
+  height: number;
+  fps: number;
+  /** Folder for --stills=<dir> (review PNGs); null when not capturing stills. */
+  stills: string | null;
+  /** Scene times (seconds) to capture, from --times=a,b,c. */
+  times: number[];
+  /** Card-face local times (seconds) to dump for every card, from --faces=a,b,c. */
+  faces: number[];
+  /** Folder from --project=<dir>: export/stills use this project instead of the demo. */
+  project: string | null;
+}
+
+export interface OpenedProject {
+  dir: string;
+  json: string;
+  assets: Record<string, Uint8Array>;
+}
+
+export interface SaveRequest {
+  /** Folder the project was opened from / last saved to; null if never saved. */
+  dir: string | null;
+  /** Ask for a new folder even if `dir` is set. */
+  saveAs: boolean;
+  name: string;
+  json: string;
+  /** Assets not on disk yet, keyed `assets/<file>`. */
+  assets: Record<string, Uint8Array>;
+}
+
+export interface ExportResult {
+  frames: number;
+  /** SHA-256 over the per-frame SHA-256 hashes (raw RGBA pixels). */
+  digest: string;
+  bytes: number;
+}
+
+export interface CardsApi {
+  args(): Promise<LaunchArgs>;
+  exportStart(opts: ExportOptions): Promise<void>;
+  exportFrame(rgba: Uint8Array): Promise<void>;
+  exportEnd(): Promise<ExportResult>;
+  /** Opens a project folder (a dialog when `dir` is null); null if cancelled. */
+  openProject(dir: string | null): Promise<OpenedProject | null>;
+  lastProject(): Promise<string | null>;
+  /** Writes project.json + new assets; returns the folder, or null if the dialog was cancelled. */
+  saveProject(o: SaveRequest): Promise<{ dir: string } | null>;
+  /** Save dialog for the MP4; null if cancelled. */
+  pickExportPath(suggested: string): Promise<string | null>;
+  /** Writes a PNG into the --stills folder. */
+  saveStill(name: string, png: Uint8Array): Promise<void>;
+  quit(code: number, message: string): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    api: CardsApi;
+  }
+}

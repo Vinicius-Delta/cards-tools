@@ -1,0 +1,279 @@
+import { CARD_H, CARD_W, type Layout } from './layout';
+import { clamp01, easeInOutCubic, easeOutCubic } from './ease';
+import { Track, type MoveOptions, type Pose } from './pose';
+import type { TimelineSpec } from './types';
+
+// ---- choreography constants (seconds unless noted) -------------------------------------------
+const SHUFFLE_START = 0.7;
+const SHUFFLE_STEP = 0.75;
+const SHUFFLE_STEPS = 4;
+const INTRO_EXIT_GAP = 0.25;
+const D_FLIP = 1.1;
+const D_SWIPE = 0.9;
+const GRID_MOVE = 1.0;
+const GRID_STAGGER = 0.06;
+const MIN_HOLD = 1.2;
+/** A card's content starts revealing this long before it lands, and rests this long once done. */
+const REVEAL_LEAD = 0.3;
+const REST_AFTER_REVEAL = 0.9;
+
+const INTRO_SCALE = 0.57;
+const NEIGHBOR_SCALE = 0.93;
+
+export interface ShellState {
+  header: { brand: string; suffix: string };
+  intro: { kicker: string; headline: string; kickerAlpha: number; headlineAlpha: number };
+  captions: { kicker: string; line: string; alpha: number }[];
+  outro: { headline: string; headlineAlpha: number; lead: string; url: string; ctaAlpha: number };
+}
+
+export interface Timeline {
+  duration: number;
+  /** Time at which each card's own content starts revealing (its local time 0). */
+  revealAt: number[];
+  /** Time at which each card finishes arriving at the center. */
+  landing: number[];
+  /** Time at which each card's hold ends (the next transition, or the pull-back, starts). */
+  holdEnd: number[];
+  poses(t: number): Pose[];
+  shell(t: number): ShellState;
+}
+
+const win = (t: number, a: number, b: number): number => clamp01((t - a) / (b - a));
+
+function rowCounts(n: number, rows: number): number[] {
+  const base = Math.floor(n / rows);
+  const counts = new Array<number>(rows).fill(base);
+  const order = [...counts.keys()].sort((a, b) => Math.abs(a - (rows - 1) / 2) - Math.abs(b - (rows - 1) / 2));
+  for (let i = 0; i < n - base * rows; i++) counts[order[i]]++;
+  return counts;
+}
+
+/**
+ * Final grid: rows of cards centered under the headline, hero card in the most central cell.
+ * Cards keep the z-level they already have (so parallel cards never cross while converging);
+ * x/y/scale are compensated for perspective so the grid still reads as one flat layout.
+ */
+function gridPoses(n: number, hero: number, L: Layout, zOf: (j: number) => number): Pose[] {
+  const cols = L.aspect < 1 ? 3 : 4;
+  const rows = Math.ceil(n / cols);
+  const counts = rowCounts(n, rows);
+  const area = { x0: 0.08, x1: 0.92, y0: 0.2, y1: L.aspect < 1 ? 0.78 : 0.75 };
+  const maxCols = Math.max(...counts);
+  const cellW = ((area.x1 - area.x0) * L.visW) / maxCols;
+  const cellH = ((area.y1 - area.y0) * L.visH) / rows;
+  const s = Math.min(0.5, 0.94 * Math.min(cellW / CARD_W, cellH / CARD_H));
+  const top = L.norm(0, area.y0).y;
+  const cy = L.norm(0, (area.y0 + area.y1) / 2).y;
+
+  const cells: { x: number; y: number }[] = [];
+  counts.forEach((cnt, r) => {
+    for (let c = 0; c < cnt; c++) cells.push({ x: (c - (cnt - 1) / 2) * cellW, y: top - (r + 0.5) * cellH });
+  });
+  let heroCell = 0;
+  let best = Infinity;
+  cells.forEach((c, i) => {
+    const d = c.x * c.x + (c.y - cy) * (c.y - cy);
+    if (d < best - 1e-9) {
+      best = d;
+      heroCell = i;
+    }
+  });
+
+  const out: Pose[] = new Array<Pose>(n);
+  const free = cells.map((_, i) => i).filter((i) => i !== heroCell);
+  let k = 0;
+  for (let j = 0; j < n; j++) {
+    const cell = j === hero ? cells[heroCell] : cells[free[k++]];
+    const z = zOf(j);
+    const f = (L.camZ - z) / L.camZ; // perspective compensation for the card's depth
+    out[j] = {
+      x: cell.x * f,
+      y: cell.y * f,
+      z,
+      rx: 0,
+      ry: 0,
+      rz: (((j * 7) % 5) - 2) * 0.012, // deterministic, tiny, like the reference's loose grid
+      s: s * f,
+    };
+  }
+  return out;
+}
+
+export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
+  const N = spec.cards.length;
+  if (N < 1) throw new Error('Deck needs at least one card');
+  /** Rest time after landing: at least the spec's hold, and long enough for the content reveal. */
+  const holdOf = (c: number): number =>
+    Math.max(spec.cards[c].hold ?? 0, MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL);
+
+  const W = CARD_W;
+  const stageY = L.stageY;
+  const introY = L.norm(0.5, 0.6).y;
+
+  // ---- pose vocabulary ----------------------------------------------------------------------
+  // Rule that keeps cards from clipping: cards that overlap in x/y are always parallel and sit at
+  // distinct z-levels (>= 0.12 apart, card thickness is ~0.1). A card only turns about its vertical
+  // axis while isolated (lifted clear of everything, or a full card-width away from all others).
+  const HEAD_X = W * 1.05; // the "next" card peeks in here
+  const PILE_X = -W * 1.05;
+  const turnClear = W * NEIGHBOR_SCALE + 0.4; // distance needed to turn without touching a neighbour
+  /** Waiting cards park off-frame to the right, where they are far enough from the head slot. */
+  const parkX = Math.max(HEAD_X + turnClear, L.visW / 2 + (W / 2) * NEIGHBOR_SCALE + 0.5);
+
+  const center: Pose = { x: 0, y: stageY, z: 0, rx: 0, ry: 0, rz: 0, s: 1 };
+  const headRy = (j: number): number => (spec.cards[j].transition === 'flip' ? Math.PI - 0.35 : -0.35);
+  const headPose = (j: number): Pose => ({ x: HEAD_X, y: stageY, z: -0.25, rx: 0, ry: headRy(j), rz: -0.05, s: NEIGHBOR_SCALE });
+  /** k = 0 is the card that becomes the head next. Backs showing, flat, never turns while parked. */
+  const parkPose = (k: number): Pose => ({
+    x: parkX + k * W * 0.03,
+    y: stageY,
+    z: -0.37 - 0.12 * k,
+    rx: 0,
+    ry: Math.PI,
+    rz: -0.05,
+    s: NEIGHBOR_SCALE,
+  });
+  const pilePose = (m: number): Pose => ({
+    x: PILE_X - m * W * 0.05,
+    y: stageY,
+    z: -0.25 - 0.12 * m,
+    rx: 0,
+    ry: 0,
+    rz: 0.045,
+    s: NEIGHBOR_SCALE,
+  });
+
+  // Intro fan: backs showing, scaled down, front card left, second card right and tilted.
+  const slotPose = (m: number): Pose => {
+    if (m === 0) return { x: -0.2 * W, y: introY, z: 0.5, rx: 0, ry: Math.PI, rz: 0.03, s: INTRO_SCALE };
+    if (m === 1) return { x: 0.2 * W, y: introY, z: 0.3, rx: 0, ry: Math.PI, rz: -0.07, s: INTRO_SCALE };
+    return {
+      x: -0.2 * W - 0.012 * W * (m - 1),
+      y: introY,
+      z: 0.1 - 0.12 * (m - 2),
+      rx: 0,
+      ry: Math.PI,
+      rz: m % 2 ? -0.02 : 0.02,
+      s: INTRO_SCALE,
+    };
+  };
+
+  const steps = N >= 2 ? SHUFFLE_STEPS : 0;
+  const tracks: Track[] = [];
+  // Slot m initially holds card (t0 + m) % N; after `steps` shuffles, card 0 is on top.
+  const t0Top = (((N - steps) % N) + N) % N;
+  const slotOf = new Array<number>(N);
+  for (let m = 0; m < N; m++) slotOf[(t0Top + m) % N] = m;
+  for (let j = 0; j < N; j++) tracks.push(new Track(slotPose(slotOf[j])));
+
+  // ---- intro shuffle -------------------------------------------------------------------------
+  // The top card is tossed out to the side, drops behind the stack while nothing overlaps it,
+  // then slides back in underneath. The rest of the stack steps forward.
+  const tossX = slotPose(1).x + INTRO_SCALE * W * 1.2;
+  for (let s = 0; s < steps; s++) {
+    const ts = SHUFFLE_START + s * SHUFFLE_STEP;
+    for (let j = 0; j < N; j++) {
+      const m = slotOf[j];
+      if (m === 0) {
+        const bottom = slotPose(N - 1);
+        const out: Pose = { ...slotPose(1), x: tossX, z: 0.6, rz: -0.12 };
+        tracks[j].move(ts, ts + 0.3, out);
+        tracks[j].move(ts + 0.3, ts + 0.45, { ...out, z: bottom.z - 0.1 });
+        tracks[j].move(ts + 0.45, ts + SHUFFLE_STEP, bottom);
+        slotOf[j] = N - 1;
+      } else {
+        tracks[j].move(ts + 0.3, ts + SHUFFLE_STEP, slotPose(m - 1));
+        slotOf[j] = m - 1;
+      }
+    }
+  }
+  const shuffleEnd = steps > 0 ? SHUFFLE_START + steps * SHUFFLE_STEP : SHUFFLE_START;
+
+  // ---- card transitions ----------------------------------------------------------------------
+  const landing: number[] = [];
+  const transStart: number[] = [];
+  let tCur = shuffleEnd + INTRO_EXIT_GAP;
+  for (let c = 0; c < N; c++) {
+    const kind = c === 0 ? 'flip' : spec.cards[c].transition;
+    const dur = kind === 'flip' ? D_FLIP : D_SWIPE;
+    const t0 = tCur;
+    const t1 = t0 + dur;
+    for (let j = 0; j < N; j++) {
+      if (j === c) {
+        // The arriving card: lifted clear of everything. The very first card turns late, after the
+        // rest of the deck has slid away from under it.
+        const opt: MoveOptions =
+          kind === 'flip'
+            ? { lift: 1.2, tilt: -0.1, ...(c === 0 ? { ryEase: (p: number) => easeInOutCubic(clamp01((p - 0.35) / 0.65)) } : {}) }
+            : { lift: 0.9 };
+        tracks[j].move(t0, t1, center, opt);
+      } else if (j === c - 1) {
+        tracks[j].move(t0, t1, pilePose(0));
+      } else if (j < c - 1) {
+        tracks[j].move(t0, t1, pilePose(c - 1 - j));
+      } else if (c === 0) {
+        // The deck slides away to the park, flat and in order.
+        tracks[j].move(t0, t0 + 0.85, parkPose(j - 1));
+      }
+    }
+    // While card c holds, the next card slides in from the park and turns to its resting face.
+    if (c + 1 < N) {
+      const n = c + 1;
+      const head = headPose(n);
+      tracks[n].move(t1 + 0.05, t1 + 0.5, { ...head, ry: Math.PI }, { ease: easeOutCubic });
+      tracks[n].move(t1 + 0.5, t1 + 1.1, head);
+    }
+    transStart.push(t0);
+    landing.push(t1);
+    tCur = t1 + holdOf(c);
+  }
+
+  // ---- pull-back to grid ---------------------------------------------------------------------
+  const tp = tCur;
+  const grid = gridPoses(N, N - 1, L, (j) => (j === N - 1 ? 0.1 : pilePose(N - 2 - j).z));
+  for (let j = 0; j < N; j++) {
+    const g0 = tp + GRID_STAGGER * (N - 1 - j);
+    tracks[j].move(g0, g0 + GRID_MOVE, grid[j], { ease: easeInOutCubic });
+  }
+  const gridDone = tp + GRID_STAGGER * (N - 1) + GRID_MOVE;
+  const duration = gridDone + spec.outro.hold;
+
+  // ---- shell (header / captions / intro + outro text) ---------------------------------------
+  const captionAlpha = (c: number, t: number): number => {
+    const tNext = c < N - 1 ? transStart[c + 1] : tp;
+    const fadeIn = easeOutCubic(win(t, landing[c], landing[c] + 0.35));
+    const fadeOut = 1 - win(t, tNext - 0.3, tNext);
+    return Math.min(fadeIn, fadeOut);
+  };
+
+  const shell = (t: number): ShellState => {
+    const introOut = 1 - win(t, shuffleEnd - 0.5, shuffleEnd - 0.1);
+    const captions: ShellState['captions'] = [];
+    for (let c = 0; c < N; c++) {
+      const a = captionAlpha(c, t);
+      if (a > 0.001) captions.push({ ...spec.cards[c].caption, alpha: a });
+    }
+    return {
+      header: spec.header,
+      intro: {
+        kicker: spec.intro.kicker,
+        headline: spec.intro.headline,
+        kickerAlpha: Math.min(win(t, 0.25, 0.65), introOut),
+        headlineAlpha: Math.min(win(t, 0.5, 0.9), introOut),
+      },
+      captions,
+      outro: {
+        headline: spec.outro.headline,
+        headlineAlpha: win(t, tp + 0.5, tp + 1.0),
+        lead: spec.outro.lead,
+        url: spec.outro.url,
+        ctaAlpha: win(t, tp + 1.0, tp + 1.5),
+      },
+    };
+  };
+
+  const revealAt = landing.map((l) => l - REVEAL_LEAD);
+  const holdEnd = landing.map((_, c) => (c < N - 1 ? transStart[c + 1] : tp));
+  return { duration, revealAt, landing, holdEnd, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
+}

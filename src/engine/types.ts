@@ -1,0 +1,64 @@
+export type Format = '9:16' | '16:9';
+
+export const FORMAT_SIZE: Record<Format, { width: number; height: number }> = {
+  '9:16': { width: 1080, height: 1920 },
+  '16:9': { width: 1920, height: 1080 },
+};
+
+export type TransitionKind = 'swipe' | 'flip';
+
+export interface FaceTheme {
+  top: string;
+  bottom: string;
+  ink: string;
+  muted: string;
+}
+
+export interface Caption {
+  kicker: string;
+  line: string;
+}
+
+/** One card in a deck: a card-type id plus that type's data (see `src/cards`). */
+export interface CardSpec {
+  /** Card type id in the registry, e.g. "device-mock". */
+  type: string;
+  /** Type-specific data; missing keys fall back to the type's defaults. */
+  data: Record<string, unknown>;
+  theme: FaceTheme;
+  back: { label: string; pattern: 'grid' | 'circles' };
+  /** Overrides the type's default caption. */
+  caption?: Caption;
+  /** How this card arrives. The first card always flips in from the intro stack. */
+  transition: TransitionKind;
+  /**
+   * Minimum seconds the card rests after it lands. The deck stretches it so the card's own content
+   * reveal always finishes (see `CardType.duration`).
+   */
+  hold?: number;
+}
+
+export interface DeckSpec {
+  /** Page background (#rrggbb); the shell text color follows its brightness. */
+  background?: string;
+  header: { brand: string; suffix: string };
+  intro: { kicker: string; headline: string };
+  cards: CardSpec[];
+  outro: { headline: string; lead: string; url: string; hold: number };
+}
+
+/** What the timeline needs per card, after the card type has been resolved. */
+export interface TimelineCard {
+  transition: TransitionKind;
+  hold?: number;
+  /** Seconds of content reveal after the card lands. */
+  duration: number;
+  caption: Caption;
+}
+
+export interface TimelineSpec {
+  header: DeckSpec['header'];
+  intro: DeckSpec['intro'];
+  cards: TimelineCard[];
+  outro: DeckSpec['outro'];
+}

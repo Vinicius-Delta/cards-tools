@@ -1,0 +1,54 @@
+import type { Caption, FaceTheme } from '../engine/types';
+
+/** Everything a card face needs to draw itself at local time `t`. */
+export interface FaceContext {
+  ctx: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  theme: FaceTheme;
+  brand: string;
+  /** 0-based position in the deck and deck size (for default "n/N" labels). */
+  index: number;
+  total: number;
+}
+
+/**
+ * Form-field description; the editor generates its UI from this.
+ * `list` items are described by one field (a primitive, or a `group` for object items), so the data is
+ * `string[]`, `number[]` or `{...}[]` accordingly. `group` is a single nested object.
+ */
+export type Field =
+  | { key: string; label: string; kind: 'text' | 'multiline' | 'image' | 'color' }
+  | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number }
+  | { key: string; label: string; kind: 'select'; options: string[] }
+  | { key: string; label: string; kind: 'group'; fields: Field[] }
+  | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; max?: number };
+
+/** A paper sticker laid over the face that peels away (rect is in face pixels, top-left origin). */
+export interface StickerSpec<D> {
+  rect(data: D): { x: number; y: number; w: number; h: number };
+  radius: number;
+  /** Draw the sticker art into a canvas of the rect's size. */
+  draw(ctx: CanvasRenderingContext2D, w: number, h: number, data: D, theme: FaceTheme): void;
+  /** Local time the peel starts, and how long it takes. */
+  start: number;
+  duration: number;
+}
+
+/**
+ * A card type: a code module that draws a card face as a pure function of its local time
+ * (0 = content starts revealing, `duration` = fully revealed).
+ */
+export interface CardType<D> {
+  id: string;
+  label: string;
+  fields: Field[];
+  defaults: D;
+  /** Seconds the content reveal takes. */
+  duration(data: D): number;
+  /** Load images etc. before the first frame is rendered. */
+  prepare?(data: D, theme: FaceTheme): Promise<unknown>;
+  draw(fc: FaceContext, data: D, prepared: unknown, t: number): void;
+  caption(data: D): Caption;
+  sticker?: StickerSpec<D>;
+}

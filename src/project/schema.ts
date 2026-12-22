@@ -1,0 +1,232 @@
+import { CARD_TYPES, getCardType } from '../cards';
+import type { Field } from '../cards/types';
+import type { CardSpec, Caption, DeckSpec, FaceTheme, Format, TransitionKind } from '../engine/types';
+
+/** What is saved in `project.json`. Card data may reference images as `assets/<file>`. */
+export interface ProjectCard {
+  /** Stable id for the editor (list keys, selection); not used by the engine. */
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+  /** Key into `theme.palettes`. */
+  palette: string;
+  back: { label: string; pattern: 'grid' | 'circles' };
+  /** Overrides the type's default caption (kicker + line under the stage). */
+  caption?: Caption;
+  transition: TransitionKind;
+  hold?: number;
+}
+
+export interface ProjectTheme {
+  background: string;
+  palettes: Record<string, FaceTheme>;
+}
+
+export interface Project {
+  version: 1;
+  name: string;
+  format: Format;
+  theme: ProjectTheme;
+  header: DeckSpec['header'];
+  intro: DeckSpec['intro'];
+  outro: DeckSpec['outro'];
+  cards: ProjectCard[];
+}
+
+export const ASSET_PREFIX = 'assets/';
+
+/** The "editorial beige" preset: warm paper page with the reference deck's card colours. */
+export const EDITORIAL_THEME: ProjectTheme = {
+  background: '#e7e4df',
+  palettes: {
+    paper: { top: '#f6f4f0', bottom: '#ebe7e0', ink: '#262523', muted: '#6f6a63' },
+    sage: { top: '#a9b98c', bottom: '#8fa46f', ink: '#20261a', muted: '#3f4a32' },
+    amber: { top: '#e9c98e', bottom: '#dfae6c', ink: '#2e2210', muted: '#5a4524' },
+    ink: { top: '#2a2a2c', bottom: '#1c1c1e', ink: '#f4f2ee', muted: '#b9b5ad' },
+    lilac: { top: '#b4a6dc', bottom: '#9f8fd0', ink: '#1d1633', muted: '#3b3060' },
+    sand: { top: '#e3ded6', bottom: '#d6d0c6', ink: '#262523', muted: '#5f5a52' },
+    dusk: { top: '#e6a28f', bottom: '#2f4f58', ink: '#ffffff', muted: '#e9ddf0' },
+  },
+};
+
+let idCounter = 0;
+export function uid(): string {
+  idCounter += 1;
+  return `c${Date.now().toString(36)}${idCounter.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+}
+
+/** An empty value for a field (used when adding a list item or a card). */
+export function defaultFor(f: Field): unknown {
+  switch (f.kind) {
+    case 'text':
+    case 'multiline':
+    case 'image':
+      return '';
+    case 'color':
+      return '#888888';
+    case 'number':
+      return f.min !== undefined && f.min > 0 ? f.min : 0;
+    case 'select':
+      return f.options[0] ?? '';
+    case 'group':
+      return Object.fromEntries(f.fields.map((g) => [g.key, defaultFor(g)]));
+    case 'list':
+      return [];
+  }
+}
+
+export function newCard(project: Project, typeId: string): ProjectCard {
+  const type = getCardType(typeId);
+  const palettes = Object.keys(project.theme.palettes);
+  const n = project.cards.length;
+  return {
+    id: uid(),
+    type: typeId,
+    data: structuredClone(type.defaults) as Record<string, unknown>,
+    palette: palettes[n % palettes.length],
+    back: { label: type.label, pattern: n % 2 ? 'circles' : 'grid' },
+    transition: n % 2 ? 'swipe' : 'flip',
+  };
+}
+
+export function blankProject(): Project {
+  const p: Project = {
+    version: 1,
+    name: 'Untitled project',
+    format: '9:16',
+    theme: structuredClone(EDITORIAL_THEME),
+    header: { brand: 'my.project', suffix: String(new Date().getFullYear()) },
+    intro: { kicker: 'Case study', headline: 'My project, in a few cards.' },
+    outro: { headline: 'My project, in a few cards.', lead: 'See the whole project', url: 'example.com', hold: 2.6 },
+    cards: [],
+  };
+  p.cards.push(
+    { ...newCard(p, 'statement'), data: { title: 'A big claim', body: 'One sentence that backs it up.', meta: '', kicker: 'The idea', line: 'Say it in one line.' } },
+  );
+  p.cards.push({ ...newCard(p, 'cover'), data: { ...(structuredClone(getCardType('cover').defaults) as object), name: 'PROJECT', title: 'The result', tagline: 'What it became.', items: ['Role', 'Stack'], accent: '#d8668a', kicker: 'The result', line: 'Try it yourself.' } });
+  return p;
+}
+
+/** Applies `fn` to every `image` field value in `data` (recursing through groups and lists). */
+export function mapImages(fields: Field[], data: Record<string, unknown>, fn: (v: string) => string): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...data };
+  const walk = (f: Field, v: unknown): unknown => {
+    if (f.kind === 'image') return typeof v === 'string' && v ? fn(v) : v;
+    if (f.kind === 'group' && v && typeof v === 'object') return mapImages(f.fields, v as Record<string, unknown>, fn);
+    if (f.kind === 'list' && Array.isArray(v)) return v.map((x) => walk(f.item, x));
+    return v;
+  };
+  for (const f of fields) if (f.key in out) out[f.key] = walk(f, out[f.key]);
+  return out;
+}
+
+/** Every asset name (`assets/...`) the project's cards refer to. */
+export function usedAssets(p: Project): Set<string> {
+  const used = new Set<string>();
+  for (const c of p.cards) {
+    const type = CARD_TYPES[c.type];
+    if (!type) continue;
+    mapImages(type.fields, c.data, (v) => {
+      if (v.startsWith(ASSET_PREFIX)) used.add(v);
+      return v;
+    });
+  }
+  return used;
+}
+
+/** Project → engine deck. `urlOf` turns an `assets/...` name into a loadable URL. */
+export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefined = () => undefined): DeckSpec {
+  const fallback = Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes.paper;
+  return {
+    background: p.theme.background,
+    header: p.header,
+    intro: p.intro,
+    outro: p.outro,
+    cards: p.cards.map((c): CardSpec => {
+      const type = getCardType(c.type);
+      const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
+      return {
+        type: c.type,
+        data,
+        theme: p.theme.palettes[c.palette] ?? fallback,
+        back: c.back,
+        caption: c.caption,
+        transition: c.transition,
+        hold: c.hold,
+      };
+    }),
+  };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Forces `v` into the shape `f` describes; anything of the wrong type falls back to `def`. */
+function coerce(f: Field, v: unknown, def: unknown): unknown {
+  switch (f.kind) {
+    case 'text':
+    case 'multiline':
+    case 'image':
+    case 'color':
+      return typeof v === 'string' ? v : typeof def === 'string' ? def : '';
+    case 'number':
+      return typeof v === 'number' && Number.isFinite(v) ? v : typeof def === 'number' ? def : 0;
+    case 'select':
+      return typeof v === 'string' && f.options.includes(v) ? v : typeof def === 'string' ? def : (f.options[0] ?? '');
+    case 'group': {
+      const d = isObj(def) ? def : (defaultFor(f) as Record<string, unknown>);
+      const src = isObj(v) ? v : {};
+      return Object.fromEntries(f.fields.map((g) => [g.key, coerce(g, src[g.key], d[g.key])]));
+    }
+    case 'list':
+      return Array.isArray(v) ? v.map((x) => coerce(f.item, x, defaultFor(f.item))) : Array.isArray(def) ? structuredClone(def) : [];
+  }
+}
+
+/** Card data checked against the type's fields (wrong types are replaced by the type's defaults). */
+function sanitizeData(type: { fields: Field[]; defaults: unknown }, raw: Record<string, unknown>): Record<string, unknown> {
+  const defaults = type.defaults as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...raw };
+  for (const f of type.fields) out[f.key] = coerce(f, raw[f.key], structuredClone(defaults[f.key]));
+  return out;
+}
+
+/** Validates parsed JSON and fills gaps; throws a readable error for anything unusable. */
+export function parseProject(json: unknown): Project {
+  if (!isObj(json)) throw new Error('project.json is not an object');
+  if (json.version !== 1) throw new Error(`Unsupported project version: ${String(json.version)}`);
+  const base = blankProject();
+  const theme = isObj(json.theme) ? json.theme : {};
+  const palettes = isObj(theme.palettes) && Object.keys(theme.palettes).length ? (theme.palettes as Record<string, FaceTheme>) : base.theme.palettes;
+  const cardsIn = Array.isArray(json.cards) ? json.cards : [];
+  const cards = cardsIn.map((c, i): ProjectCard => {
+    if (!isObj(c) || typeof c.type !== 'string') throw new Error(`Card ${i + 1} has no type`);
+    const type = CARD_TYPES[c.type];
+    if (!type) throw new Error(`Card ${i + 1}: unknown card type "${c.type}"`);
+    return {
+      id: typeof c.id === 'string' ? c.id : uid(),
+      type: c.type,
+      data: sanitizeData(type, isObj(c.data) ? c.data : {}),
+      palette: typeof c.palette === 'string' ? c.palette : Object.keys(palettes)[0],
+      back: {
+        label: isObj(c.back) && typeof c.back.label === 'string' ? c.back.label : type.label,
+        pattern: isObj(c.back) && c.back.pattern === 'circles' ? 'circles' : 'grid',
+      },
+      caption:
+        isObj(c.caption) && typeof c.caption.kicker === 'string' && typeof c.caption.line === 'string'
+          ? { kicker: c.caption.kicker, line: c.caption.line }
+          : undefined,
+      transition: c.transition === 'flip' ? 'flip' : 'swipe',
+      hold: typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
+    };
+  });
+  return {
+    version: 1,
+    name: typeof json.name === 'string' ? json.name : base.name,
+    format: json.format === '16:9' ? '16:9' : '9:16',
+    theme: { background: typeof theme.background === 'string' ? theme.background : base.theme.background, palettes },
+    header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
+    intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object) } : base.intro,
+    outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object) } : base.outro,
+    cards,
+  };
+}

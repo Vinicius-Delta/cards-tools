@@ -1,0 +1,39 @@
+{
+  "name": "cards",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Animated card-deck video tool (M0 spike)",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build:renderer": "vite build",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build": "npm run build:renderer && npm run build:electron",
+    "start": "electron .",
+    "export:demo": "electron . --export=out/demo-9x16.mp4 --format=9:16",
+    "export:demo:wide": "electron . --export=out/demo-16x9.mp4 --format=16:9",
+    "stills": "electron . --stills=out/stills --format=9:16 --faces=0,0.6,1.2,2,3,4 --times=",
+    "typecheck": "tsc --noEmit",
+    "check:clip:sizes": "esbuild scripts/check-intersections.ts --bundle --platform=node --format=esm --outfile=out/check-intersections.mjs --log-level=warning && node -e \"process.env.MATRIX=1;import('./out/check-intersections.mjs')\"",
+    "test:io": "esbuild scripts/test-project-io.ts --bundle --platform=node --format=esm --outfile=out/test-project-io.mjs --log-level=warning && node out/test-project-io.mjs",
+    "make:demo-project": "esbuild scripts/make-demo-project.ts --bundle --platform=node --format=esm --outfile=out/make-demo-project.mjs --log-level=warning && node out/make-demo-project.mjs",
+    "check:clip": "esbuild scripts/check-intersections.ts --bundle --platform=node --format=esm --outfile=out/check-intersections.mjs --log-level=warning && node out/check-intersections.mjs"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "motion": "^15.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "electron": "^45.6.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
