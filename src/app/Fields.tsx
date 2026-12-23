@@ -232,7 +232,7 @@ function ImageField({ value, onChange }: { value: string; onChange: (v: string) 
   const url = value ? ctx.urlOf(value) : undefined;
   const add = async (files: File[]): Promise<void> => onChange(await ctx.addImage(files[0]));
   return (
-    <DropZone title="Drop an image here" hint={value && !url ? `Missing: ${value}` : 'PNG, JPG, WebP or SVG'} onFiles={(f) => void add(f)}>
+    <DropZone title="Drop an image here" hint={value && !url ? `Missing: ${value}` : 'PNG, JPG, GIF, WebP or SVG'} onFiles={(f) => void add(f)}>
       {url
         ? (choose) => (
             <>

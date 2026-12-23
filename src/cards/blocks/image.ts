@@ -1,7 +1,7 @@
-import { clamp01, drawCover, easeOutCubic, loadImage, roundRect, win } from '../kit';
+import { clamp01, drawCover, easeOutCubic, roundRect, win } from '../kit';
 import type { LargeBlock } from './types';
+import { frameOf, loadPicture, type Picture } from '../picture';
 
-type Picture = CanvasImageSource & { width: number; height: number };
 
 /** One picture, cropped to fill its area. */
 export const image: LargeBlock = {
@@ -13,7 +13,7 @@ export const image: LargeBlock = {
   duration: () => 1.6,
   async prepare(d): Promise<Picture | null> {
     // a missing or broken file falls back to the sample, not to a failed render
-    return d.image ? loadImage(d.image).catch(() => null) : null;
+    return d.image ? loadPicture(d.image).catch(() => null) : null;
   },
   // without a headline the picture takes its room too
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 620),
@@ -26,7 +26,7 @@ export const image: LargeBlock = {
     ctx.translate(0, (1 - a) * 60);
     roundRect(ctx, x, y, w, h, 36);
     ctx.clip();
-    if (prep) drawCover(ctx, prep as Picture, x, y, w, h, 0.5);
+    if (prep) drawCover(ctx, frameOf(prep as Picture, fc.clock), x, y, w, h, 0.5);
     else drawPlaceholder(ctx, x, y, w, h, theme.ink, theme.top);
     ctx.restore();
   },

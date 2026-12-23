@@ -1,10 +1,9 @@
-import { clamp01, drawCover, easeInOutCubic, easeOutCubic, ellipsize, loadImage, placeholderScreen, roundRect, win } from '../kit';
+import { clamp01, drawCover, easeInOutCubic, easeOutCubic, ellipsize, placeholderScreen, roundRect, win } from '../kit';
 import type { FaceContext } from '../types';
 import type { LargeBlock } from './types';
+import { frameOf, loadPicture, type Picture } from '../picture';
 
 type Device = 'phone' | 'browser';
-
-type Screen = CanvasImageSource & { width: number; height: number };
 
 const IMAGE_START = 0.9;
 const IMAGE_HOLD = 1.5;
@@ -19,7 +18,7 @@ function screenSize(device: Device): { w: number; h: number } {
     : { w: BROWSER.w, h: BROWSER.h - BROWSER.bar };
 }
 
-/** Still screenshots inside a phone or browser frame. */
+/** Screenshots, still or animated, inside a phone or browser frame. */
 export const device: LargeBlock = {
   kind: 'device',
   label: 'Device',
@@ -41,10 +40,10 @@ export const device: LargeBlock = {
     const n = d.images.filter(Boolean).length;
     return n > 1 ? IMAGE_START + IMAGE_HOLD * n : 2.7;
   },
-  async prepare(d, fc): Promise<Screen[]> {
+  async prepare(d, fc): Promise<Picture[]> {
     // Empty slots are ignored; an image that fails to load (moved/missing file) is skipped, not fatal.
-    const loaded = (await Promise.allSettled(d.images.filter(Boolean).map(loadImage)))
-      .filter((r): r is PromiseFulfilledResult<HTMLImageElement> => r.status === 'fulfilled')
+    const loaded = (await Promise.allSettled(d.images.filter(Boolean).map((src: string) => loadPicture(src))))
+      .filter((r): r is PromiseFulfilledResult<Picture> => r.status === 'fulfilled')
       .map((r) => r.value);
     if (loaded.length) return loaded;
     const s = screenSize(d.device);
@@ -53,7 +52,7 @@ export const device: LargeBlock = {
   top: (d, landscape) => (landscape ? (d.device === 'browser' ? 340 : 200) : d.device === 'browser' ? 800 : 820),
   draw(fc, d, prep, t, box) {
     const { ctx } = fc;
-    const screens = prep as Screen[];
+    const screens = prep as Picture[];
     const frame = d.device === 'browser' ? BROWSER : PHONE;
     const s = Math.min(1, box.w / frame.w);
     const rise = easeOutCubic(win(t, 0.1, 0.9));
@@ -76,12 +75,13 @@ export const device: LargeBlock = {
 /** Which screenshot is showing at local time t, with crossfade and vertical pan. */
 function drawScreens(
   ctx: CanvasRenderingContext2D,
-  screens: Screen[],
+  screens: Picture[],
   x: number,
   y: number,
   w: number,
   h: number,
   t: number,
+  clock?: number,
 ): void {
   const n = screens.length;
   const at = Math.max(0, t - IMAGE_START);
@@ -89,20 +89,20 @@ function drawScreens(
   const within = at - idx * IMAGE_HOLD;
   // Tall single screenshot: scroll it. Multiple: crossfade between them.
   const focus = n === 1 ? easeInOutCubic(win(t, IMAGE_START, 1.8)) : 0;
-  drawCover(ctx, screens[idx], x, y, w, h, focus);
+  drawCover(ctx, frameOf(screens[idx], clock), x, y, w, h, focus);
   if (n > 1 && idx < n - 1) {
     const f = win(within, IMAGE_HOLD - IMAGE_FADE, IMAGE_FADE);
     if (f > 0) {
       ctx.save();
       ctx.globalAlpha = f;
-      drawCover(ctx, screens[idx + 1], x, y, w, h, 0);
+      drawCover(ctx, frameOf(screens[idx + 1], clock), x, y, w, h, 0);
       ctx.restore();
     }
   }
 }
 
 /** The phone with its top left corner at (0, 0). */
-function drawPhone(fc: FaceContext, screens: Screen[], t: number): void {
+function drawPhone(fc: FaceContext, screens: Picture[], t: number): void {
   const { ctx } = fc;
   const x = 0;
   const y = 0;
@@ -125,7 +125,7 @@ function drawPhone(fc: FaceContext, screens: Screen[], t: number): void {
   ctx.save();
   roundRect(ctx, sx, sy, s.w, s.h, PHONE.r - PHONE.bezel);
   ctx.clip();
-  drawScreens(ctx, screens, sx, sy, s.w, s.h, t);
+  drawScreens(ctx, screens, sx, sy, s.w, s.h, t, fc.clock);
   ctx.restore();
 
   roundRect(ctx, x + PHONE.w / 2 - 78, sy + 20, 156, 46, 23);
@@ -139,7 +139,7 @@ function drawPhone(fc: FaceContext, screens: Screen[], t: number): void {
 }
 
 /** The browser window with its top left corner at (0, 0). */
-function drawBrowser(fc: FaceContext, url: string, screens: Screen[], t: number): void {
+function drawBrowser(fc: FaceContext, url: string, screens: Picture[], t: number): void {
   const { ctx } = fc;
   const x = 0;
   const y = 0;
@@ -179,6 +179,6 @@ function drawBrowser(fc: FaceContext, url: string, screens: Screen[], t: number)
   ctx.beginPath();
   ctx.roundRect(x, y + BROWSER.bar, s.w, s.h, [0, 0, BROWSER.r, BROWSER.r]);
   ctx.clip();
-  drawScreens(ctx, screens, x, y + BROWSER.bar, s.w, s.h, t);
+  drawScreens(ctx, screens, x, y + BROWSER.bar, s.w, s.h, t, fc.clock);
   ctx.restore();
 }

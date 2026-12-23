@@ -13,6 +13,8 @@ export interface FaceContext {
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;
   total: number;
+  /** Seconds since the content started, not stopping at `duration`: animated pictures loop on it. */
+  clock?: number;
 }
 
 /**

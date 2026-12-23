@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
+import { animationsIn, type Animation } from '../cards/picture';
 import type { CardType, FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
@@ -11,6 +12,8 @@ import { buildTimeline, type Timeline } from './timeline';
 import type { DeckSpec } from './types';
 
 const DEFAULT_BG = '#e7e4df';
+/** A card stays long enough to show one loop of its animated picture, up to this many seconds. */
+const LONGEST_LOOP = 8;
 
 const luminance = (hex: string): number => {
   const n = parseInt(hex.slice(1), 16);
@@ -26,7 +29,9 @@ interface Face {
   tex: THREE.CanvasTexture;
   prepared: unknown;
   duration: number;
-  lastKey: number;
+  /** Animated pictures on the face; empty for most cards. */
+  animations: Animation[];
+  lastKey: string;
 }
 
 /**
@@ -61,7 +66,7 @@ export class DeckScene {
       const type = rendererFor(c);
       const data = resolveData(c);
       const { canvas, ctx } = makeFaceCanvas(spec.format);
-      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), lastKey: NaN };
+      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], lastKey: '' };
     });
 
     const back = drawBack(spec.back, maxAniso, spec.format);
@@ -135,9 +140,13 @@ export class DeckScene {
       this.faces.map(async (f, i) => {
         const theme = this.spec.cards[i].theme;
         f.prepared = f.type.prepare ? await f.type.prepare(f.data, theme) : null;
+        f.animations = animationsIn(f.prepared);
+        f.duration = Math.max(f.duration, ...f.animations.map((a) => Math.min(a.length, LONGEST_LOOP)));
       }),
     );
     this.ready = true;
+    // a loop may have lengthened its card
+    this.retime();
   }
 
   get duration(): number {
@@ -193,8 +202,14 @@ export class DeckScene {
     this.camera.aspect = w / h;
     this.camera.position.set(0, 0, layout.camZ);
     this.camera.updateProjectionMatrix();
-    this.timeline = buildTimeline(resolveTimelineSpec(this.spec), layout);
+    this.retime();
     this.overlay.resize(w, h);
+  }
+
+  private retime(): void {
+    const spec = resolveTimelineSpec(this.spec);
+    spec.cards.forEach((c, i) => (c.duration = this.faces[i].duration));
+    this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16'));
   }
 
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
@@ -202,15 +217,20 @@ export class DeckScene {
     return { ctx, w, h, theme: this.spec.cards[i].theme, type: this.type, brand: this.spec.header.brand, index: i, total: this.spec.cards.length };
   }
 
-  /** Redraw card i's face for local time `lt` (clamped) if it changed; returns the canvas. */
+  /**
+   * Redraw card i's face for local time `lt` if it changed; returns the canvas. The content stops at
+   * its duration, while animated pictures go on looping.
+   */
   drawFace(i: number, lt: number): HTMLCanvasElement {
     if (!this.ready) throw new Error('DeckScene.prepare() must finish before drawing');
     const f = this.faces[i];
-    const key = Math.min(Math.max(lt, 0), f.duration);
+    const clock = Math.max(lt, 0);
+    const at = Math.min(clock, f.duration);
+    const key = f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
-      f.type.draw(this.faceContext(i, ctx), f.data, f.prepared, key);
+      f.type.draw({ ...this.faceContext(i, ctx), clock }, f.data, f.prepared, at);
       f.tex.needsUpdate = true;
       f.lastKey = key;
     }

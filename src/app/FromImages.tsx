@@ -207,7 +207,7 @@ export function FromImages({
               </ul>
             </>
           ) : (
-            <DropZone title="Drop your pictures here" hint={reading ? 'Reading…' : 'PNG, JPG, WebP or SVG. Each one becomes a card.'} multiple onFiles={(f) => void add(f)} />
+            <DropZone title="Drop your pictures here" hint={reading ? 'Reading…' : 'PNG, JPG, GIF, WebP or SVG. Each one becomes a card.'} multiple onFiles={(f) => void add(f)} />
           )}
         </div>
         <footer>

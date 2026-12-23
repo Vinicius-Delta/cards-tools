@@ -1,6 +1,7 @@
 import { drawPlaceholder } from './blocks/image';
-import { drawChrome, drawCover, drawLines, easeOutCubic, fitText, loadImage, win } from './kit';
+import { drawChrome, drawCover, drawLines, easeOutCubic, fitText, win } from './kit';
 import type { CardType } from './types';
+import { frameOf, loadPicture, type Picture } from './picture';
 
 export interface FullImageData {
   kicker: string;
@@ -10,7 +11,6 @@ export interface FullImageData {
   body: string;
 }
 
-type Picture = CanvasImageSource & { width: number; height: number };
 
 /** White text reads on any picture: it sits on a dark fade, with a soft shadow of its own. */
 const INK = '#ffffff';
@@ -40,7 +40,7 @@ export const fullImage: CardType<FullImageData> = {
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   async prepare(d): Promise<Picture | null> {
     // a missing or broken file falls back to the sample, not to a failed render
-    return d.image ? loadImage(d.image).catch(() => null) : null;
+    return d.image ? loadPicture(d.image).catch(() => null) : null;
   },
   draw(fc, d, prep, t) {
     const { ctx, w, h, theme } = fc;
@@ -54,7 +54,7 @@ export const fullImage: CardType<FullImageData> = {
     ctx.translate(w / 2, h / 2);
     ctx.scale(zoom, zoom);
     ctx.translate(-w / 2, -h / 2);
-    if (prep) drawCover(ctx, prep as Picture, 0, 0, w, h, 0.5);
+    if (prep) drawCover(ctx, frameOf(prep as Picture, fc.clock), 0, 0, w, h, 0.5);
     else drawPlaceholder(ctx, 0, 0, w, h, '#ffffff', '#3d3e4a');
     ctx.restore();
 
