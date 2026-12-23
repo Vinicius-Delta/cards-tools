@@ -1,5 +1,6 @@
-import { createContext, useContext, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Field } from '../cards/types';
+import { isHex } from '../project/color';
 import { defaultFor } from '../project/schema';
 
 /** What the form needs from the app: image storage. */
@@ -13,48 +14,99 @@ export const FieldContext = createContext<FieldContextValue>({ urlOf: () => unde
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
 
+const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+
+/** A collapsed block: title on the left, a short summary on the right. */
+export function Fold({ title, summary, children }: { title: string; summary?: string; children: React.ReactNode }): React.JSX.Element {
+  return (
+    <details className="fold">
+      <summary>
+        <span>{title}</span>
+        <i>{summary}</i>
+      </summary>
+      <div className="foldbody">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * The editor for a card's data. Fields appear in the card type's order, with its section headings;
+ * neighbours that share a `fold` go into one collapsed block.
+ */
+export function Fields({
+  fields,
+  data,
+  onChange,
+}: {
+  fields: Field[];
+  data: Record<string, unknown>;
+  onChange: (key: string, value: unknown, coalesceKey?: string) => void;
+}): React.JSX.Element {
+  const visible = fields.filter((f) => f.showIf?.(data) ?? true);
+  const blocks: { fold?: string; fields: Field[] }[] = [];
+  for (const f of visible) {
+    const last = blocks[blocks.length - 1];
+    if (f.fold && last?.fold === f.fold) last.fields.push(f);
+    else blocks.push({ fold: f.fold, fields: [f] });
+  }
+  const one = (f: Field, bare?: boolean): React.JSX.Element => (
+    <div key={f.key}>
+      {f.section ? <h4 className="sec">{f.section}</h4> : null}
+      <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
+      {f.hint ? <small className="hint">{f.hint}</small> : null}
+    </div>
+  );
+  return (
+    <>
+      {blocks.map((b) =>
+        b.fold ? (
+          <Fold key={b.fold} title={b.fold} summary={foldSummary(b.fields, data)}>
+            {b.fields.map((f) => one(f, f.label === b.fold))}
+          </Fold>
+        ) : (
+          one(b.fields[0])
+        ),
+      )}
+    </>
+  );
+}
+
+/** "Retired · 4": the first written text in the block and how long its list is. */
+function foldSummary(fields: Field[], data: Record<string, unknown>): string {
+  const text = fields.filter((f) => f.kind === 'text').map((f) => str(data[f.key]))[0];
+  const list = fields.find((f) => f.kind === 'list');
+  const items = list && Array.isArray(data[list.key]) ? (data[list.key] as unknown[]).length : 0;
+  return [text, items || ''].filter(Boolean).join(' · ');
+}
+
 interface Props {
   field: Field;
   value: unknown;
   onChange: OnChange;
   path: string;
+  /** Leave out the list heading (the block around it already says it). */
+  bare?: boolean;
 }
 
-export function FieldEditor({ field, value, onChange, path }: Props): React.JSX.Element {
+function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.Element {
   switch (field.kind) {
     case 'text':
-      return (
-        <label className="row">
-          <span>{field.label}</span>
-          <input type="text" value={str(value)} onChange={(e) => onChange(e.target.value, path)} />
-        </label>
-      );
     case 'multiline':
-      return (
-        <label className="row">
-          <span>{field.label}</span>
-          <textarea rows={3} value={str(value)} onChange={(e) => onChange(e.target.value, path)} />
-        </label>
-      );
     case 'number':
       return (
         <label className="row">
           <span>{field.label}</span>
-          <input
-            type="number"
-            value={typeof value === 'number' && Number.isFinite(value) ? value : ''}
-            min={field.min}
-            max={field.max}
-            step={field.step ?? 'any'}
-            onChange={(e) => {
-              const n = e.target.valueAsNumber;
-              if (Number.isFinite(n)) onChange(n, path);
-            }}
-          />
+          <Input field={field} value={value} onChange={(v) => onChange(v, path)} />
         </label>
       );
     case 'select':
-      return (
+      return field.segmented ? (
+        <div className="row">
+          <span>{field.label}</span>
+          <Segmented label={field.label} options={field.options} labels={field.optionLabels} value={str(value)} onChange={onChange} />
+        </div>
+      ) : (
         <label className="row">
           <span>{field.label}</span>
           <select value={str(value)} onChange={(e) => onChange(e.target.value)}>
@@ -67,130 +119,249 @@ export function FieldEditor({ field, value, onChange, path }: Props): React.JSX.
     case 'color':
       return <ColorRow label={field.label} value={str(value)} onChange={(v) => onChange(v, path)} />;
     case 'image':
-      return <ImageRow label={field.label} value={str(value)} onChange={(v) => onChange(v)} />;
-    case 'group': {
-      const obj = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
       return (
-        <fieldset className="group">
-          <legend>{field.label}</legend>
+        <div className="row image">
+          <span>{field.label}</span>
+          <ImageBox value={str(value)} onChange={(v) => onChange(v)} />
+        </div>
+      );
+    case 'group': {
+      const o = obj(value);
+      return (
+        <div className="columns" style={{ gridTemplateColumns: field.columns ?? '1fr' }}>
           {field.fields.map((f) => (
-            <FieldEditor
-              key={f.key}
-              field={f}
-              value={obj[f.key]}
-              path={`${path}.${f.key}`}
-              onChange={(v, k) => onChange({ ...obj, [f.key]: v }, k)}
-            />
+            <label key={f.key}>
+              <span>{f.label}</span>
+              <Input field={f} value={o[f.key]} onChange={(v) => onChange({ ...o, [f.key]: v }, `${path}.${f.key}`)} />
+            </label>
           ))}
-        </fieldset>
+        </div>
       );
     }
     case 'list':
-      return <ListEditor field={field} value={value} onChange={onChange} path={path} />;
+      return <ListEditor field={field} value={value} onChange={onChange} path={path} bare={bare} />;
   }
 }
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
-
-function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): React.JSX.Element {
-  const valid = /^#[0-9a-f]{6}$/i.test(value);
-  return (
-    <label className="row">
-      <span>{label}</span>
-      <span className="color">
-        <input type="color" value={valid ? value : '#888888'} onChange={(e) => onChange(e.target.value)} />
-        <input type="text" value={value} spellCheck={false} onChange={(e) => onChange(e.target.value)} />
-      </span>
-    </label>
+/** The input for a text or number field. */
+function Input({ field, value, onChange, label }: { field: Field; value: unknown; onChange: (v: unknown) => void; label?: string }): React.JSX.Element {
+  if (field.kind === 'number') {
+    const empty = field.emptyValue;
+    const shown = typeof value === 'number' && Number.isFinite(value) && value !== empty ? value : '';
+    return (
+      <input
+        type="number"
+        aria-label={label}
+        value={shown}
+        min={field.min}
+        max={field.max}
+        step={field.step ?? 'any'}
+        placeholder={empty === undefined ? undefined : 'none'}
+        onChange={(e) => {
+          const n = e.target.valueAsNumber;
+          if (Number.isFinite(n)) onChange(n);
+          else if (empty !== undefined && e.target.value === '') onChange(empty);
+        }}
+      />
+    );
+  }
+  return field.kind === 'multiline' ? (
+    <textarea rows={2} aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
+  ) : (
+    <input type="text" aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
   );
 }
-export { ColorRow };
 
-function ImageRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): React.JSX.Element {
-  const ctx = useContext(FieldContext);
-  const input = useRef<HTMLInputElement>(null);
-  const url = value ? ctx.urlOf(value) : undefined;
+export function Segmented({
+  label,
+  options,
+  labels,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  labels?: string[];
+  value: string;
+  onChange: (v: string) => void;
+}): React.JSX.Element {
   return (
-    <div className="row image">
-      <span>{label}</span>
-      <span className="imagebox">
-        {value ? (
-          url ? (
-            <img src={url} alt="" />
-          ) : (
-            <em className="missing" title={value}>
-              missing: {value}
-            </em>
-          )
-        ) : (
-          <em>none</em>
-        )}
-        <button type="button" onClick={() => input.current?.click()}>
-          {value ? 'Replace…' : 'Choose…'}
+    <div className="seg" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+      {options.map((o, i) => (
+        <button key={o} type="button" aria-pressed={o === value} onClick={() => onChange(o)}>
+          {labels?.[i] ?? o}
         </button>
-        {value ? (
-          <button type="button" onClick={() => onChange('')} title="Remove image">
-            ✕
-          </button>
-        ) : null}
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) onChange(await ctx.addImage(file));
-          }}
-        />
-      </span>
+      ))}
     </div>
   );
 }
 
-function ListEditor({ field, value, onChange, path }: Props & { field: Extract<Field, { kind: 'list' }> }): React.JSX.Element {
+/** A color picker plus hex box; typing only applies once the text is a complete color. */
+export function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): React.JSX.Element {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <label className="row">
+      <span>{label}</span>
+      <span className="color">
+        <input type="color" value={isHex(value) ? value : '#888888'} onChange={(e) => onChange(e.target.value)} />
+        <input
+          type="text"
+          aria-label={`${label} hex`}
+          value={draft}
+          spellCheck={false}
+          aria-invalid={!isHex(draft)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (isHex(e.target.value)) onChange(e.target.value.toLowerCase());
+          }}
+          onBlur={() => setDraft(value)}
+        />
+      </span>
+    </label>
+  );
+}
+
+function ImageBox({ value, onChange }: { value: string; onChange: (v: string) => void }): React.JSX.Element {
+  const ctx = useContext(FieldContext);
+  const input = useRef<HTMLInputElement>(null);
+  const url = value ? ctx.urlOf(value) : undefined;
+  return (
+    <span className="imagebox">
+      {value ? (
+        url ? (
+          <img src={url} alt="" />
+        ) : (
+          <em className="missing" title={value}>
+            missing: {value}
+          </em>
+        )
+      ) : (
+        <em>none</em>
+      )}
+      <button type="button" onClick={() => input.current?.click()}>
+        {value ? 'Replace…' : 'Choose…'}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) onChange(await ctx.addImage(file));
+        }}
+      />
+    </span>
+  );
+}
+
+/** One compact row per item: drag handle, its inputs, remove. */
+function ListEditor({ field, value, onChange, path, bare }: Props & { field: Extract<Field, { kind: 'list' }> }): React.JSX.Element {
   const items = Array.isArray(value) ? (value as unknown[]) : [];
+  const [drag, setDrag] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const handles = useRef<(HTMLButtonElement | null)[]>([]);
   const set = (next: unknown[], k?: string): void => onChange(next, k);
-  const move = (i: number, d: number): void => {
-    const j = i + d;
-    if (j < 0 || j >= items.length) return;
+  const move = (from: number, to: number): void => {
+    if (to < 0 || to >= items.length || from === to) return;
     const next = [...items];
-    [next[i], next[j]] = [next[j], next[i]];
+    const [m] = next.splice(from, 1);
+    next.splice(to, 0, m);
     set(next);
   };
   const full = field.max !== undefined && items.length >= field.max;
+  const item = field.item;
+  const subs = item.kind === 'group' ? item.fields : null;
+  const template = `18px ${field.columns ?? '1fr'} 24px`;
+  const name = field.itemLabel ?? 'Item';
+  const update = (i: number, v: unknown, k?: string): void => set(items.map((x, j) => (j === i ? v : x)), k);
   return (
-    <fieldset className="list">
-      <legend>
-        {field.label} <small>{items.length}</small>
-      </legend>
-      {items.map((item, i) => (
-        <div className="item" key={i}>
-          <div className="itemfield">
-            <FieldEditor
-              field={{ ...field.item, label: `${field.itemLabel ?? 'Item'} ${i + 1}` }}
-              value={item}
-              path={`${path}[${i}]`}
-              onChange={(v, k) => set(items.map((x, j) => (j === i ? v : x)), k)}
-            />
-          </div>
-          <div className="itemtools">
-            <button type="button" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
-              ↑
-            </button>
-            <button type="button" title="Move down" disabled={i === items.length - 1} onClick={() => move(i, 1)}>
-              ↓
-            </button>
-            <button type="button" title="Remove" onClick={() => set(items.filter((_, j) => j !== i))}>
-              ✕
-            </button>
-          </div>
+    <div className="list">
+      {bare ? null : (
+        <div className="listhead">
+          <b>{field.label}</b>
+          <small>{field.max !== undefined ? `${items.length} of ${field.max}` : items.length || ''}</small>
+        </div>
+      )}
+      {subs && items.length ? (
+        <div className="listrow cols" style={{ gridTemplateColumns: template }} aria-hidden="true">
+          <span />
+          {subs.map((s) => (
+            <span key={s.key}>{s.label}</span>
+          ))}
+          <span />
+        </div>
+      ) : null}
+      {items.map((it, i) => (
+        <div
+          className={`listrow ${over === i && drag !== null && drag !== i ? 'over' : ''}`}
+          style={{ gridTemplateColumns: template }}
+          key={i}
+          onDragOver={(e) => {
+            if (drag === null) return;
+            e.preventDefault();
+            setOver(i);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (drag !== null) move(drag, i);
+            setDrag(null);
+            setOver(null);
+          }}
+        >
+          <button
+            type="button"
+            className="grip"
+            ref={(el) => {
+              handles.current[i] = el;
+            }}
+            draggable
+            aria-label={`Move ${name.toLowerCase()} ${i + 1} (drag, or use the arrow keys)`}
+            title="Drag to reorder"
+            onDragStart={(e) => {
+              setDrag(i);
+              e.dataTransfer.effectAllowed = 'move';
+              if (e.currentTarget.parentElement) e.dataTransfer.setDragImage(e.currentTarget.parentElement, 8, 14);
+            }}
+            onDragEnd={() => {
+              setDrag(null);
+              setOver(null);
+            }}
+            onKeyDown={(e) => {
+              const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+              if (!d || i + d < 0 || i + d >= items.length) return;
+              e.preventDefault();
+              move(i, i + d);
+              handles.current[i + d]?.focus();
+            }}
+          >
+            ⋮⋮
+          </button>
+          {subs ? (
+            subs.map((s) => (
+              <Input
+                key={s.key}
+                field={s}
+                label={`${name} ${i + 1} ${s.label}`}
+                value={obj(it)[s.key]}
+                onChange={(v) => update(i, { ...obj(it), [s.key]: v }, `${path}[${i}].${s.key}`)}
+              />
+            ))
+          ) : item.kind === 'image' ? (
+            <ImageBox value={str(it)} onChange={(v) => update(i, v)} />
+          ) : (
+            <Input field={item} label={`${name} ${i + 1}`} value={it} onChange={(v) => update(i, v, `${path}[${i}]`)} />
+          )}
+          <button type="button" className="del" title="Remove" aria-label={`Remove ${name.toLowerCase()} ${i + 1}`} onClick={() => set(items.filter((_, j) => j !== i))}>
+            ✕
+          </button>
         </div>
       ))}
-      <button type="button" className="add" disabled={full} onClick={() => set([...items, defaultFor(field.item)])}>
-        + Add {(field.itemLabel ?? 'item').toLowerCase()}
+      <button type="button" className="add" disabled={full} onClick={() => set([...items, defaultFor(item)])}>
+        + Add {name.toLowerCase()}
       </button>
-    </fieldset>
+    </div>
   );
 }

@@ -22,7 +22,11 @@ const FLIP = 0.06;
 const MIN_FLIPS = 4;
 const FLIP_SPREAD = 7;
 
-const clean = (s: string): string => [...s.toUpperCase()].map((c) => (CHARSET.includes(c) ? c : '-')).join('');
+/** Accented capitals the tiles can also show (all present in the bundled mono font). */
+const ACCENTED = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ';
+
+// NFC first: an accent typed or pasted as a separate mark must count as one letter.
+const clean = (s: string): string => [...s.normalize('NFC').toUpperCase()].map((c) => (CHARSET.includes(c) || ACCENTED.includes(c) ? c : '-')).join('');
 
 /** Rows as shown on the board: upper-cased, limited to the charset, cut to the column widths. */
 const rowsOf = (d: BoardData): { left: string; right: string }[] =>
@@ -37,7 +41,8 @@ function flipsFor(row: number, col: number, ch: string): number {
 function charAt(target: string, steps: number, k: number): string {
   if (k <= 0) return ' ';
   if (k >= steps) return target;
-  const idx = CHARSET.indexOf(target);
+  // an accented letter flips through the plain alphabet and lands with its accent
+  const idx = CHARSET.indexOf(ACCENTED.includes(target) ? target.normalize('NFD')[0] : target);
   return CHARSET[(((idx - (steps - k)) % CHARSET.length) + CHARSET.length) % CHARSET.length];
 }
 
@@ -53,13 +58,15 @@ export const board: CardType<BoardData> = {
       kind: 'list',
       itemLabel: 'Row',
       max: 6,
+      columns: '1fr 1fr',
+      hint: 'Up to 10 letters on the left and 12 on the right.',
       item: {
         key: '',
         label: 'Row',
         kind: 'group',
         fields: [
-          { key: 'left', label: 'Left text', kind: 'text' },
-          { key: 'right', label: 'Right text', kind: 'text' },
+          { key: 'left', label: 'Left', kind: 'text' },
+          { key: 'right', label: 'Right', kind: 'text' },
         ],
       },
     },

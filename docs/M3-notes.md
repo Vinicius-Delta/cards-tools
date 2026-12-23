@@ -14,10 +14,10 @@ Status: done. A React editor around the deck engine: schema-driven forms, deck l
 
 | Area | What it does |
 |---|---|
-| Top bar | New, Open…, Save, Save as…, Undo, Redo, status line, Export MP4 |
-| Left | "Deck & text", "Theme", the card list between the fixed Opening and Closing entries (click to select, drag to reorder), "+ Add card…" (inserts after the selection) |
-| Centre | Live 3D preview in the project's format, transport (play, replay selected card, scrub, 9:16/16:9) |
-| Right | Inspector for the selection: card form, deck text, or theme |
+| Top bar | New, Open…, Save, Save as…, undo/redo icons, status line, Export (opens the Export tab) |
+| Left | Deck name and video header (editable), the card list with a thumbnail and color letter per card between the fixed Opening and Closing entries (click to select, drag to reorder), "+ Add card" (thumbnail popover in the theme's colors; inserts after the selection) |
+| Centre | Live 3D preview in the project's format, transport (play, replay selected card, scrub) |
+| Right | Tabs. Content: what the selection says. Design: this card's color, motion and back; the deck's format, theme, colors, fonts. Export: MP4 (PNG and HTML listed as not available yet) |
 
 Selecting a card seeks the preview to that card fully revealed and keeps following it while you edit (the deck rebuilds ~140 ms after the last keystroke). Scrubbing or playing stops following.
 
@@ -60,7 +60,7 @@ Found by auditing the editor code, by checking decks of other sizes, and by stre
 - **Long text overflowed card faces** (titles ran into the phone, board, badge or body; chips and the cover list ran into the footer; badge rim text overlapped itself; stat numbers and URLs ran out of their boxes). A shared `fitText` / `ellipsize` in `cards/kit.ts` now shrinks titles to a minimum size and cuts with "…" only past that; chips scale down to fit with the slots row; board text is limited to 10 + 12 characters and 6 rows. Text that already fit renders pixel-identically (verified by frame digest).
 - **Stat label jumped around while the number counted up** (it followed the current width): it now uses the final width.
 - **Card backs always said "CARDS.DEMO 2026"**: they now show the project's header brand and suffix.
-- **Undo after adding a card left the right panel blank** (selection pointed at a card that no longer existed): falls back to "Deck & text".
+- **Undo after adding a card left the right panel blank** (selection pointed at a card that no longer existed): falls back to the Opening.
 - **Deleting every card** left a stale preview and a "Deck needs at least one card" error: shows an empty state, Export is disabled.
 - **Export could use a stale deck** (edits still inside the 140 ms rebuild delay), and a rebuild landing mid-export could swap decks inside one video: export now rebuilds from the current project first, and deck swaps wait for a running export.
 - **Closing the window with unsaved changes** now asks (Discard changes / Keep editing).
@@ -75,7 +75,11 @@ Determinism after this pass: two exports give the same MP4 bytes and frame diges
 - Export has progress but no cancel (M4).
 - No autosave / crash recovery; "unsaved changes" is only a dot, and closing the window does not warn.
 - Image fields take one file at a time; no drag-and-drop yet. No screen-recording clips (v2).
-- Fonts: Figtree, Gelasio (Georgia metrics) and Cascadia Mono ship with the app (`@fontsource/*`, OFL), loaded in `renderer/main.tsx` before the first frame; the theme panel has no font choice yet. Glyphs they lack (✦) still come from system fonts, and frame digests recorded before this change no longer apply.
+- Fonts: Figtree, Gelasio (Georgia metrics) and Cascadia Mono ship with the app (`@fontsource/*`, OFL), loaded in `renderer/main.tsx` before the first frame; there is no font choice yet. Glyphs they lack (✦) still come from system fonts, and frame digests recorded before this change no longer apply.
 - Card list shows a swatch and title, no thumbnail of the real face.
 - Format change rebuilds the whole deck (cheap, but not needed).
 - Window narrower than ~1000 px is cramped (Electron enforces that minimum; the browser pane does not).
+
+## Editors
+
+The form is still generated from each card type's `fields`; layout hints (`section`, `hint`, `fold`, `columns`, `segmented`, `showIf`, `emptyValue`) arrange it without changing what a card draws. Lists are one row per item with a drag handle (arrow keys work on it too). The split-flap board also shows Portuguese and other Latin accented capitals. Thumbnails (`src/app/thumbs.ts`) are drawn by the card modules themselves; the opening and closing ones are simplified 2D drawings.

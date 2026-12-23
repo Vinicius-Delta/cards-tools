@@ -85,7 +85,7 @@ export function defaultFor(f: Field): unknown {
     case 'color':
       return '#888888';
     case 'number':
-      return f.min !== undefined && f.min > 0 ? f.min : 0;
+      return f.emptyValue ?? (f.min !== undefined && f.min > 0 ? f.min : 0);
     case 'select':
       return f.options[0] ?? '';
     case 'group':

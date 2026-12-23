@@ -17,12 +17,29 @@ export interface FaceContext {
  * `list` items are described by one field (a primitive, or a `group` for object items), so the data is
  * `string[]`, `number[]` or `{...}[]` accordingly. `group` is a single nested object.
  */
-export type Field =
-  | { key: string; label: string; kind: 'text' | 'multiline' | 'image' | 'color' }
-  | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number }
-  | { key: string; label: string; kind: 'select'; options: string[] }
-  | { key: string; label: string; kind: 'group'; fields: Field[] }
-  | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; max?: number };
+export type Field = FieldLayout &
+  (
+    | { key: string; label: string; kind: 'text' | 'multiline' | 'image' | 'color' }
+    /** `emptyValue`: the stored number that an empty box stands for. */
+    | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number }
+    /** `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`. */
+    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean }
+    /** `columns`: CSS grid columns that lay the sub-fields out in one row. */
+    | { key: string; label: string; kind: 'group'; fields: Field[]; columns?: string }
+    /** `columns`: grid columns for the sub-fields of each row (object items). */
+    | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; max?: number; columns?: string }
+  );
+
+/** How the editor arranges a field; nothing here changes what the card draws. */
+export interface FieldLayout {
+  /** Heading shown above this field. */
+  section?: string;
+  /** Short help shown under the field. */
+  hint?: string;
+  /** Neighbouring fields with the same `fold` share one collapsed block. */
+  fold?: string;
+  showIf?: (data: Record<string, unknown>) => boolean;
+}
 
 /** A paper sticker laid over the face that peels away (rect is in face pixels, top-left origin). */
 export interface StickerSpec<D> {

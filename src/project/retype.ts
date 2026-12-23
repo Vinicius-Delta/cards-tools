@@ -159,7 +159,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
   }
 
   const examples = to.fields
-    .filter((f) => !(f.key in data) && f.kind !== 'color' && f.kind !== 'select' && written(toDefaults[f.key], undefined))
+    .filter((f) => !(f.key in data) && f.kind !== 'color' && f.kind !== 'select' && written(toDefaults[f.key], undefined) && (f.showIf?.({ ...toDefaults, ...data }) ?? true))
     .map((f) => f.label);
 
   return {

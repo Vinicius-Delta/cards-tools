@@ -7,7 +7,9 @@ import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, toDeckSpec, uid, usedAssets, type Project } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
-import { CardInspector, ClosingInspector, DeckInspector, DeckList, OpeningInspector, ThemeInspector, type Selection } from './Panels';
+import { RedoIcon, UndoIcon } from './icons';
+import { CardContent, Design, EndContent, ExportPanel, Tabs, type Tab } from './Inspector';
+import { DeckList, type Selection } from './Panels';
 import { Preview } from './preview';
 import { useHistory } from './history';
 
@@ -32,7 +34,8 @@ export function App(): React.JSX.Element {
   const assets = useRef(new AssetStore()).current;
   const [dir, setDir] = useState<string | null>(null);
   const [saved, setSaved] = useState<Project>(project);
-  const [selection, setSelection] = useState<Selection>({ kind: 'deck' });
+  const [selection, setSelection] = useState<Selection>({ kind: 'intro' });
+  const [tab, setTab] = useState<Tab>('content');
   const [status, setStatus] = useState<Status | null>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -107,6 +110,8 @@ export function App(): React.JSX.Element {
   const select = useCallback(
     (s: Selection) => {
       setSelection(s);
+      // picking something in the list means working on it
+      setTab((t) => (t === 'export' ? 'content' : t));
       const focus = s.kind === 'card' ? s.id : s.kind === 'intro' ? OPENING : s.kind === 'outro' ? CLOSING : null;
       if (focus) {
         focusCard.current = focus;
@@ -119,8 +124,8 @@ export function App(): React.JSX.Element {
     [preview, showFocusedCard],
   );
 
-  const addCard = (typeId: string): void => {
-    const card = newCard(project, typeId);
+  const addCard = (typeId: string, palette: string): void => {
+    const card = { ...newCard(project, typeId), palette };
     const at =
       selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
     edit((d) => {
@@ -130,7 +135,7 @@ export function App(): React.JSX.Element {
   };
 
   const selectedIndex = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
-  const shown: Selection = selection.kind === 'card' && selectedIndex < 0 ? { kind: 'deck' } : selection;
+  const shown: Selection = selection.kind === 'card' && selectedIndex < 0 ? { kind: 'intro' } : selection;
 
   const duplicateCard = (): void => {
     if (selectedIndex < 0) return;
@@ -165,7 +170,7 @@ export function App(): React.JSX.Element {
       d.cards.splice(selectedIndex, 1);
     });
     focusCard.current = neighbour?.id ?? null;
-    setSelection(neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'deck' });
+    setSelection(neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' });
   };
 
   const moveCard = (delta: number): void => {
@@ -184,7 +189,7 @@ export function App(): React.JSX.Element {
     hist.replace(p);
     setSaved(p);
     setDir(at);
-    setSelection({ kind: 'deck' });
+    setSelection({ kind: 'intro' });
     preview?.seek(0);
     preview?.pause();
   };
@@ -285,7 +290,8 @@ export function App(): React.JSX.Element {
     }
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
-    const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
+    // Space on a button or a fold header belongs to that control
+    const onButton = e.target instanceof HTMLElement && /^(BUTTON|SUMMARY)$/.test(e.target.tagName);
     if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       void saveProject(e.shiftKey);
@@ -327,10 +333,7 @@ export function App(): React.JSX.Element {
         <header className="topbar">
           <div className="title">
             <b>cards</b>
-            <span className="projname">
-              {project.name}
-              {dirty ? <i title="Unsaved changes"> ●</i> : null}
-            </span>
+            {dirty ? <i title="Unsaved changes">●</i> : null}
           </div>
           <div className="actions">
             <button onClick={newProject}>New</button>
@@ -344,18 +347,18 @@ export function App(): React.JSX.Element {
               Save as…
             </button>
             <span className="sep" />
-            <button onClick={hist.undo} disabled={!hist.canUndo} title="Undo (Ctrl+Z)">
-              Undo
+            <button className="icon" onClick={hist.undo} disabled={!hist.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+              <UndoIcon />
             </button>
-            <button onClick={hist.redo} disabled={!hist.canRedo} title="Redo (Ctrl+Shift+Z)">
-              Redo
+            <button className="icon" onClick={hist.redo} disabled={!hist.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+              <RedoIcon />
             </button>
           </div>
           <div className={`status ${status?.kind ?? ''}`} title={status?.text}>
             {status?.text ?? (dir ? dir : 'Unsaved project')}
           </div>
-          <button className="primary" onClick={() => void exportVideo()} disabled={!hasApi || !preview || !!exporting || project.cards.length === 0} title={hasApi ? 'Render to MP4' : 'Export needs the desktop app'}>
-            Export MP4
+          <button className="primary" onClick={() => setTab('export')} title="Export options">
+            Export
           </button>
         </header>
 
@@ -366,26 +369,22 @@ export function App(): React.JSX.Element {
         <main className="center">
           <div className="stage" ref={stageRef}>
             <canvas ref={canvasRef} />
-            {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card…” on the left.</div> : null}
+            {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
           </div>
           {preview ? (
             <Transport
               preview={preview}
-              project={project}
               selectedIndex={selectedIndex}
-              onFormat={(f) => edit((d) => (d.format = f))}
               onUserSeek={() => (focusCard.current = null)}
             />
           ) : null}
         </main>
 
         <aside className="right">
-          {shown.kind === 'deck' ? <DeckInspector project={project} edit={edit} /> : null}
-          {shown.kind === 'theme' ? <ThemeInspector project={project} edit={edit} /> : null}
-          {shown.kind === 'intro' ? <OpeningInspector project={project} edit={edit} /> : null}
-          {shown.kind === 'outro' ? <ClosingInspector project={project} edit={edit} /> : null}
-          {shown.kind === 'card' && selectedCard ? (
-            <CardInspector
+          <Tabs tab={tab} onTab={setTab} />
+          {tab === 'content' && shown.kind !== 'card' ? <EndContent project={project} edit={edit} end={shown.kind} /> : null}
+          {tab === 'content' && selectedCard ? (
+            <CardContent
               key={selectedCard.id}
               project={project}
               card={selectedCard}
@@ -396,6 +395,10 @@ export function App(): React.JSX.Element {
               onMove={moveCard}
               onRetype={changeType}
             />
+          ) : null}
+          {tab === 'design' ? <Design project={project} card={selectedCard} index={selectedIndex} edit={edit} /> : null}
+          {tab === 'export' && preview ? (
+            <ExportPanel project={project} preview={preview} canExport={hasApi && !exporting && project.cards.length > 0} onExport={() => void exportVideo()} />
           ) : null}
         </aside>
 
@@ -429,15 +432,11 @@ export function App(): React.JSX.Element {
 
 function Transport({
   preview,
-  project,
   selectedIndex,
-  onFormat,
   onUserSeek,
 }: {
   preview: Preview;
-  project: Project;
   selectedIndex: number;
-  onFormat: (f: Project['format']) => void;
   onUserSeek: () => void;
 }): React.JSX.Element {
   useSyncExternalStore(preview.subscribe, () => preview.snapshot);
@@ -480,10 +479,6 @@ function Transport({
       <span className="time">
         {fmtTime(preview.time)} / {fmtTime(preview.duration)}
       </span>
-      <select value={project.format} onChange={(e) => onFormat(e.target.value as Project['format'])}>
-        <option value="9:16">9:16</option>
-        <option value="16:9">16:9</option>
-      </select>
     </div>
   );
 }

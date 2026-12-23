@@ -108,7 +108,7 @@ try {
   assert.equal((retype(visited, 'board').card.data.rows as { left: string }[])[1].left, 'Later');
   // what is reported as hidden
   assert.deepEqual(retype(getFresh('statement'), 'chips').hidden, [], 'example content is not worth a warning');
-  assert.ok(retype(DEMO_PROJECT.cards[5], 'statement').hidden.includes('Stat'));
+  assert.ok(retype(DEMO_PROJECT.cards[5], 'statement').hidden.includes('Big number'));
   // images in hidden fields are still saved, and survive a save and reload
   const hiddenImg = structuredClone(DEMO_PROJECT);
   hiddenImg.cards[2].data.images = ['assets/shot-1.png'];
