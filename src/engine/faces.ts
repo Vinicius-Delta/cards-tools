@@ -49,14 +49,14 @@ export function drawBack(back: CardSpec['back'], maxAniso: number, brand: string
       }
     }
     ctx.textAlign = 'center';
-    ctx.font = '300 220px Georgia, serif';
+    ctx.font = '300 220px Gelasio, Georgia, serif';
     ctx.fillText('?', FACE_W / 2, y0 + gridH / 2 + 80);
   } else {
     // Dashed circles with "?" like the reference's green card: 4 + 3.
     ctx.lineWidth = 4;
     ctx.setLineDash([14, 12]);
     ctx.textAlign = 'center';
-    ctx.font = '300 64px Georgia, serif';
+    ctx.font = '300 64px Gelasio, Georgia, serif';
     const r = 82;
     const rowsDef = [
       { y: 620, n: 4 },

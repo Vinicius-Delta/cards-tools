@@ -6,8 +6,11 @@ import type { FaceContext } from './types';
 export const FACE_W = 1200;
 export const FACE_H = 1600;
 export const PAD = 72;
-export const SANS = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
-export const SERIF = 'Georgia, "Times New Roman", serif';
+// The first family of each stack ships with the app (imported in renderer/main.tsx, OFL licensed),
+// so a video looks the same on any machine. The rest only covers glyphs those fonts lack.
+export const SANS = 'Figtree, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+/** Gelasio has the same metrics as Georgia. */
+export const SERIF = 'Gelasio, Georgia, "Times New Roman", serif';
 export const MONO = '"Cascadia Mono", Consolas, "Courier New", monospace';
 
 export { clamp01, easeInOutCubic, easeOutCubic, wrapLines };

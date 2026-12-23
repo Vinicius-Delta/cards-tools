@@ -323,7 +323,7 @@ export function ThemeInspector({ project, edit }: { project: Project; edit: Edit
       <button type="button" className="add" onClick={addPalette}>
         + Add color set
       </button>
-      <small className="hint">Fonts are system fonts for now (Segoe UI, Georgia).</small>
+      <small className="hint">Fonts are built in: Figtree, Gelasio and Cascadia Mono.</small>
     </div>
   );
 }

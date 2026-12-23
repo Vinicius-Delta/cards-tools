@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ShellState } from './timeline';
 
-const SANS = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const SANS = 'Figtree, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 
 export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(/\s+/);

@@ -69,7 +69,7 @@ Determinism after this pass: two exports give the same MP4 bytes and frame diges
 - Export has progress but no cancel (M4).
 - No autosave / crash recovery; "unsaved changes" is only a dot, and closing the window does not warn.
 - Image fields take one file at a time; no drag-and-drop yet. No screen-recording clips (v2).
-- Fonts: system fonts only; the theme panel has no font choice yet.
+- Fonts: Figtree, Gelasio (Georgia metrics) and Cascadia Mono ship with the app (`@fontsource/*`, OFL), loaded in `renderer/main.tsx` before the first frame; the theme panel has no font choice yet. Glyphs they lack (✦) still come from system fonts, and frame digests recorded before this change no longer apply.
 - Card list shows a swatch and title, no thumbnail of the real face.
 - Format change rebuilds the whole deck (cheap, but not needed).
 - Window narrower than ~1000 px is cramped (Electron enforces that minimum; the browser pane does not).
