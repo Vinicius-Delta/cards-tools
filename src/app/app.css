@@ -56,6 +56,9 @@ button.icon { display: grid; place-items: center; width: 32px; height: 28px; pad
 .center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 14px; }
 .stage { position: relative; }
+.stage .still { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: var(--bg); }
+.stage .still span { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.stage .still img { min-height: 0; max-width: min(100%, 460px); max-height: calc(100% - 40px); aspect-ratio: 3 / 4; border-radius: 18px; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.5); }
 .stage .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--muted); pointer-events: none; font-size: 15px; line-height: 1.8; }
 .stage canvas { background: #000; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.5); }
 
@@ -68,19 +71,23 @@ button.icon { display: grid; place-items: center; width: 32px; height: 28px; pad
 .carditem:active:not(:disabled) { transform: none; background: #34302a; }
 .carditem.active { background: #2f2a24; box-shadow: inset 3px 0 var(--accent); }
 .cards { display: flex; flex-direction: column; }
-.carditem { display: flex; gap: 9px; align-items: center; text-align: left; border: 0; border-radius: 0; background: none; padding: 5px 12px; width: 100%; }
-.carditem.over { box-shadow: inset 0 2px var(--accent); }
+.cardrow { position: relative; }
+.cardrow.over { box-shadow: inset 0 2px var(--accent); }
+.carditem { display: flex; gap: 9px; align-items: center; text-align: left; border: 0; border-radius: 0; background: none; padding: 5px 40px 5px 12px; width: 100%; }
+/* a sibling of the row (a button cannot hold a button), laid over its right end */
+button.eye { position: absolute; right: 8px; top: 50%; margin-top: -14px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: #85838c; }
+button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
+.cardrow.off button.eye { color: var(--text); }
 .carditem .thumb { position: relative; width: 36px; height: 48px; flex: none; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.18); background: #101113; }
 .carditem .thumb img { display: block; width: 100%; height: 100%; border-radius: 4px; }
 .carditem .thumb i { position: absolute; right: -5px; bottom: -4px; min-width: 14px; height: 14px; border-radius: 4px; background: #101113; border: 1px solid #6a6b73; color: #fff; font-style: normal; font-size: 9.5px; font-weight: 700; line-height: 12px; text-align: center; }
 .carditem .num { width: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.carditem .meta { display: flex; flex-direction: column; min-width: 0; }
+.carditem .meta { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .carditem .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carditem .meta small { font-size: 11px; }
 /* opening and closing: the two fixed ends of the deck */
-.carditem.bookend .meta { flex: 1; }
-.carditem.bookend .meta small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.carditem.bookend.off .thumb, .carditem.bookend.off b { opacity: 0.45; }
+.carditem .meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardrow.off .thumb, .cardrow.off .meta, .cardrow.off .num { opacity: 0.4; }
 .carditem.bookend b { font-style: italic; }
 
 /* deck name and video header, above the list */
@@ -98,8 +105,6 @@ button.icon { display: grid; place-items: center; width: 32px; height: 28px; pad
 .gallery button img { display: block; width: 100%; height: 100%; border-radius: 6px; }
 .gallery button:hover:not(:disabled), .gallery button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .gallery .tip { position: absolute; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 3px 9px; border-radius: 6px; background: #101113; border: 1px solid #45464e; font-size: 12px; white-space: nowrap; pointer-events: none; }
-.check { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; cursor: pointer; }
-.check input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
 .typerow { margin-top: 14px; }
 
 .inspector-body { padding: 14px 14px 40px; }

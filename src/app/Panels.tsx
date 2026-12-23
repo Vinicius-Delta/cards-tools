@@ -3,6 +3,7 @@ import { getCardType } from '../cards';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { FieldContext } from './Fields';
+import { EyeIcon } from './icons';
 import { letterOf } from './ThemeColors';
 import { useDeckThumbs } from './thumbs';
 
@@ -69,16 +70,14 @@ export function DeckList({
           hidden={!!project.intro.hidden}
           active={selection.kind === 'intro'}
           onClick={() => onSelect({ kind: 'intro' })}
+          onToggle={() => edit((d) => (d.intro.hidden = !d.intro.hidden))}
         />
         {project.cards.map((c, i) => {
           const active = selection.kind === 'card' && selection.id === c.id;
           return (
-            <button
+            <div
               key={c.id}
-              draggable
-              className={`carditem ${active ? 'active' : ''} ${overId === c.id && dragId !== c.id ? 'over' : ''}`}
-              onClick={() => onSelect({ kind: 'card', id: c.id })}
-              onDragStart={() => setDragId(c.id)}
+              className={`cardrow ${c.hidden ? 'off' : ''} ${overId === c.id && dragId !== c.id ? 'over' : ''}`}
               onDragOver={(e) => {
                 e.preventDefault();
                 setOverId(c.id);
@@ -89,21 +88,38 @@ export function DeckList({
                 setDragId(null);
                 setOverId(null);
               }}
-              onDragEnd={() => {
-                setDragId(null);
-                setOverId(null);
-              }}
             >
-              <span className="thumb">
-                {thumbs.cards[c.id] ? <img src={thumbs.cards[c.id]} alt="" draggable={false} /> : null}
-                <i title={`Color ${letterOf(project, c.palette)}`}>{letterOf(project, c.palette)}</i>
-              </span>
-              <span className="num">{i + 1}</span>
-              <span className="meta">
-                <b>{cardSummary(c)}</b>
-                <small>{getCardType(c.type).label}</small>
-              </span>
-            </button>
+              <button
+                draggable
+                className={`carditem ${active ? 'active' : ''}`}
+                onClick={() => onSelect({ kind: 'card', id: c.id })}
+                onDragStart={() => setDragId(c.id)}
+                onDragEnd={() => {
+                  setDragId(null);
+                  setOverId(null);
+                }}
+              >
+                <span className="thumb">
+                  {thumbs.cards[c.id] ? <img src={thumbs.cards[c.id]} alt="" draggable={false} /> : null}
+                  <i title={`Color ${letterOf(project, c.palette)}`}>{letterOf(project, c.palette)}</i>
+                </span>
+                <span className="num">{i + 1}</span>
+                <span className="meta">
+                  <b>{cardSummary(c)}</b>
+                  <small>{c.hidden ? 'Hidden from the video' : getCardType(c.type).label}</small>
+                </span>
+              </button>
+              <Eye
+                name={`Card ${i + 1}`}
+                hidden={!!c.hidden}
+                onToggle={() =>
+                  edit((d) => {
+                    const x = d.cards.find((y) => y.id === c.id);
+                    if (x) x.hidden = x.hidden ? undefined : true;
+                  })
+                }
+              />
+            </div>
           );
         })}
         <BookendItem
@@ -113,10 +129,20 @@ export function DeckList({
           hidden={!!project.outro.hidden}
           active={selection.kind === 'outro'}
           onClick={() => onSelect({ kind: 'outro' })}
+          onToggle={() => edit((d) => (d.outro.hidden = !d.outro.hidden))}
         />
       </div>
       <AddCard project={project} at={addAt} onAdd={addCard} />
     </div>
+  );
+}
+
+/** Whether this part is in the video. Always visible, so what is left out can be seen at a glance. */
+function Eye({ name, hidden, onToggle }: { name: string; hidden: boolean; onToggle: () => void }): React.JSX.Element {
+  return (
+    <button type="button" className="eye" aria-pressed={!hidden} aria-label={`${name} in video`} title={hidden ? 'Show in video' : 'Hide from video'} onClick={onToggle}>
+      <EyeIcon off={hidden} />
+    </button>
   );
 }
 
@@ -128,6 +154,7 @@ function BookendItem({
   hidden,
   active,
   onClick,
+  onToggle,
 }: {
   label: string;
   text: string;
@@ -135,15 +162,19 @@ function BookendItem({
   hidden: boolean;
   active: boolean;
   onClick: () => void;
+  onToggle: () => void;
 }): React.JSX.Element {
   return (
-    <button className={`carditem bookend ${active ? 'active' : ''} ${hidden ? 'off' : ''}`} onClick={onClick}>
-      <span className="thumb">{picture ? <img src={picture} alt="" draggable={false} /> : null}</span>
-      <span className="num" />
-      <span className="meta">
-        <b>{label}</b>
-        <small>{hidden ? 'Hidden from the video' : text}</small>
-      </span>
-    </button>
+    <div className={`cardrow ${hidden ? 'off' : ''}`}>
+      <button className={`carditem bookend ${active ? 'active' : ''}`} onClick={onClick}>
+        <span className="thumb">{picture ? <img src={picture} alt="" draggable={false} /> : null}</span>
+        <span className="num" />
+        <span className="meta">
+          <b>{label}</b>
+          <small>{hidden ? 'Hidden from the video' : text}</small>
+        </span>
+      </button>
+      <Eye name={label} hidden={hidden} onToggle={onToggle} />
+    </div>
   );
 }

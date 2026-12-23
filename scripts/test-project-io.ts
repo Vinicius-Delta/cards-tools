@@ -139,6 +139,19 @@ try {
   assert.equal(noOutro.shell(noOutro.duration).outro.headlineAlpha, 0);
   assert.equal(noOutro.shell(noOutro.duration).captions.at(-1)?.alpha, 1);
 
+  // ---- hidden cards -----------------------------------------------------------------------------
+  const some = structuredClone(DEMO_PROJECT);
+  some.cards[3].hidden = true;
+  some.cards[2].hidden = true;
+  some.cards[2].data.images = ['assets/shot-1.png'];
+  const spec5 = toDeckSpec(some);
+  assert.deepEqual(spec5.cards.map((c) => c.type), some.cards.filter((_, i) => i !== 2 && i !== 3).map((c) => c.type));
+  assert.ok(buildTimeline(resolveTimelineSpec(spec5), layout).duration < full.duration);
+  assert.deepEqual([...usedAssets(some)], ['assets/shot-1.png'], 'images of hidden cards are saved');
+  const someBack = parseProject(JSON.parse(JSON.stringify(some)));
+  assert.deepEqual(someBack.cards.map((c) => !!c.hidden), [false, false, true, true, false, false, false]);
+  assert.equal(retype(someBack.cards[2], 'statement').card.hidden, true);
+
   // ---- five colors -> readable themes ---------------------------------------------------------
   const random = rng(7);
   const hex = () => `#${Math.floor(random() * 0x1000000).toString(16).padStart(6, '0')}`;

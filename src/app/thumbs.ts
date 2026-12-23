@@ -7,7 +7,7 @@ import { getCardType } from '../cards';
 import { FACE_H, FACE_W, makeFaceCanvas } from '../engine/faces';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
 import type { DeckSpec, FaceTheme } from '../engine/types';
-import { toDeckSpec, type Project } from '../project/schema';
+import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
 
 const W = 174;
 const H = 232;
@@ -19,6 +19,8 @@ export interface FaceInput {
   brand: string;
   index: number;
   total: number;
+  /** Width in pixels of the picture (3:4); thumbnail size when absent. */
+  width?: number;
 }
 
 interface Picture {
@@ -29,10 +31,10 @@ interface Picture {
 const cache = new Map<string, Promise<Picture>>();
 let face: ReturnType<typeof makeFaceCanvas> | null = null;
 
-function small(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+function small(width = W, height = H): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   return { canvas, ctx };
@@ -46,8 +48,10 @@ async function render(i: FaceInput): Promise<Picture> {
   face ??= makeFaceCanvas();
   face.ctx.reset();
   type.draw({ ctx: face.ctx, w: FACE_W, h: FACE_H, theme: i.theme, brand: i.brand, index: i.index, total: i.total }, data, prepared, type.duration(data));
-  const out = small();
-  out.ctx.drawImage(face.canvas, 0, 0, W, H);
+  const w = i.width ?? W;
+  const h = Math.round((w * FACE_H) / FACE_W);
+  const out = small(w, h);
+  out.ctx.drawImage(face.canvas, 0, 0, w, h);
   return { canvas: out.canvas, url: out.canvas.toDataURL() };
 }
 
@@ -129,6 +133,22 @@ function closingThumb(spec: DeckSpec, cards: Picture[]): string {
   return canvas.toDataURL();
 }
 
+/** What to draw for one card: numbered as in the video, or by list position when it is hidden. */
+export function cardFace(project: Project, id: string, urlOf: (asset: string) => string | undefined, position: number): FaceInput {
+  const card = project.cards[position];
+  const spec = cardSpec(project, card, urlOf);
+  const shown = shownCards(project);
+  const at = shown.findIndex((c) => c.id === id);
+  return {
+    type: spec.type,
+    data: spec.data,
+    theme: spec.theme,
+    brand: project.header.brand,
+    index: at < 0 ? position : at,
+    total: at < 0 ? project.cards.length : shown.length,
+  };
+}
+
 export interface DeckThumbs {
   cards: Record<string, string>;
   opening?: string;
@@ -142,14 +162,13 @@ export function useDeckThumbs(project: Project, urlOf: (asset: string) => string
     let live = true;
     const handle = window.setTimeout(() => {
       const spec = toDeckSpec(project, urlOf);
-      void Promise.all(
-        spec.cards.map((c, index) => faceThumb({ type: c.type, data: c.data, theme: c.theme, brand: spec.header.brand, index, total: spec.cards.length })),
-      ).then((pics) => {
+      const shown = shownCards(project);
+      void Promise.all(project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))).then((pics) => {
         if (!live) return;
         setThumbs({
           cards: Object.fromEntries(project.cards.map((c, i) => [c.id, pics[i].url])),
           opening: openingThumb(spec),
-          closing: closingThumb(spec, pics),
+          closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i]))),
         });
       });
     }, 200);

@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { CARD_TYPES, getCardType } from '../cards';
 import { FORMAT_SIZE, type Format } from '../engine/types';
-import { applyColors, type Project, type ProjectCard } from '../project/schema';
+import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { Fields, Fold, Segmented } from './Fields';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import type { Edit, Selection } from './Panels';
@@ -131,22 +131,12 @@ function Text({ label, value, onChange, multiline }: { label: string; value: str
   );
 }
 
-function ShowInVideo({ hidden, onChange }: { hidden: boolean; onChange: (hidden: boolean) => void }): React.JSX.Element {
-  return (
-    <label className="check">
-      <input type="checkbox" checked={!hidden} onChange={(e) => onChange(!e.target.checked)} />
-      Show in the video
-    </label>
-  );
-}
-
 export function EndContent({ project, edit, end }: { project: Project; edit: Edit; end: Exclude<Selection['kind'], 'card'> }): React.JSX.Element {
   if (end === 'intro') {
     return (
       <div className="inspector-body">
         <h2>Opening</h2>
         <small>The fanned stack before the first card. Always first.</small>
-        <ShowInVideo hidden={!!project.intro.hidden} onChange={(h) => edit((d) => (d.intro.hidden = h))} />
         <h4 className="sec">Text</h4>
         <Text label="Kicker" value={project.intro.kicker} onChange={(v) => edit((d) => (d.intro.kicker = v), 'ikicker')} />
         <Text label="Headline" multiline value={project.intro.headline} onChange={(v) => edit((d) => (d.intro.headline = v), 'iheadline')} />
@@ -157,7 +147,6 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
     <div className="inspector-body">
       <h2>Closing</h2>
       <small>The grid of all cards after the last one. Always last.</small>
-      <ShowInVideo hidden={!!project.outro.hidden} onChange={(h) => edit((d) => (d.outro.hidden = h))} />
       <h4 className="sec">Text</h4>
       <Text label="Headline" multiline value={project.outro.headline} onChange={(v) => edit((d) => (d.outro.headline = v), 'oheadline')} />
       <Text label="Lead line" value={project.outro.lead} onChange={(v) => edit((d) => (d.outro.lead = v), 'olead')} />
@@ -203,7 +192,7 @@ function CardDesign({ project, card, index, edit }: CardProps): React.JSX.Elemen
             <option value="flip">flip (turn over)</option>
           </select>
         </label>
-        {index === 0 ? (
+        {shownCards(project)[0]?.id === card.id ? (
           <small className="hint">
             {project.intro.hidden ? 'The opening is hidden, so the video starts with this card in place.' : 'The first card always flips in from the opening stack.'}
           </small>
@@ -270,12 +259,13 @@ export function Design({ project, card, index, edit }: { project: Project; card:
 export function ExportPanel({ project, preview, canExport, onExport }: { project: Project; preview: Preview; canExport: boolean; onExport: () => void }): React.JSX.Element {
   useSyncExternalStore(preview.subscribe, () => preview.snapshot);
   const { width, height } = FORMAT_SIZE[project.format];
+  const count = shownCards(project).length;
   return (
     <div className="inspector-body">
       <div className="exportbox">
         <h4>Video (MP4)</h4>
         <small>
-          {project.format} · {width} × {height} · 30 fps{project.cards.length ? ` · ${preview.duration.toFixed(1)} s` : ''}
+          {project.format} · {width} × {height} · 30 fps{count ? ` · ${preview.duration.toFixed(1)} s` : ''}
         </small>
         <button type="button" className="primary" disabled={!canExport} title={canExport ? 'Render to MP4' : 'Needs the desktop app and at least one card'} onClick={onExport}>
           Export MP4

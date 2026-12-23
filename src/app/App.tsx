@@ -4,13 +4,14 @@ import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
 import { retype, type Retype } from '../project/retype';
-import { blankProject, newCard, parseProject, toDeckSpec, uid, usedAssets, type Project } from '../project/schema';
+import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
 import { RedoIcon, UndoIcon } from './icons';
 import { CardContent, Design, EndContent, ExportPanel, Tabs, type Tab } from './Inspector';
 import { DeckList, type Selection } from './Panels';
 import { Preview } from './preview';
+import { HiddenStill } from './HiddenStill';
 import { useHistory } from './history';
 
 interface Status {
@@ -39,6 +40,8 @@ export function App(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  /** A hidden card that was just picked is shown as a still, until the video is played or scrubbed. */
+  const [still, setStill] = useState(false);
   /** A type change that would hide content, waiting for the user's answer. */
   const [pending, setPending] = useState<(Retype & { cardId: string; from: string }) | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -74,7 +77,8 @@ export function App(): React.JSX.Element {
         p.seek(OPENING_AT);
         return;
       }
-      const i = id === OPENING ? 0 : projectRef.current.cards.findIndex((c) => c.id === id);
+      // positions in the video: hidden cards are not in it (and have nothing to seek to)
+      const i = id === OPENING ? 0 : shownCards(projectRef.current).findIndex((c) => c.id === id);
       const t = p.cardTimes(i);
       if (t) p.seek(t.revealed);
     },
@@ -84,7 +88,7 @@ export function App(): React.JSX.Element {
   // Rebuild the 3D deck shortly after the project stops changing.
   useEffect(() => {
     if (!preview) return;
-    if (project.cards.length === 0) {
+    if (shownCards(project).length === 0) {
       preview.clear();
       return;
     }
@@ -110,6 +114,7 @@ export function App(): React.JSX.Element {
   const select = useCallback(
     (s: Selection) => {
       setSelection(s);
+      setStill(true);
       // picking something in the list means working on it
       setTab((t) => (t === 'export' ? 'content' : t));
       const focus = s.kind === 'card' ? s.id : s.kind === 'intro' ? OPENING : s.kind === 'outro' ? CLOSING : null;
@@ -135,6 +140,7 @@ export function App(): React.JSX.Element {
   };
 
   const selectedIndex = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
+  const videoCards = shownCards(project);
   const shown: Selection = selection.kind === 'card' && selectedIndex < 0 ? { kind: 'intro' } : selection;
 
   const duplicateCard = (): void => {
@@ -180,6 +186,12 @@ export function App(): React.JSX.Element {
       const [m] = d.cards.splice(selectedIndex, 1);
       d.cards.splice(j, 0, m);
     });
+  };
+
+  /** The user took over the timeline: stop pinning the preview to the picked item. */
+  const release = (): void => {
+    focusCard.current = null;
+    setStill(false);
   };
 
   const confirmDiscard = (): boolean => !dirty || window.confirm('Discard unsaved changes?');
@@ -307,7 +319,7 @@ export function App(): React.JSX.Element {
       hist.redo();
     } else if (!typing && !onButton && !mod && e.key === ' ') {
       e.preventDefault();
-      focusCard.current = null;
+      release();
       preview?.toggle();
     }
   };
@@ -326,6 +338,7 @@ export function App(): React.JSX.Element {
   );
 
   const selectedCard = selectedIndex >= 0 ? project.cards[selectedIndex] : null;
+  const hiddenStill = still && selectedCard?.hidden ? selectedCard : null;
 
   return (
     <FieldContext.Provider value={fieldCtx}>
@@ -370,12 +383,16 @@ export function App(): React.JSX.Element {
           <div className="stage" ref={stageRef}>
             <canvas ref={canvasRef} />
             {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
+            {hiddenStill ? <HiddenStill project={project} position={selectedIndex} /> : null}
+            {!hiddenStill && project.cards.length > 0 && videoCards.length === 0 ? (
+              <div className="empty">Every card is hidden.<br />Turn one on with its eye on the left.</div>
+            ) : null}
           </div>
           {preview ? (
             <Transport
               preview={preview}
-              selectedIndex={selectedIndex}
-              onUserSeek={() => (focusCard.current = null)}
+              selectedIndex={videoCards.findIndex((c) => c.id === selectedCard?.id)}
+              onUserSeek={release}
             />
           ) : null}
         </main>
@@ -398,7 +415,7 @@ export function App(): React.JSX.Element {
           ) : null}
           {tab === 'design' ? <Design project={project} card={selectedCard} index={selectedIndex} edit={edit} /> : null}
           {tab === 'export' && preview ? (
-            <ExportPanel project={project} preview={preview} canExport={hasApi && !exporting && project.cards.length > 0} onExport={() => void exportVideo()} />
+            <ExportPanel project={project} preview={preview} canExport={hasApi && !exporting && videoCards.length > 0} onExport={() => void exportVideo()} />
           ) : null}
         </aside>
 

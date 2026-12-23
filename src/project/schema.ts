@@ -17,6 +17,8 @@ export interface ProjectCard {
   caption?: Caption;
   transition: TransitionKind;
   hold?: number;
+  /** Kept in the project but left out of the video. */
+  hidden?: boolean;
   /** Left by a type change: the latest paragraph / list and which types already hold it. */
   carried?: Carried;
 }
@@ -155,28 +157,33 @@ export function usedAssets(p: Project): Set<string> {
   return used;
 }
 
-/** Project → engine deck. `urlOf` turns an `assets/...` name into a loadable URL. */
+/** One project card as the engine takes it. */
+export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => string | undefined = () => undefined): CardSpec {
+  const type = getCardType(c.type);
+  const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
+  return {
+    type: c.type,
+    data,
+    theme: p.theme.palettes[c.palette] ?? Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes.paper,
+    back: c.back,
+    caption: c.caption,
+    transition: c.transition,
+    hold: c.hold,
+  };
+}
+
+/** The cards that are in the video, in order. */
+export const shownCards = (p: Project): ProjectCard[] => p.cards.filter((c) => !c.hidden);
+
+/** Project → engine deck (hidden cards left out). `urlOf` turns an `assets/...` name into a loadable URL. */
 export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefined = () => undefined): DeckSpec {
-  const fallback = Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes.paper;
   return {
     background: p.theme.background,
     shell: p.theme.colors ? deriveTheme(p.theme.colors).shell : undefined,
     header: p.header,
     intro: p.intro,
     outro: p.outro,
-    cards: p.cards.map((c): CardSpec => {
-      const type = getCardType(c.type);
-      const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
-      return {
-        type: c.type,
-        data,
-        theme: p.theme.palettes[c.palette] ?? fallback,
-        back: c.back,
-        caption: c.caption,
-        transition: c.transition,
-        hold: c.hold,
-      };
-    }),
+    cards: shownCards(p).map((c) => cardSpec(p, c, urlOf)),
   };
 }
 
@@ -251,6 +258,7 @@ export function parseProject(json: unknown): Project {
       transition: c.transition === 'flip' ? 'flip' : 'swipe',
       hold: typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
       carried: parseCarried(c.carried),
+      hidden: c.hidden === true || undefined,
     };
   });
   // the five colors are the source of truth: what they derive replaces whatever was stored
