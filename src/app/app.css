@@ -258,12 +258,14 @@ button.link:hover:not(:disabled) { background: none; color: var(--text); }
 /* one row per base color */
 .coloritem { display: flex; gap: 10px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--line); }
 .coloritem.open { background: #2f2a24; }
-.coloritem > button.sw { padding: 0; cursor: pointer; }
-.coloritem > button.sw:hover:not(:disabled) { border-color: var(--text); }
-.coloritem > button.sw[aria-expanded='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.coloritem > button.colorname { display: flex; flex: 1; min-width: 0; gap: 10px; align-items: center; padding: 0; border: 0; background: none; text-align: left; white-space: normal; }
+.coloritem > button.colorname:active:not(:disabled) { transform: none; }
+.coloritem > button.colorname:hover:not(:disabled) { background: none; }
+.coloritem > button.colorname:hover .sw { border-color: var(--text); }
+.coloritem > button.colorname[aria-expanded='true'] .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
 .coloritem b { display: block; font-weight: 600; }
 .coloritem small { display: block; font-size: 11px; line-height: 1.2; }
-.coloritem input.hex { margin-left: auto; width: 82px; flex: none; font-variant-numeric: tabular-nums; }
+.coloritem input.hex { width: 82px; flex: none; font-variant-numeric: tabular-nums; }
 
 /* buttons that open a popover */
 button.picker { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-width: 0; padding: 4px 10px; font-size: 14px; }

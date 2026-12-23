@@ -160,22 +160,24 @@ export function ThemeColors({ project, onChange }: { project: Project; onChange:
         const open = pop.open?.id === id;
         return (
           <div className={`coloritem ${open ? 'open' : ''}`} key={i}>
+            {/* the swatch and the names are one button: a bigger target than the swatch alone */}
             <button
               type="button"
-              className="sw"
-              style={{ background: color, color: project.theme.palettes[set]?.ink }}
+              className="colorname"
               title="Choose color"
-              aria-label={`Choose color ${letterOf(project, set)}`}
+              aria-label={`Choose color ${letterOf(project, set)}: ${title}`}
               aria-haspopup="dialog"
               aria-expanded={open}
               onClick={(e) => pop.toggle(id, e)}
             >
-              {letterOf(project, set)}
+              <span className="sw" style={{ background: color, color: project.theme.palettes[set]?.ink }}>
+                {letterOf(project, set)}
+              </span>
+              <span className="names">
+                <b>{title}</b>
+                {i === 0 && used ? <small>Also {used}</small> : null}
+              </span>
             </button>
-            <span>
-              <b>{title}</b>
-              {i === 0 && used ? <small>Also {used}</small> : null}
-            </span>
             <HexInput label={`Color ${letterOf(project, set)} hex`} value={color} onChange={(v) => onChange(i, v)} />
             {open ? (
               <Popover anchor={pop.open!.anchor} label={`Color ${letterOf(project, set)}`} className="colorpop" focus={pop.open!.focus} onClose={pop.close}>
@@ -185,7 +187,7 @@ export function ThemeColors({ project, onChange }: { project: Project; onChange:
           </div>
         );
       })}
-      <small className="hint">Click a swatch to pick a color. Text and background shades are automatic (AA).</small>
+      <small className="hint">Click a color to change it. Text and background shades are automatic (AA).</small>
     </>
   );
 }
