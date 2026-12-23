@@ -11,6 +11,7 @@ import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
+import { changeLabel } from '../src/cards/blocks/chart';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
@@ -303,7 +304,16 @@ try {
   const withPhoto = blankProject();
   withPhoto.cards = [photo.card];
   assert.equal(parseProject(JSON.parse(JSON.stringify(withPhoto))).cards[0].type, 'full-image');
-  console.log('project io + schema + retype + timeline + theme: ok');
+  // ---- chart block ---------------------------------------------------------------------------
+assert.deepEqual(
+  [changeLabel(12, 48), changeLabel(2, 5), changeLabel(40, 48), changeLabel(48, 12), changeLabel(0, 7), changeLabel(5, 5)],
+  ['4×', '2.5×', '+20%', '−75%', '', ''],
+);
+const charted = parseProject({ version: 2, cards: [{ type: 'chart', data: { chartView: 'pie', towerBefore: 'x', towerAfter: 9 } }] }).cards[0];
+assert.deepEqual(charted.blocks, ['title', 'chart']);
+assert.deepEqual([charted.data.chartView, charted.data.towerBefore, charted.data.towerAfter], ['dots', 12, 9]);
+
+console.log('project io + schema + retype + timeline + theme: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

@@ -17,6 +17,7 @@ const TEMPLATES: { id: string; label: string; blocks: BlockKind[]; defaults: Rec
   { id: 'device-mock', label: 'Device mock', blocks: ['title', 'stat', 'device'], defaults: { title: 'The product' } },
   { id: 'checklist', label: 'Checklist', blocks: ['title', 'checklist'], defaults: { title: 'Launch checklist' } },
   { id: 'badge', label: 'Badge (peel)', blocks: ['title', 'badge'], defaults: { title: 'One in sixteen' } },
+  { id: 'chart', label: 'Chart', blocks: ['title', 'chart'], defaults: { title: 'Weekly shipping is the norm' } },
   { id: 'board', label: 'Split-flap board', blocks: ['title', 'board'], defaults: { title: 'Departures' } },
 ];
 

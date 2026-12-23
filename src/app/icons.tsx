@@ -21,6 +21,7 @@ const BLOCK_PATHS: Record<BlockKind, string> = {
   title: 'M5 6V4h14v2M12 4v16M9 20h6',
   text: 'M4 6h16M4 12h16M4 18h10',
   stat: 'M9 4 7 20M17 4l-2 16M4 9h17M3 15h17',
+  chart: 'M3 20h18M4 20v-9h4v9M10 20V4h4v16M16 20v-6h4v6',
   chips: 'M6 4h4a3 3 0 0 1 0 6H6a3 3 0 0 1 0-6zM17 4h1a3 3 0 0 1 0 6h-1a3 3 0 0 1 0-6zM6 14h1a3 3 0 0 1 0 6H6a3 3 0 0 1 0-6zM15 14h3a3 3 0 0 1 0 6h-3a3 3 0 0 1 0-6z',
   checklist: 'm3 6 2 2 3-3M3 17l2 2 3-3M12 6h9M12 17h9',
   image: 'M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8.5 8a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM4 18l5-5 4 4 3-3 5 5',
