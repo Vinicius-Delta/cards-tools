@@ -73,8 +73,12 @@ export class AssetStore {
     return out;
   }
 
-  markSaved(): void {
-    for (const a of this.items.values()) a.saved = true;
+  /** Marks only the assets that were actually written (the names `unsaved` returned for that save). */
+  markSaved(names: Iterable<string>): void {
+    for (const name of names) {
+      const a = this.items.get(name);
+      if (a) a.saved = true;
+    }
   }
 
   /** Marks everything unsaved (used by "Save as" into a new folder). */

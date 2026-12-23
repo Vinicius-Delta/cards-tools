@@ -6,6 +6,7 @@ import path from 'node:path';
 import { readProject, writeProject } from '../electron/project-io';
 import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
+import { AssetStore } from '../src/project/assets';
 import { blankProject, parseProject, toDeckSpec, usedAssets } from '../src/project/schema';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-io-'));
@@ -56,6 +57,17 @@ try {
   for (const c of messy.cards) assert.doesNotThrow(() => toDeckSpec({ ...messy, cards: [c] }));
   assert.throws(() => parseProject({ version: 2 }), /Unsupported project version/);
   assert.throws(() => parseProject({ version: 1, cards: [{ type: 'nope' }] }), /unknown card type/);
+
+  // an image left out of one save (not referenced then) is still written by a later one
+  const store = new AssetStore();
+  const shot = store.add('shot.png', bytes);
+  const none = store.unsaved(new Set()); // saved right after an undo
+  store.markSaved(Object.keys(none));
+  const redone = store.unsaved(new Set([shot])); // redo, then save again
+  assert.deepEqual(Object.keys(redone), [shot]);
+  store.markSaved(Object.keys(redone));
+  assert.deepEqual(store.unsaved(new Set([shot])), {}, 'written images are not written twice');
+  store.clear();
   console.log('project io + schema: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

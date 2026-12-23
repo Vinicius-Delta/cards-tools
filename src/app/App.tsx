@@ -181,15 +181,16 @@ export function App(): React.JSX.Element {
     try {
       if (saveAs) assets.markAllUnsaved();
       const p = projectRef.current;
+      const written = assets.unsaved(usedAssets(p));
       const r = await window.api.saveProject({
         dir,
         saveAs,
         name: p.name,
         json: JSON.stringify(p, null, 2),
-        assets: assets.unsaved(usedAssets(p)),
+        assets: written,
       });
       if (!r) return;
-      assets.markSaved();
+      assets.markSaved(Object.keys(written));
       setDir(r.dir);
       setSaved(p);
       say(`Saved to ${r.dir}`);
