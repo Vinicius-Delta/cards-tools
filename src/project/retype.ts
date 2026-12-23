@@ -6,11 +6,15 @@
  * types (the paragraph, the list) is carried over, and `card.carried` remembers which types
  * already hold the latest version so an untouched round trip restores the original exactly.
  */
-import { getCardType } from '../cards';
+import { getCardType, rendererFor, sameBlocks, templateBlocks } from '../cards';
+import { MAX_CHECKS } from '../cards/blocks/checklist';
+import type { BlockKind } from '../cards/blocks';
 import type { Field } from '../cards/types';
 import { sanitizeData, type Carried, type ProjectCard } from './schema';
 
 interface ListSlot {
+  /** Name kept in `carried.seen`. */
+  id: string;
   key: string;
   /** Most items the type shows. */
   max?: number;
@@ -24,20 +28,20 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 
-const strings = (key: string, max?: number): ListSlot => ({
+const strings = (id: string, key: string, max?: number): ListSlot => ({
+  id,
   key,
   max,
   read: (v) => arr(v).map(str),
   write: (items) => items.slice(0, max),
 });
 
-/** The paragraph-like field of each type. */
-const BODY: Record<string, string> = { statement: 'body', cover: 'tagline', badge: 'sub' };
+const COVER_LIST = strings('cover', 'items', 4);
 
-/** The list-like field of each type. */
-const LIST: Record<string, ListSlot> = {
-  cover: strings('items', 4),
+/** The list-like field of each block that has one. */
+const BLOCK_LISTS: Partial<Record<BlockKind, ListSlot>> = {
   chips: {
+    id: 'chips',
     key: 'chips',
     read: (v) => arr(v).map((c) => str(obj(c).label)),
     write(items, previous) {
@@ -49,7 +53,9 @@ const LIST: Record<string, ListSlot> = {
       });
     },
   },
+  checklist: strings('checklist', 'checks', MAX_CHECKS),
   board: {
+    id: 'board',
     key: 'rows',
     max: 6,
     read: (v) =>
@@ -64,6 +70,21 @@ const LIST: Record<string, ListSlot> = {
       }),
   },
 };
+
+/** The paragraph a card shows, if any: its field, and the name `carried.seen` knows it by. */
+function bodySlot(type: string, blocks: BlockKind[] | undefined): { id: string; key: string } | undefined {
+  if (type === 'cover') return { id: 'cover', key: 'tagline' };
+  if (blocks?.includes('text')) return { id: 'statement', key: 'body' };
+  if (blocks?.includes('badge')) return { id: 'badge', key: 'sub' };
+  return undefined;
+}
+
+/** The list a card shows, if any. */
+function listSlot(type: string, blocks: BlockKind[] | undefined): ListSlot | undefined {
+  if (type === 'cover') return COVER_LIST;
+  const kind = blocks?.find((b) => BLOCK_LISTS[b]);
+  return kind && BLOCK_LISTS[kind];
+}
 
 export interface Retype {
   card: ProjectCard;
@@ -86,9 +107,12 @@ function written(v: unknown, def: unknown): boolean {
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** Changes a card to a template (or the cover), keeping what was written. */
 export function retype(card: ProjectCard, toId: string): Retype {
-  if (card.type === toId) return { card, hidden: [], examples: [] };
-  const from = getCardType(card.type);
+  const toBlocks = templateBlocks(toId);
+  const fromBlocks = card.blocks ?? templateBlocks(card.type);
+  if (card.type === toId && sameBlocks(fromBlocks, toBlocks)) return { card, hidden: [], examples: [] };
+  const from = rendererFor(card);
   const to = getCardType(toId);
   const fromDefaults = from.defaults as Record<string, unknown>;
   const toDefaults = to.defaults as Record<string, unknown>;
@@ -100,22 +124,22 @@ export function retype(card: ProjectCard, toId: string): Retype {
   const hidden: string[] = [];
 
   // ---- paragraph -----------------------------------------------------------------------------
-  const fromBody = BODY[card.type];
+  const fromBody = bodySlot(card.type, fromBlocks);
   if (fromBody) {
-    const value = str(current[fromBody]);
-    if (!carried.body || carried.body.value !== value) carried.body = { value, seen: [card.type] };
+    const value = str(current[fromBody.key]);
+    if (!carried.body || carried.body.value !== value) carried.body = { value, seen: [fromBody.id] };
   }
-  const toBody = BODY[toId];
+  const toBody = bodySlot(toId, toBlocks);
   if (toBody && carried.body) {
-    if (!carried.body.seen.includes(toId) || !(toBody in data)) {
-      data[toBody] = carried.body.value;
-      carried.body.seen.push(toId);
+    if (!carried.body.seen.includes(toBody.id) || !(toBody.key in data)) {
+      data[toBody.key] = carried.body.value;
+      carried.body.seen.push(toBody.id);
     }
-    if (fromBody) moved.add(fromBody);
+    if (fromBody) moved.add(fromBody.key);
   }
 
   // ---- list ----------------------------------------------------------------------------------
-  const fromList = LIST[card.type];
+  const fromList = listSlot(card.type, fromBlocks);
   if (fromList) {
     const shown = fromList.read(current[fromList.key]);
     const known = carried.list?.value;
@@ -123,22 +147,22 @@ export function retype(card: ProjectCard, toId: string): Retype {
     const asShown = known && fromList.read(fromList.write(known, current[fromList.key]));
     if (!asShown || !same(asShown, shown)) {
       const tail = known && fromList.max !== undefined ? known.slice(fromList.max) : [];
-      carried.list = { value: [...shown, ...tail], seen: [card.type] };
+      carried.list = { value: [...shown, ...tail], seen: [fromList.id] };
     }
   }
-  const toList = LIST[toId];
+  const toList = listSlot(toId, toBlocks);
   if (toList && carried.list) {
     const items = carried.list.value;
-    if (!carried.list.seen.includes(toId) || !(toList.key in data)) {
+    if (!carried.list.seen.includes(toList.id) || !(toList.key in data)) {
       data[toList.key] = toList.write(items, data[toList.key]);
-      carried.list.seen.push(toId);
+      carried.list.seen.push(toList.id);
     }
     if (fromList) {
       moved.add(fromList.key);
       const cut = toList.max === undefined ? 0 : items.length - toList.max;
       if (cut > 0) hidden.push(`${plural(cut, 'list item')} (${to.label} shows ${toList.max})`);
       const counted = arr(current[fromList.key]).some((c) => typeof obj(c).count === 'number' && (obj(c).count as number) >= 0);
-      if (card.type === 'chips' && counted) hidden.push('Chip counts');
+      if (fromList.id === 'chips' && toList.id !== 'chips' && counted) hidden.push('Chip counts');
     }
   }
 
@@ -166,18 +190,20 @@ export function retype(card: ProjectCard, toId: string): Retype {
     card: {
       ...card,
       type: toId,
+      blocks: toBlocks,
       data: sanitizeData(to, data),
       carried: carried.body || carried.list ? carried : undefined,
     },
-    hidden,
+    hidden: [...new Set(hidden)],
     examples,
   };
 }
 
+/** A field as the confirmation window names it. */
+const NAMES: Record<string, string> = { checks: 'Checklist items', images: 'Screenshots', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
+
 function describe(f: Field, v: unknown): string {
-  if (f.kind === 'list') {
-    const n = arr(v).filter((x) => written(x, undefined)).length;
-    return `${f.label.replace(/ \(.*\)$/, '')} (${n})`;
-  }
-  return f.label.replace(/ \(.*\)$/, '');
+  const name = NAMES[f.key] ?? f.block ?? f.label.replace(/ \(.*\)$/, '');
+  if (f.kind === 'list') return `${name} (${arr(v).filter((x) => written(x, undefined)).length})`;
+  return name;
 }

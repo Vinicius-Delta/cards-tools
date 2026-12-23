@@ -1,0 +1,24 @@
+import { drawLines, easeOutCubic, fitText, win } from '../kit';
+import type { SmallBlock } from './types';
+
+export const text: SmallBlock = {
+  kind: 'text',
+  label: 'Text',
+  large: false,
+  fields: [{ key: 'body', label: 'Body', kind: 'multiline' }],
+  defaults: { body: 'One sentence that backs it up.' },
+  duration: () => 1.0,
+  draw(fc, d, t, flow, col) {
+    const { ctx, theme } = fc;
+    if (!d.body) return flow.y;
+    const k = fc.type.k;
+    const baseline = flow.after === 'title' ? flow.y + 20 : flow.after === null ? 260 : flow.y + 90;
+    const lineH = 68 * k;
+    ctx.fillStyle = theme.muted;
+    const maxLines = Math.max(1, Math.floor((col.bottom - baseline) / lineH));
+    const body = fitText(ctx, d.body, { maxW: col.w, maxLines, size: 50 * k, minSize: 50 * k, font: (s) => fc.type.body(400, s) });
+    const a = easeOutCubic(win(t, 0.3, 0.5));
+    drawLines(ctx, body.lines, col.x, baseline, lineH, () => a, () => (1 - a) * 24);
+    return baseline + (body.lines.length - 1) * lineH + 20;
+  },
+};

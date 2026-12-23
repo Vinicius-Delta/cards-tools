@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { getCardType } from '../cards';
+import { cardTypeName } from '../cards';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
@@ -7,7 +7,7 @@ import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
-import { RedoIcon, UndoIcon } from './icons';
+import { PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
 import { CardContent, Design, EndContent, ExportPanel, Tabs, type Tab } from './Inspector';
 import { DeckList, type Selection } from './Panels';
 import { Preview } from './preview';
@@ -108,6 +108,19 @@ export function App(): React.JSX.Element {
     preview?.setFormat(project.format);
   }, [preview, project.format]);
 
+  // While the video plays, the list and the Content panel follow the card on screen; pausing leaves
+  // the selection where playback stopped.
+  useEffect(() => {
+    if (!preview) return;
+    return preview.subscribe(() => {
+      if (!preview.isPlaying || preview.isReplaying) return;
+      const next = onScreen(preview, projectRef.current);
+      if (!next) return;
+      setStill(false);
+      setSelection((s) => (s.kind === next.kind && (s.kind !== 'card' || (next.kind === 'card' && s.id === next.id)) ? s : next));
+    });
+  }, [preview]);
+
   // ---- project actions ------------------------------------------------------------------------
   const edit = hist.edit;
 
@@ -159,9 +172,9 @@ export function App(): React.JSX.Element {
     });
   };
 
-  const changeType = (typeId: string): void => {
-    if (selectedIndex < 0) return;
-    const c = project.cards[selectedIndex];
+  const changeType = (cardId: string, typeId: string): void => {
+    const c = project.cards.find((x) => x.id === cardId);
+    if (!c) return;
     const r = retype(c, typeId);
     if (r.hidden.length) setPending({ ...r, cardId: c.id, from: c.type });
     else applyRetype(c.id, typeId);
@@ -170,7 +183,7 @@ export function App(): React.JSX.Element {
   const deleteCard = (): void => {
     if (selectedIndex < 0) return;
     const c = project.cards[selectedIndex];
-    if (!window.confirm(`Delete card ${selectedIndex + 1} (${getCardType(c.type).label})?`)) return;
+    if (!window.confirm(`Delete card ${selectedIndex + 1} (${cardTypeName(c)})?`)) return;
     const neighbour = project.cards[selectedIndex + 1] ?? project.cards[selectedIndex - 1];
     edit((d) => {
       d.cards.splice(selectedIndex, 1);
@@ -376,7 +389,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left">
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} />
+          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onRetype={changeType} />
         </aside>
 
         <main className="center">
@@ -410,12 +423,11 @@ export function App(): React.JSX.Element {
               onDuplicate={duplicateCard}
               onDelete={deleteCard}
               onMove={moveCard}
-              onRetype={changeType}
             />
           ) : null}
-          {tab === 'design' ? <Design project={project} card={selectedCard} index={selectedIndex} edit={edit} /> : null}
+          {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} /> : null}
           {tab === 'export' && preview ? (
-            <ExportPanel project={project} preview={preview} canExport={hasApi && !exporting && videoCards.length > 0} onExport={() => void exportVideo()} />
+            <ExportPanel project={project} preview={preview} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={() => void exportVideo()} />
           ) : null}
         </aside>
 
@@ -447,6 +459,20 @@ export function App(): React.JSX.Element {
   );
 }
 
+/** The part of the deck the video is showing right now. */
+function onScreen(preview: Preview, project: Project): Selection | null {
+  const cards = shownCards(project);
+  if (!cards.length || preview.cardCount !== cards.length) return null;
+  const t = preview.time;
+  // a card counts as on screen once it is most of the way in
+  const lead = 0.45;
+  if (!project.intro.hidden && t < preview.cardTimes(0)!.landing - lead) return { kind: 'intro' };
+  if (!project.outro.hidden && t > preview.cardTimes(cards.length - 1)!.holdEnd + lead) return { kind: 'outro' };
+  let i = 0;
+  while (i + 1 < cards.length && preview.cardTimes(i + 1)!.landing - lead <= t) i++;
+  return { kind: 'card', id: cards[i].id };
+}
+
 function Transport({
   preview,
   selectedIndex,
@@ -462,24 +488,28 @@ function Transport({
   return (
     <div className="transport">
       <button
+        className="icon"
         onClick={() => {
           onUserSeek();
           preview.toggle();
         }}
-        title="Play / pause (Space)"
+        title={preview.isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+        aria-label={preview.isPlaying ? 'Pause' : 'Play'}
       >
-        {preview.isPlaying ? 'Pause' : 'Play'}
+        {preview.isPlaying ? <PauseIcon /> : <PlayIcon />}
       </button>
       <button
+        className="icon"
         disabled={!times}
-        title="Play the selected card's arrival and reveal"
+        title="Replay the selected card"
+        aria-label="Replay card"
         onClick={() => {
           if (!times) return;
           onUserSeek();
           preview.play(times.landing - 1.3, times.holdEnd);
         }}
       >
-        Replay card
+        <ReplayIcon />
       </button>
       <input
         type="range"

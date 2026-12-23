@@ -1,7 +1,7 @@
-import { CARD_H, CARD_W, type Layout } from './layout';
+import type { Layout } from './layout';
 import { clamp01, easeInOutCubic, easeOutCubic } from './ease';
 import { Track, type MoveOptions, type Pose } from './pose';
-import type { TimelineSpec } from './types';
+import type { TimelineSpec, TransitionKind } from './types';
 
 // ---- choreography constants (seconds unless noted) -------------------------------------------
 const SHUFFLE_START = 0.7;
@@ -10,6 +10,8 @@ const SHUFFLE_STEPS = 4;
 const INTRO_EXIT_GAP = 0.25;
 const D_FLIP = 1.1;
 const D_SWIPE = 0.9;
+const D_DEAL = 0.85;
+const D_RISE = 0.85;
 const GRID_MOVE = 1.0;
 const GRID_STAGGER = 0.06;
 const MIN_HOLD = 1.2;
@@ -62,7 +64,7 @@ function gridPoses(n: number, hero: number, L: Layout, zOf: (j: number) => numbe
   const maxCols = Math.max(...counts);
   const cellW = ((area.x1 - area.x0) * L.visW) / maxCols;
   const cellH = ((area.y1 - area.y0) * L.visH) / rows;
-  const s = Math.min(0.5, 0.94 * Math.min(cellW / CARD_W, cellH / CARD_H));
+  const s = Math.min(0.5, 0.94 * Math.min(cellW / L.cardW, cellH / L.cardH));
   const top = L.norm(0, area.y0).y;
   const cy = L.norm(0, (area.y0 + area.y1) / 2).y;
 
@@ -109,7 +111,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const holdOf = (c: number): number =>
     Math.max(spec.cards[c].hold ?? 0, MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL);
 
-  const W = CARD_W;
+  const W = L.cardW;
   const stageY = L.stageY;
   const introY = L.norm(0.5, 0.6).y;
 
@@ -170,6 +172,13 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   // Without the opening, the first card is already in place and the rest wait in the park.
   for (let j = 0; j < N; j++) tracks.push(new Track(opening ? slotPose(slotOf[j]) : j === 0 ? center : parkPose(j - 1)));
 
+  /** Motions that bring the card in from off screen, instead of from the slot beside the stage. */
+  const entryOf = (kind: TransitionKind): Pose | null => {
+    if (kind === 'deal') return { ...center, x: W * 1.35, y: stageY - L.visH * 0.7 - L.cardH * 0.5, z: 0.7, rz: -1.0, s: 0.8 };
+    if (kind === 'rise') return { ...center, y: stageY - L.visH / 2 - L.cardH, z: 0.4 };
+    return null;
+  };
+
   // ---- intro shuffle -------------------------------------------------------------------------
   // The top card is tossed out to the side, drops behind the stack while nothing overlaps it,
   // then slides back in underneath. The rest of the stack steps forward.
@@ -200,11 +209,15 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   for (let c = 0; c < N; c++) {
     const kind = c === 0 ? 'flip' : spec.cards[c].transition;
     const still = c === 0 && !opening; // no arrival: its reveal starts on the first frame
-    const dur = still ? REVEAL_LEAD : kind === 'flip' ? D_FLIP : D_SWIPE;
+    const dur = still ? REVEAL_LEAD : { flip: D_FLIP, swipe: D_SWIPE, deal: D_DEAL, rise: D_RISE }[kind];
     const t0 = tCur;
     const t1 = t0 + dur;
     for (let j = 0; !still && j < N; j++) {
-      if (j === c) {
+      const entry = j === c && c > 0 ? entryOf(kind) : null;
+      if (entry) {
+        tracks[j].jump(t0, entry);
+        tracks[j].move(t0, t1, center, { ease: easeOutCubic });
+      } else if (j === c) {
         // The arriving card: lifted clear of everything. The very first card turns late, after the
         // rest of the deck has slid away from under it.
         const opt: MoveOptions =
@@ -222,11 +235,13 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       }
     }
     // While card c holds, the next card slides in from the park and turns to its resting face.
-    if (c + 1 < N) {
+    if (c + 1 < N && !entryOf(spec.cards[c + 1].transition)) {
       const n = c + 1;
       const head = headPose(n);
       tracks[n].move(t1 + 0.05, t1 + 0.5, { ...head, ry: Math.PI }, { ease: easeOutCubic });
-      tracks[n].move(t1 + 0.5, t1 + 1.1, head);
+      // a card that turns to its face on the way swings far back if it is wide: lift it clear of the ground
+      const swing = spec.cards[n].transition === 'swipe' ? Math.max(0, (W * NEIGHBOR_SCALE) / 2 - 1.7) : 0;
+      tracks[n].move(t1 + 0.5, t1 + 1.1, head, { lift: swing });
     }
     transStart.push(t0);
     landing.push(t1);

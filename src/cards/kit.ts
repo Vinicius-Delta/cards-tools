@@ -5,6 +5,10 @@ import type { FaceContext } from './types';
 
 export const FACE_W = 1200;
 export const FACE_H = 1600;
+
+/** Face size in pixels: tall cards for 9:16, wide ones for 16:9. */
+export const faceSize = (format: '9:16' | '16:9' = '9:16'): { w: number; h: number } =>
+  format === '16:9' ? { w: 1800, h: 1200 } : { w: FACE_W, h: FACE_H };
 export const PAD = 72;
 // Text fonts are chosen per project (engine/fonts.ts); the board's tiles are always monospace.
 // The first family of the stack ships with the app, the rest only covers glyphs it lacks.

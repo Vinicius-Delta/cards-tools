@@ -1,6 +1,7 @@
-import { CARD_TYPES, getCardType } from '../cards';
+import { ALL_BLOCK_FIELDS, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
+import { parseBlocks, type BlockKind } from '../cards/blocks';
 import type { Field } from '../cards/types';
-import type { CardSpec, Caption, DeckSpec, FaceTheme, Format, TransitionKind } from '../engine/types';
+import { TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
 import { BACK_PATTERNS, type BackPattern } from '../engine/backs';
 import { isHex } from './color';
@@ -10,13 +11,15 @@ import { deriveTheme, THEME_PRESETS } from './theme';
 export interface ProjectCard {
   /** Stable id for the editor (list keys, selection); not used by the engine. */
   id: string;
+  /** The template the card was made from (or 'cover'). */
   type: string;
+  /** What the card holds, in order; absent for the cover, whose layout is fixed. */
+  blocks?: BlockKind[];
   data: Record<string, unknown>;
   /** Key into `theme.palettes`. */
   palette: string;
   /** Overrides the type's default caption (kicker + line under the stage). */
   caption?: Caption;
-  transition: TransitionKind;
   hold?: number;
   /** Kept in the project but left out of the video. */
   hidden?: boolean;
@@ -48,11 +51,14 @@ export function applyColors(p: Project, colors: string[], back: BackPattern = p.
 }
 
 export interface Project {
-  version: 1;
+  /** 2: cards are made of blocks and arrive all in the same way. */
+  version: 2;
   name: string;
   format: Format;
   theme: ProjectTheme;
   fonts: Fonts;
+  /** How the cards arrive. The first one always flips in from the opening. */
+  transition: TransitionKind;
   header: DeckSpec['header'];
   intro: DeckSpec['intro'];
   outro: DeckSpec['outro'];
@@ -118,16 +124,17 @@ export function newCard(project: Project, typeId: string): ProjectCard {
   return {
     id: uid(),
     type: typeId,
+    blocks: templateBlocks(typeId),
     data: structuredClone(type.defaults) as Record<string, unknown>,
     palette: palettes[n % palettes.length],
-    transition: n % 2 ? 'swipe' : 'flip',
   };
 }
 
 export function blankProject(): Project {
   const p: Project = {
-    version: 1,
+    version: 2,
     name: 'Untitled project',
+    transition: 'swipe',
     format: '9:16',
     theme: structuredClone(EDITORIAL_THEME),
     fonts: { ...DEFAULT_FONTS },
@@ -173,14 +180,15 @@ export function usedAssets(p: Project): Set<string> {
 
 /** One project card as the engine takes it. */
 export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => string | undefined = () => undefined): CardSpec {
-  const type = getCardType(c.type);
+  const type = rendererFor(c);
   const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
   return {
     type: c.type,
+    blocks: c.blocks,
     data,
     theme: p.theme.palettes[c.palette] ?? Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes['color 1'],
     caption: c.caption,
-    transition: c.transition,
+    transition: p.transition,
     hold: c.hold,
   };
 }
@@ -191,6 +199,7 @@ export const shownCards = (p: Project): ProjectCard[] => p.cards.filter((c) => !
 /** Project → engine deck (hidden cards left out). `urlOf` turns an `assets/...` name into a loadable URL. */
 export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefined = () => undefined): DeckSpec {
   return {
+    format: p.format,
     background: p.theme.background,
     shell: deriveTheme(p.theme.colors).shell,
     fonts: p.fonts,
@@ -245,28 +254,39 @@ export function sanitizeData(type: { fields: Field[]; defaults: unknown }, raw: 
   return out;
 }
 
+/** The one way of arriving that most cards of an older project used (its first card always flipped). */
+function commonTransition(cards: unknown[]): TransitionKind {
+  const flips = cards.slice(1).filter((c) => isObj(c) && c.transition === 'flip').length;
+  return flips * 2 > cards.length - 1 ? 'flip' : 'swipe';
+}
+
 /** Validates parsed JSON and fills gaps; throws a readable error for anything unusable. */
 export function parseProject(json: unknown): Project {
   if (!isObj(json)) throw new Error('project.json is not an object');
-  if (json.version !== 1) throw new Error(`Unsupported project version: ${String(json.version)}`);
+  if (json.version !== 1 && json.version !== 2) throw new Error(`Unsupported project version: ${String(json.version)}`);
   const base = blankProject();
   const theme = isObj(json.theme) ? json.theme : {};
   const oldSets = isObj(theme.palettes) ? theme.palettes : {};
   const cardsIn = Array.isArray(json.cards) ? json.cards : [];
   const cards = cardsIn.map((c, i): ProjectCard => {
     if (!isObj(c) || typeof c.type !== 'string') throw new Error(`Card ${i + 1} has no type`);
-    const type = CARD_TYPES[c.type];
-    if (!type) throw new Error(`Card ${i + 1}: unknown card type "${c.type}"`);
+    if (!CARD_TYPES[c.type]) throw new Error(`Card ${i + 1}: unknown card type "${c.type}"`);
+    const own = templateBlocks(c.type);
+    const blocks = own && (parseBlocks(c.blocks) ?? own);
+    const raw = isObj(c.data) ? c.data : {};
+    const data = sanitizeData(rendererFor({ type: c.type, blocks }), raw);
+    // content of blocks the card does not have now is kept too, and checked the same way
+    for (const f of ALL_BLOCK_FIELDS) if (f.key in raw) data[f.key] = coerce(f, raw[f.key], data[f.key]);
     return {
       id: typeof c.id === 'string' ? c.id : uid(),
       type: c.type,
-      data: sanitizeData(type, isObj(c.data) ? c.data : {}),
+      blocks,
+      data,
       palette: typeof c.palette === 'string' ? c.palette : '',
       caption:
         isObj(c.caption) && typeof c.caption.kicker === 'string' && typeof c.caption.line === 'string'
           ? { kicker: c.caption.kicker, line: c.caption.line }
           : undefined,
-      transition: c.transition === 'flip' ? 'flip' : 'swipe',
       hold: typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
       carried: parseCarried(c.carried),
       hidden: c.hidden === true || undefined,
@@ -278,7 +298,8 @@ export function parseProject(json: unknown): Project {
   const back =
     BACK_PATTERNS.find((b) => b === theme.back) ?? THEME_PRESETS.find((t) => t.colors.join() === saved?.join().toLowerCase())?.back ?? base.theme.back;
   const out: Project = {
-    version: 1,
+    version: 2,
+    transition: json.version === 1 ? commonTransition(cardsIn) : (TRANSITIONS.find((t) => t === json.transition) ?? base.transition),
     name: typeof json.name === 'string' ? json.name : base.name,
     format: json.format === '16:9' ? '16:9' : '9:16',
     theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },

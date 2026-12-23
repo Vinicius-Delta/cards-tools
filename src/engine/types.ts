@@ -1,3 +1,4 @@
+import type { BlockKind } from '../cards/blocks/types';
 import type { CardBack } from './backs';
 import type { Fonts } from './fonts';
 
@@ -8,7 +9,10 @@ export const FORMAT_SIZE: Record<Format, { width: number; height: number }> = {
   '16:9': { width: 1920, height: 1080 },
 };
 
-export type TransitionKind = 'swipe' | 'flip';
+/** How a card arrives; one choice for the whole deck. */
+export type TransitionKind = 'swipe' | 'flip' | 'deal' | 'rise';
+
+export const TRANSITIONS: readonly TransitionKind[] = ['swipe', 'flip', 'deal', 'rise'];
 
 export interface FaceTheme {
   top: string;
@@ -41,6 +45,8 @@ export interface CardSpec {
   /** Type-specific data; missing keys fall back to the type's defaults. */
   data: Record<string, unknown>;
   theme: FaceTheme;
+  /** The card's blocks when they are not its template's (see `src/cards`). */
+  blocks?: BlockKind[];
   /** Overrides the type's default caption. */
   caption?: Caption;
   /** How this card arrives. The first card always flips in from the intro stack. */
@@ -69,6 +75,8 @@ export interface Closing {
 }
 
 export interface DeckSpec {
+  /** Decides the shape of the cards; 9:16 when absent. */
+  format?: Format;
   /** Page background (#rrggbb); the shell text color follows its brightness. */
   background?: string;
   /** Page text colors; when absent they follow the background's brightness. */

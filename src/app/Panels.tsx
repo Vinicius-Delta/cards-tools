@@ -1,8 +1,9 @@
-import { useContext, useState } from 'react';
-import { getCardType } from '../cards';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { cardTypeName } from '../cards';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
-import { FieldContext } from './Fields';
+import { CardMenu, type MenuAt } from './CardMenu';
+import { FieldContext, LineInput } from './Fields';
 import { EyeIcon } from './icons';
 import { useDeckThumbs } from './thumbs';
 
@@ -13,7 +14,7 @@ export type Edit = (produce: (draft: Project) => void, coalesceKey?: string) => 
 function cardSummary(c: ProjectCard): string {
   const d = c.data;
   const pick = (k: string): string => (typeof d[k] === 'string' ? (d[k] as string) : '');
-  return pick('title') || pick('name') || getCardType(c.type).label;
+  return pick('title') || pick('name') || cardTypeName(c);
 }
 
 // ---- left: deck name, header, cards ----------------------------------------------------------------
@@ -23,13 +24,21 @@ export function DeckList({
   onSelect,
   edit,
   addCard,
+  onRetype,
 }: {
   project: Project;
   selection: Selection;
   onSelect: (s: Selection) => void;
   edit: Edit;
   addCard: (typeId: string, palette: string) => void;
+  onRetype: (cardId: string, typeId: string) => void;
 }): React.JSX.Element {
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const activeRow = useRef<HTMLButtonElement>(null);
+  // the selection follows the video while it plays: keep the picked row in view
+  useEffect(() => {
+    activeRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [selection]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const thumbs = useDeckThumbs(project, useContext(FieldContext).urlOf);
@@ -50,18 +59,18 @@ export function DeckList({
       <div className="deckfields">
         <label>
           <span>Deck name</span>
-          <input type="text" className="deckname" value={project.name} onChange={(e) => edit((d) => (d.name = e.target.value), 'name')} />
+          <LineInput className="deckname" value={project.name} onChange={(v) => edit((d) => (d.name = v), 'name')} />
         </label>
         <div role="group" aria-label="Video header">
           <span>Video header</span>
           <div className="headerfields">
-            <input type="text" aria-label="Header name" value={project.header.brand} onChange={(e) => edit((d) => (d.header.brand = e.target.value), 'brand')} />
-            <input type="text" aria-label="Header suffix" value={project.header.suffix} onChange={(e) => edit((d) => (d.header.suffix = e.target.value), 'suffix')} />
+            <LineInput label="Header name" value={project.header.brand} onChange={(v) => edit((d) => (d.header.brand = v), 'brand')} />
+            <LineInput label="Header suffix" value={project.header.suffix} onChange={(v) => edit((d) => (d.header.suffix = v), 'suffix')} />
           </div>
         </div>
       </div>
       <div className="section">Cards ({project.cards.length})</div>
-      <div className="cards">
+      <div className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>
         <BookendItem
           label="Opening"
           text={project.intro.headline}
@@ -92,8 +101,18 @@ export function DeckList({
             >
               <button
                 draggable
+                ref={active ? activeRow : undefined}
                 className={`carditem ${active ? 'active' : ''}`}
+                title="Right-click for color and template"
                 onClick={() => onSelect({ kind: 'card', id: c.id })}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  // the menu key gives no pointer position: use the row's
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const byKey = e.button !== 2;
+                  onSelect({ kind: 'card', id: c.id });
+                  setMenu({ cardId: c.id, x: byKey ? r.right - 40 : e.clientX, y: byKey ? r.top + r.height / 2 : e.clientY, anchor: e.currentTarget });
+                }}
                 onDragStart={() => setDragId(c.id)}
                 onDragEnd={() => {
                   setDragId(null);
@@ -106,7 +125,7 @@ export function DeckList({
                 <span className="num">{place ?? '–'}</span>
                 <span className="meta">
                   <b>{cardSummary(c)}</b>
-                  <small>{c.hidden ? 'Hidden from the video' : getCardType(c.type).label}</small>
+                  <small>{c.hidden ? 'Hidden from the video' : cardTypeName(c)}</small>
                 </span>
               </button>
               <Eye
@@ -133,6 +152,7 @@ export function DeckList({
         />
       </div>
       <AddCard project={project} at={addAt} onAdd={addCard} />
+      {menu ? <CardMenu project={project} at={menu} edit={edit} onRetype={onRetype} onClose={() => setMenu(null)} /> : null}
     </div>
   );
 }

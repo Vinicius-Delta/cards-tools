@@ -1,65 +1,34 @@
-import type { CardType } from './types';
-import {
-  FACE_H,
-  FACE_W,
-  PAD,
-  drawBase,
-  drawLines,
-  easeOutCubic,
-  fitText,
-  mixHex,
-  roundRect,
-  textOnCircle,
-  win,
-  withAlpha,
-} from './kit';
+import { PAD, easeOutCubic, fitText, mixHex, roundRect, textOnCircle, win, withAlpha } from '../kit';
+import type { Typeface } from '../../engine/fonts';
+import type { FaceTheme } from '../../engine/types';
+import type { Box, LargeBlock } from './types';
 
-export interface BadgeData {
-  kicker: string;
-  line: string;
-  title: string;
-  /** Big word in the middle of the badge. */
-  label: string;
-  /** Text running around the rim (repeated to fill the circle). */
-  ring: string;
-  /** Small line under the badge, fades in after the peel. */
-  sub: string;
-  /** Big glyph printed on the sticker, and the small hint under it. */
-  peelGlyph: string;
-  peelHint: string;
+const R = 340;
+/** Side of the sticker that covers the badge. */
+const STICKER = 744;
+
+/** Center and scale of the badge in its area: full size wherever it fits. */
+function place(box: Box): { cx: number; cy: number; s: number } {
+  const s = Math.min(1, box.w / STICKER, box.h / STICKER);
+  // in a column of its own it sits in the middle; below the text it hangs from the top of its area
+  const cy = box.x > PAD ? box.y + box.h / 2 : box.y + (STICKER / 2) * s;
+  return { cx: box.x + box.w / 2, cy, s };
 }
 
-const CX = FACE_W / 2;
-const CY = 960;
-const R = 340;
-const STICKER = { x: CX - 372, y: CY - 372, w: 744, h: 744 };
+export function badgeStickerRect(box: Box): { x: number; y: number; w: number; h: number } {
+  const { cx, cy, s } = place(box);
+  const side = Math.round(STICKER * s);
+  return { x: Math.round(cx - side / 2), y: Math.round(cy - side / 2), w: side, h: side };
+}
 
-/**
- * A circular badge hidden under a paper sticker. The sticker is a real 3D mesh (see
- * `engine/sticker.ts`) that curls away corner-first; this module draws the face beneath it.
- */
-export const badge: CardType<BadgeData> = {
-  id: 'badge',
-  label: 'Badge (peel)',
-  fields: [
-    { key: 'title', label: 'Headline', kind: 'text' },
-    { key: 'label', label: 'Big word', kind: 'text', section: 'Badge' },
-    { key: 'ring', label: 'Around it', kind: 'text' },
-    { key: 'sub', label: 'Below it', kind: 'text' },
-    { key: 'peelGlyph', label: 'Symbol', kind: 'text', section: 'Sticker that peels off' },
-    { key: 'peelHint', label: 'Hint', kind: 'text' },
-    { key: 'kicker', label: 'Caption kicker', kind: 'text' },
-    { key: 'line', label: 'Caption line', kind: 'text' },
-  ],
-  defaults: { kicker: '', line: '', title: 'One in sixteen', label: 'RARE', ring: 'ONE IN SIXTEEN', sub: '', peelGlyph: '?', peelHint: 'PEEL ME' },
-  duration: () => 2.7,
-  caption: (d) => ({ kicker: d.kicker, line: d.line }),
-  sticker: {
-    rect: () => STICKER,
-    radius: 76,
-    start: 0.5,
-    duration: 1.7,
-    draw(ctx, w, h, d, theme, type) {
+export const badgeSticker = {
+  radius: 76,
+  start: 0.5,
+  duration: 1.7,
+  draw(ctx: CanvasRenderingContext2D, side: number, _h: number, d: any, theme: FaceTheme, type: Typeface): void {
+    const w = STICKER;
+    const h = STICKER;
+    ctx.scale(side / STICKER, side / STICKER);
       // Paper stays light whatever the card theme (a dark card still gets a white sticker);
       // only a hint of the theme tints it.
       const paper = mixHex('#f6f3ec', theme.bottom, 0.1);
@@ -87,44 +56,56 @@ export const badge: CardType<BadgeData> = {
       ctx.fillStyle = withAlpha(inkColor, 0.6);
       ctx.fillText(d.peelHint.toUpperCase(), w / 2, h - 92);
     },
-  },
-  draw(fc, d, _prep, t) {
-    const { ctx, w, theme } = fc;
-    drawBase(fc);
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = theme.ink;
-    const title = fitText(ctx, d.title, { maxW: w - PAD * 2, maxLines: 3, size: 118 * fc.type.k, minSize: 66 * fc.type.k, font: (s) => fc.type.title(700, s) });
-    const ta = easeOutCubic(win(t, 0.0, 0.5));
-    drawLines(ctx, title.lines, PAD, 190 + (110 * title.size) / 118, Math.round((title.size * 126) / 118), () => ta, () => (1 - ta) * 30);
+};
 
+/**
+ * A circular badge hidden under a paper sticker. The sticker is a real 3D mesh (see
+ * `engine/sticker.ts`) that curls away corner-first; this draws the face beneath it.
+ */
+export const badge: LargeBlock = {
+  kind: 'badge',
+  label: 'Badge',
+  large: true,
+  fields: [
+    { key: 'label', label: 'Big word', kind: 'text' },
+    { key: 'ring', label: 'Around it', kind: 'text' },
+    { key: 'sub', label: 'Below it', kind: 'text' },
+    { key: 'peelGlyph', label: 'Symbol', kind: 'text', section: 'Sticker that peels off' },
+    { key: 'peelHint', label: 'Hint', kind: 'text' },
+  ],
+  defaults: { label: 'RARE', ring: 'ONE IN SIXTEEN', sub: '', peelGlyph: '?', peelHint: 'PEEL ME' },
+  duration: () => 2.7,
+  top: (_d, landscape) => (landscape ? 170 : 588),
+  draw(fc, d, _prep, t, box) {
+    const { ctx, theme } = fc;
     // The badge settles slightly as the sticker comes off it.
     const settle = easeOutCubic(win(t, 0.5, 1.4));
     const sc = 0.94 + 0.06 * settle;
     const spin = 0.55 * easeOutCubic(win(t, 1.4, 1.3));
+    const at = place(box);
     ctx.save();
-    ctx.translate(CX, CY);
-    ctx.scale(sc, sc);
-    ctx.translate(-CX, -CY);
+    ctx.textBaseline = 'alphabetic';
+    ctx.translate(at.cx, at.cy);
+    ctx.scale(sc * at.s, sc * at.s);
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 50;
     ctx.shadowOffsetY = 24;
     ctx.beginPath();
-    ctx.arc(CX, CY, R, 0, Math.PI * 2);
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
     ctx.fillStyle = theme.ink;
     ctx.fill();
     ctx.restore();
 
     ctx.beginPath();
-    ctx.arc(CX, CY, R - 78, 0, Math.PI * 2);
+    ctx.arc(0, 0, R - 78, 0, Math.PI * 2);
     ctx.fillStyle = theme.top;
     ctx.fill();
     ctx.lineWidth = 4;
     ctx.strokeStyle = withAlpha(theme.top, 0.45);
     ctx.beginPath();
-    ctx.arc(CX, CY, R - 18, 0, Math.PI * 2);
+    ctx.arc(0, 0, R - 18, 0, Math.PI * 2);
     ctx.stroke();
 
     // rim text, spread to fill the circle exactly
@@ -148,7 +129,7 @@ export const badge: CardType<BadgeData> = {
     const text = unit.repeat(reps);
     const natural = [...text].reduce((a, c) => a + ctx.measureText(c).width, 0);
     const tracking = (circ - natural) / [...text].length;
-    textOnCircle(ctx, text, CX, CY, rr, -Math.PI / 2 + spin, tracking);
+    textOnCircle(ctx, text, 0, 0, rr, -Math.PI / 2 + spin, tracking);
 
     // center word, fitted to the inner disc
     ctx.fillStyle = theme.ink;
@@ -160,7 +141,7 @@ export const badge: CardType<BadgeData> = {
       size -= 8;
       ctx.font = fc.type.display(400, size);
     }
-    ctx.fillText(d.label, CX, CY + size * 0.3);
+    ctx.fillText(d.label, 0, size * 0.3);
     ctx.restore();
 
     const sa = easeOutCubic(win(t, 1.9, 0.6));
@@ -168,9 +149,9 @@ export const badge: CardType<BadgeData> = {
       ctx.save();
       ctx.globalAlpha = sa;
       ctx.fillStyle = theme.muted;
-      const sub = fitText(ctx, d.sub, { maxW: w - PAD * 2, maxLines: 1, size: 44 * fc.type.k, minSize: 28, font: (s) => fc.type.body(500, s) });
+      const sub = fitText(ctx, d.sub, { maxW: box.w, maxLines: 1, size: 44 * fc.type.k, minSize: 28, font: (s) => fc.type.body(500, s) });
       ctx.textAlign = 'center';
-      ctx.fillText(sub.lines[0] ?? '', CX, FACE_H - 170 + (1 - sa) * 16);
+      ctx.fillText(sub.lines[0] ?? '', at.cx, Math.min(fc.h - 90, at.cy + R * at.s + 130) + (1 - sa) * 16);
       ctx.restore();
     }
   },

@@ -155,9 +155,28 @@ function Input({ field, value, onChange, label }: { field: Field; value: unknown
     );
   }
   return field.kind === 'multiline' ? (
-    <textarea rows={2} aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
+    <textarea rows={2} className="para" aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
   ) : (
-    <input type="text" aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
+    <LineInput label={label} value={str(value)} onChange={onChange} />
+  );
+}
+
+/**
+ * A one-line value in a box that grows by a line when the text does not fit, so none of it is
+ * hidden. It stays one line of text: Enter does nothing and pasted line breaks become spaces.
+ */
+export function LineInput({ value, onChange, label, className }: { value: string; onChange: (v: string) => void; label?: string; className?: string }): React.JSX.Element {
+  return (
+    <textarea
+      rows={1}
+      className={`line ${className ?? ''}`}
+      aria-label={label}
+      value={value}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.preventDefault();
+      }}
+      onChange={(e) => onChange(e.target.value.replace(/\r?\n/g, ' '))}
+    />
   );
 }
 

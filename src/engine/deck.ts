@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { getCardType, resolveData, resolveTimelineSpec } from '../cards';
-import type { CardType } from '../cards/types';
+import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
+import type { CardType, FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
-import { FACE_H, FACE_W, drawBack, makeFaceCanvas, toTexture } from './faces';
-import { CARD_H, CARD_W, FOV, computeLayout, groundZ } from './layout';
+import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
+import { CARD_SHAPES, FOV, computeLayout, groundZ } from './layout';
 import { typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
@@ -58,19 +58,21 @@ export class DeckScene {
     this.overlay.type = this.type;
 
     this.faces = spec.cards.map((c) => {
-      const type = getCardType(c.type);
+      const type = rendererFor(c);
       const data = resolveData(c);
-      const { canvas, ctx } = makeFaceCanvas();
+      const { canvas, ctx } = makeFaceCanvas(spec.format);
       return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), lastKey: NaN };
     });
 
-    const back = drawBack(spec.back, maxAniso);
+    const back = drawBack(spec.back, maxAniso, spec.format);
+    const size = faceSize(spec.format);
+    const shape = CARD_SHAPES[spec.format ?? '9:16'];
     this.cards = spec.cards.map((c, i) => {
       const face = this.faces[i];
       let sticker: Parameters<typeof createCard>[0]['sticker'];
       const sp = face.type.sticker;
       if (sp) {
-        const rect = sp.rect(face.data);
+        const rect = sp.rect(face.data, this.faceContext(i, face.ctx));
         const sc = document.createElement('canvas');
         sc.width = rect.w;
         sc.height = rect.h;
@@ -81,11 +83,11 @@ export class DeckScene {
         tex.anisotropy = maxAniso;
         tex.generateMipmaps = true;
         tex.minFilter = THREE.LinearMipmapLinearFilter;
-        sticker = { texture: tex, rect, faceW: FACE_W, faceH: FACE_H };
+        sticker = { texture: tex, rect, faceW: size.w, faceH: size.h };
       }
       const card = createCard({
-        width: CARD_W,
-        height: CARD_H,
+        width: shape.w,
+        height: shape.h,
         radius: 0.2,
         depth: 0.07,
         front: face.tex,
@@ -114,10 +116,12 @@ export class DeckScene {
     light.shadow.blurSamples = 25;
     light.shadow.bias = -0.0004;
     const sc = light.shadow.camera;
-    sc.left = -9;
-    sc.right = 9;
-    sc.top = 9;
-    sc.bottom = -9;
+    // wide cards spread further, so the shadow covers more ground
+    const reach = shape.w > shape.h ? 14 : 9;
+    sc.left = -reach;
+    sc.right = reach;
+    sc.top = reach;
+    sc.bottom = -reach;
     sc.near = 1;
     sc.far = 30;
     this.scene.add(light, light.target);
@@ -185,12 +189,17 @@ export class DeckScene {
     if (w === this.width && h === this.height) return;
     this.width = w;
     this.height = h;
-    const layout = computeLayout(w / h);
+    const layout = computeLayout(w / h, this.spec.format ?? '9:16');
     this.camera.aspect = w / h;
     this.camera.position.set(0, 0, layout.camZ);
     this.camera.updateProjectionMatrix();
     this.timeline = buildTimeline(resolveTimelineSpec(this.spec), layout);
     this.overlay.resize(w, h);
+  }
+
+  private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
+    const { w, h } = faceSize(this.spec.format);
+    return { ctx, w, h, theme: this.spec.cards[i].theme, type: this.type, brand: this.spec.header.brand, index: i, total: this.spec.cards.length };
   }
 
   /** Redraw card i's face for local time `lt` (clamped) if it changed; returns the canvas. */
@@ -201,12 +210,7 @@ export class DeckScene {
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
-      f.type.draw(
-        { ctx, w: FACE_W, h: FACE_H, theme: this.spec.cards[i].theme, type: this.type, brand: this.spec.header.brand, index: i, total: this.faces.length },
-        f.data,
-        f.prepared,
-        key,
-      );
+      f.type.draw(this.faceContext(i, ctx), f.data, f.prepared, key);
       f.tex.needsUpdate = true;
       f.lastKey = key;
     }

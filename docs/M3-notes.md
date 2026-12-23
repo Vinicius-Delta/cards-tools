@@ -89,3 +89,11 @@ The form is still generated from each card type's `fields`; layout hints (`secti
 Each theme preset has one back pattern (`src/engine/backs.ts`), the same on every card. It is saved as
 `theme.back`, stays when a color is edited and replaced the holographic backs, the per-card back
 label and the back pattern option.
+
+## Blocks, wide cards and project version 2
+
+- **A card is a list of blocks** (`src/cards/blocks/`): title, text, stat, chips, checklist, image, device, badge, board. At most three, and only one of image/device/badge/board. `src/cards/compose.ts` lays them out in both formats; the templates in `src/cards/index.ts` are named block lists. The cover keeps its own fixed layout. Removing a block hides its content, it does not delete it.
+- **16:9 has wide cards** (6×4, faces 1800×1200), so layouts and card backs are drawn for both shapes.
+- **One motion for the whole deck** (swipe, flip, deal, rise), in place of a choice per card.
+- **Ten themes**, each with a recommended font pair and its own back.
+- **`project.json` is version 2.** A version 1 project is converted on load (template blocks; the motion most of its cards used) and the old file is copied to `project.v1.json` before the first save. An earlier build cannot open version 2.

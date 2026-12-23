@@ -1,0 +1,39 @@
+import { drawLines, easeOutCubic, fitText, win } from '../kit';
+import type { BlockKind, SmallBlock } from './types';
+
+/** Headline size, and the first-baseline offset and line height that go with it. */
+const STYLES: Record<number, { min: number; off: number; line: number; lines: number }> = {
+  150: { min: 84, off: 140, line: 160, lines: 4 },
+  128: { min: 76, off: 120, line: 136, lines: 3 },
+  120: { min: 68, off: 112, line: 130, lines: 3 },
+  118: { min: 66, off: 110, line: 126, lines: 3 },
+  104: { min: 64, off: 100, line: 112, lines: 2 },
+};
+
+/** The headline is bigger the less it shares the card with. */
+export function titleSize(blocks: BlockKind[], split: boolean): number {
+  if (split) return 120;
+  if (blocks.includes('device') || blocks.includes('image')) return 104;
+  if (blocks.includes('badge') || blocks.includes('board')) return 118;
+  return blocks.some((b) => b === 'chips' || b === 'checklist' || b === 'stat') ? 128 : 150;
+}
+
+export const title = (size: number, lines?: number): SmallBlock => ({
+  kind: 'title',
+  label: 'Title',
+  large: false,
+  fields: [{ key: 'title', label: 'Headline', kind: 'text' }],
+  defaults: { title: 'Headline' },
+  duration: () => 0.5,
+  draw(fc, d, t, flow, col) {
+    const { ctx, theme } = fc;
+    if (!d.title) return flow.y;
+    const s = STYLES[size];
+    const k = fc.type.k;
+    ctx.fillStyle = theme.ink;
+    const fit = fitText(ctx, d.title, { maxW: col.w, maxLines: lines ?? s.lines, size: size * k, minSize: s.min * k, font: (n) => fc.type.title(700, n) });
+    const first = flow.after === null ? 190 + (s.off * fit.size) / size : flow.y + fit.size * 0.95;
+    const a = easeOutCubic(win(t, 0.0, 0.5));
+    return drawLines(ctx, fit.lines, col.x, first, Math.round((fit.size * s.line) / size), () => a, () => (1 - a) * 36);
+  },
+});

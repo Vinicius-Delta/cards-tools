@@ -4,12 +4,12 @@
  * plane. Run: npm run check:clip
  */
 import * as THREE from 'three';
-import { computeLayout, groundZ, CARD_H, CARD_W } from '../src/engine/layout';
+import { computeLayout, groundZ, type Layout } from '../src/engine/layout';
 import { buildTimeline } from '../src/engine/timeline';
 import { resolveTimelineSpec } from '../src/cards';
 import { DEMO_DECK } from '../src/demo/demo-deck';
 import type { Pose } from '../src/engine/pose';
-import type { TimelineSpec, TransitionKind } from '../src/engine/types';
+import { TRANSITIONS, type TimelineSpec, type TransitionKind } from '../src/engine/types';
 
 const HALF_T = 0.0485; // half thickness incl. face planes (see card.ts)
 const TOL = 0.004; // ignore touching / depth-buffer-level contact
@@ -23,7 +23,7 @@ interface Obb {
   h: [number, number, number];
 }
 
-function obb(p: Pose): Obb {
+function obb(p: Pose, size: Pick<Layout, 'cardW' | 'cardH'>): Obb {
   const m = new THREE.Matrix4().compose(
     new THREE.Vector3(p.x, p.y, p.z),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx, p.ry, p.rz, 'XYZ')),
@@ -37,7 +37,7 @@ function obb(p: Pose): Obb {
       new THREE.Vector3(e[4], e[5], e[6]),
       new THREE.Vector3(e[8], e[9], e[10]),
     ],
-    h: [(CARD_W / 2) * p.s + CLEAR, (CARD_H / 2) * p.s + CLEAR, HALF_T * p.s + CLEAR],
+    h: [(size.cardW / 2) * p.s + CLEAR, (size.cardH / 2) * p.s + CLEAR, HALF_T * p.s + CLEAR],
   };
 }
 
@@ -60,8 +60,8 @@ function penetration(a: Obb, b: Obb): number {
 }
 
 /** Lowest z of a card's corners (for the shadow-catcher plane). */
-function minZ(p: Pose): number {
-  const o = obb(p);
+function minZ(p: Pose, size: Layout): number {
+  const o = obb(p, size);
   return o.c.z - o.axes.reduce((s, v, i) => s + o.h[i] * Math.abs(v.z), 0);
 }
 
@@ -69,7 +69,8 @@ interface Hit { key: string; t0: number; t1: number; max: number; tMax: number }
 
 /** Samples one timeline for one aspect; returns the intersection intervals found. */
 function scan(spec: TimelineSpec, aspect: number, fps: number): Hit[] {
-  const tl = buildTimeline(spec, computeLayout(aspect));
+  const layout = computeLayout(aspect);
+  const tl = buildTimeline(spec, layout);
   const GROUND_Z = groundZ(spec.cards.length);
   const open = new Map<string, Hit>();
   const hits: Hit[] = [];
@@ -88,12 +89,12 @@ function scan(spec: TimelineSpec, aspect: number, fps: number): Hit[] {
   for (let i = 0; i <= n; i++) {
     const t = i / fps;
     const poses = tl.poses(t);
-    const boxes = poses.map(obb);
+    const boxes = poses.map((p) => obb(p, layout));
     const active = new Set<string>();
     for (let a = 0; a < boxes.length; a++) {
-      if (minZ(poses[a]) < GROUND_Z) {
+      if (minZ(poses[a], layout) < GROUND_Z) {
         active.add(`card ${a} x ground`);
-        touch(`card ${a} x ground`, t, GROUND_Z - minZ(poses[a]));
+        touch(`card ${a} x ground`, t, GROUND_Z - minZ(poses[a], layout));
       }
       for (let b = a + 1; b < boxes.length; b++) {
         const pen = penetration(boxes[a], boxes[b]);
@@ -118,9 +119,8 @@ if (process.env.MATRIX) {
   // Decks the editor can produce: any size, any mix of transitions, short and long card animations.
   const sizes = (process.env.SIZES ?? '1,2,3,4,5,6,8,10,12,16').split(',').map(Number);
   const patterns: [string, (i: number) => TransitionKind][] = [
-    ['alternating', (i) => (i % 2 ? 'swipe' : 'flip')],
-    ['all flip', () => 'flip'],
-    ['all swipe', () => 'swipe'],
+    ['mixed', (i) => TRANSITIONS[i % TRANSITIONS.length]],
+    ...TRANSITIONS.map((m): [string, () => TransitionKind] => [`all ${m}`, () => m]),
   ];
   for (const n of sizes) {
     for (const [pname, pick] of patterns) {
@@ -152,10 +152,13 @@ if (process.env.MATRIX) {
   }
 } else {
   for (const [name, aspect] of [['9:16', 9 / 16], ['16:9', 16 / 9]] as const) {
-    const hits = scan(resolveTimelineSpec(DEMO_DECK), aspect, FPS);
-    console.log(`\n${name}: ${hits.length} intersection interval(s)`);
-    show(hits);
-    problems += hits.length;
+    for (const motion of TRANSITIONS) {
+      const deck = { ...DEMO_DECK, cards: DEMO_DECK.cards.map((c) => ({ ...c, transition: motion })) };
+      const hits = scan(resolveTimelineSpec(deck), aspect, FPS);
+      console.log(`${name} ${motion}: ${hits.length} intersection interval(s)`);
+      show(hits);
+      problems += hits.length;
+    }
   }
 }
 process.exitCode = problems ? 1 : 0;

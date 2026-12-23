@@ -53,6 +53,10 @@ export class Preview {
   get isPlaying(): boolean {
     return this.playing;
   }
+  /** Playing a single card's arrival again, not the video. */
+  get isReplaying(): boolean {
+    return this.playing && this.stopAt !== null;
+  }
   get duration(): number {
     return this.deck?.duration ?? 0;
   }

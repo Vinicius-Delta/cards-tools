@@ -1,11 +1,9 @@
-import type { CardType } from './types';
-import { MONO, PAD, drawBase, drawLines, easeOutCubic, fitText, hash, roundRect, win } from './kit';
+import { MONO, hash, roundRect } from '../kit';
+import type { LargeBlock } from './types';
 
-export interface BoardData {
-  kicker: string;
-  line: string;
-  title: string;
-  rows: { left: string; right: string }[];
+interface Row {
+  left: string;
+  right: string;
 }
 
 /** Longest text per column (tiles stay readable) and most rows the panel holds. */
@@ -28,7 +26,7 @@ const ACCENTED = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ';
 const clean = (s: string): string => [...s.normalize('NFC').toUpperCase()].map((c) => (CHARSET.includes(c) || ACCENTED.includes(c) ? c : '-')).join('');
 
 /** Rows as shown on the board: upper-cased, limited to the charset, cut to the column widths. */
-const rowsOf = (d: BoardData): { left: string; right: string }[] =>
+const rowsOf = (d: { rows: Row[] }): Row[] =>
   d.rows.slice(0, MAX_ROWS).map((r) => ({ left: clean(r.left).slice(0, MAX_LEFT), right: clean(r.right).slice(0, MAX_RIGHT) }));
 
 /** Number of flaps a given tile cycles through before landing on its character. */
@@ -46,11 +44,11 @@ function charAt(target: string, steps: number, k: number): string {
 }
 
 /** Split-flap departure board: tiles cycle through the alphabet and settle row by row. */
-export const board: CardType<BoardData> = {
-  id: 'board',
-  label: 'Split-flap board',
+export const board: LargeBlock = {
+  kind: 'board',
+  label: 'Board',
+  large: true,
   fields: [
-    { key: 'title', label: 'Headline', kind: 'text' },
     {
       key: 'rows',
       label: 'Rows',
@@ -69,13 +67,8 @@ export const board: CardType<BoardData> = {
         ],
       },
     },
-    { key: 'kicker', label: 'Caption kicker', kind: 'text' },
-    { key: 'line', label: 'Caption line', kind: 'text' },
   ],
   defaults: {
-    kicker: '',
-    line: '',
-    title: 'Departures',
     rows: [
       { left: 'Sketch', right: 'W01' },
       { left: 'Beta', right: 'W06' },
@@ -86,37 +79,32 @@ export const board: CardType<BoardData> = {
     const cols = Math.max(1, ...rows.map((r) => r.left.length + 1 + r.right.length));
     return ROW_START + (Math.max(1, rows.length) - 1) * ROW_STEP + cols * COL_STEP + (MIN_FLIPS + FLIP_SPREAD) * FLIP + 0.35;
   },
-  caption: (d) => ({ kicker: d.kicker, line: d.line }),
-  draw(fc, d, _prep, t) {
-    const { ctx, w, theme } = fc;
-    drawBase(fc);
+  top: (_d, landscape) => (landscape ? 440 : 560),
+  draw(fc, d, _prep, t, box) {
+    const { ctx } = fc;
     ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = theme.ink;
-    const title = fitText(ctx, d.title, { maxW: w - PAD * 2, maxLines: 2, size: 118 * fc.type.k, minSize: 70 * fc.type.k, font: (s) => fc.type.title(700, s) });
-    const ta = easeOutCubic(win(t, 0.0, 0.5));
-    drawLines(ctx, title.lines, PAD, 190 + (110 * title.size) / 118, Math.round((title.size * 126) / 118), () => ta, () => (1 - ta) * 30);
-
     const rows = rowsOf(d);
     const lw = Math.max(1, ...rows.map((r) => r.left.length));
     const rw = Math.max(1, ...rows.map((r) => r.right.length));
     const cols = lw + 1 + rw;
     const gap = 7;
-    const innerW = w - PAD * 2 - 80;
-    const tileW = Math.min(66, Math.floor((innerW - (cols - 1) * gap) / cols));
-    const tileH = Math.round(tileW * 1.5);
+    const innerW = box.w - 80;
     const rowGap = 26;
+    const byWidth = Math.floor((innerW - (cols - 1) * gap) / cols);
+    const byHeight = Math.floor((box.h - 80 - (rows.length - 1) * rowGap) / Math.max(1, rows.length) / 1.5);
+    const tileW = Math.max(8, Math.min(fc.w > fc.h ? 88 : 66, byWidth, byHeight));
+    const tileH = Math.round(tileW * 1.5);
     const panelH = rows.length * tileH + (rows.length - 1) * rowGap + 80;
-    const px = PAD;
-    const py = 560;
+    const px = box.x;
+    const py = box.y;
     const gridW = cols * tileW + (cols - 1) * gap;
-    const x0 = px + (w - PAD * 2 - gridW) / 2;
+    const x0 = px + (box.w - gridW) / 2;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.3)';
     ctx.shadowBlur = 70;
     ctx.shadowOffsetY = 34;
-    roundRect(ctx, px, py, w - PAD * 2, panelH, 40);
+    roundRect(ctx, px, py, box.w, panelH, 40);
     ctx.fillStyle = '#16171a';
     ctx.fill();
     ctx.restore();

@@ -7,11 +7,25 @@ import type { BackPattern } from '../engine/backs';
 import type { FaceTheme, ShellColors } from '../engine/types';
 import { contrast, fromOklch, mix, toOklch, withLightness } from './color';
 
-export const THEME_PRESETS: { name: string; back: BackPattern; colors: string[] }[] = [
-  { name: 'Editorial', back: 'arches', colors: ['#e7e4df', '#a3b586', '#e4bd7c', '#262523', '#ab9cd6'] },
-  { name: 'Midnight', back: 'orbits', colors: ['#121318', '#2b2f45', '#6c5ce7', '#14b8a6', '#f4f1ea'] },
-  { name: 'Ocean', back: 'waves', colors: ['#eaf2f4', '#0f4c5c', '#5fa8d3', '#bee9e8', '#f26a4b'] },
-  { name: 'Citrus', back: 'citrus', colors: ['#fbf7ec', '#f2c14e', '#e4572e', '#2e4a3b', '#a8c686'] },
+/** `fonts`: the pair recommended for the theme, applied when it is picked (and free to change after). */
+export interface ThemePreset {
+  name: string;
+  back: BackPattern;
+  colors: string[];
+  fonts: { title: string; body: string };
+}
+
+export const THEME_PRESETS: ThemePreset[] = [
+  { name: 'Editorial', back: 'arches', colors: ['#e7e4df', '#a3b586', '#e4bd7c', '#262523', '#ab9cd6'], fonts: { title: 'Figtree', body: 'Figtree' } },
+  { name: 'Midnight', back: 'orbits', colors: ['#121318', '#2b2f45', '#6c5ce7', '#14b8a6', '#f4f1ea'], fonts: { title: 'Gloock', body: 'Inter' } },
+  { name: 'Ocean', back: 'waves', colors: ['#eaf2f4', '#0f4c5c', '#5fa8d3', '#bee9e8', '#f26a4b'], fonts: { title: 'Bitter', body: 'Raleway' } },
+  { name: 'Citrus', back: 'citrus', colors: ['#fbf7ec', '#f2c14e', '#e4572e', '#2e4a3b', '#a8c686'], fonts: { title: 'Spectral', body: 'Karla' } },
+  { name: 'Riso', back: 'riso', colors: ['#f3eee1', '#ff6f91', '#3457d5', '#1d1b38', '#ffd23f'], fonts: { title: 'Fraunces', body: 'Space Grotesk' } },
+  { name: 'Blueprint', back: 'blueprint', colors: ['#0f2f57', '#1d4e89', '#9fd8e8', '#0a1a30', '#eef4fb'], fonts: { title: 'IBM Plex Mono', body: 'Inter' } },
+  { name: 'Terracotta', back: 'steps', colors: ['#f1e6d6', '#c4623f', '#e2a857', '#3b2a22', '#8b9a64'], fonts: { title: 'DM Serif Display', body: 'DM Sans' } },
+  { name: 'Swiss', back: 'swiss', colors: ['#f2f2ee', '#d7261e', '#c9c9c2', '#111111', '#ffffff'], fonts: { title: 'Archivo', body: 'Archivo' } },
+  { name: 'Gazette', back: 'sunburst', colors: ['#efeee8', '#14140f', '#b9b6aa', '#1f3bd1', '#ffffff'], fonts: { title: 'Playfair Display', body: 'Source Serif 4' } },
+  { name: 'Dawn', back: 'mosaic', colors: ['#f6f1f8', '#cdb8f0', '#ffc4a8', '#3d2a52', '#b9e6d3'], fonts: { title: 'Outfit', body: 'Outfit' } },
 ];
 
 /** Minimum for any text (AA, normal size). */

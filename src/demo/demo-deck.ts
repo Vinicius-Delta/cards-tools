@@ -1,4 +1,4 @@
-import { getCardType } from '../cards';
+import { getCardType, templateBlocks } from '../cards';
 import { DEFAULT_FONTS } from '../engine/fonts';
 import { EDITORIAL_THEME, toDeckSpec, type Project, type ProjectCard } from '../project/schema';
 
@@ -8,15 +8,15 @@ const card = (
   data: ProjectCard['data'],
   palette: string,
   caption: ProjectCard['caption'],
-  transition: ProjectCard['transition'],
-): ProjectCard => ({ id, type, data: { ...(getCardType(type).defaults as object), ...data }, palette, caption, transition });
+): ProjectCard => ({ id, type, blocks: templateBlocks(type), data: { ...(getCardType(type).defaults as object), ...data }, palette, caption });
 
 /**
  * M2 demo deck: one card of every family (statement, chips, phone + browser device mocks, peel
  * badge, split-flap board) with the cover as the closing hero card.
  */
 export const DEMO_PROJECT: Project = {
-  version: 1,
+  version: 2,
+  transition: 'swipe',
   name: 'Orbit (demo)',
   format: '9:16',
   theme: EDITORIAL_THEME,
@@ -29,7 +29,6 @@ export const DEMO_PROJECT: Project = {
       { title: '2 of 5', body: 'of the screens in Orbit were designed straight in code.' },
       'color 1',
       { kicker: 'The problem', line: 'Handoff cost more than the design.' },
-      'flip',
     ),
     card(
       'd2', 'chips',
@@ -48,7 +47,6 @@ export const DEMO_PROJECT: Project = {
       },
       'color 2',
       { kicker: 'The stack', line: 'Four tools replaced eleven.' },
-      'swipe',
     ),
     card(
       'd3', 'device-mock',
@@ -59,7 +57,6 @@ export const DEMO_PROJECT: Project = {
       },
       'color 3',
       { kicker: 'The idea', line: 'Work anywhere, sync later.' },
-      'swipe',
     ),
     card(
       'd4', 'badge',
@@ -71,7 +68,6 @@ export const DEMO_PROJECT: Project = {
       },
       'color 4',
       { kicker: 'The proof', line: 'Retention beat the target.' },
-      'flip',
     ),
     card(
       'd5', 'board',
@@ -86,7 +82,6 @@ export const DEMO_PROJECT: Project = {
       },
       'color 5',
       { kicker: 'The timeline', line: 'Six weeks, start to beta.' },
-      'swipe',
     ),
     card(
       'd6', 'device-mock',
@@ -98,7 +93,6 @@ export const DEMO_PROJECT: Project = {
       },
       'color 1',
       { kicker: 'The edge', line: 'Small team, loud results.' },
-      'flip',
     ),
     card(
       'd7', 'cover',
@@ -111,7 +105,6 @@ export const DEMO_PROJECT: Project = {
       },
       'color 4',
       { kicker: 'The result', line: 'You can try it today.' },
-      'swipe',
     ),
   ],
   outro: {

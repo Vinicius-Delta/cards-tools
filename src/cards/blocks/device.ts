@@ -1,31 +1,8 @@
-import type { CardType, FaceContext } from './types';
-import {
-  PAD,
-  clamp01,
-  drawBase,
-  drawCover,
-  drawLines,
-  easeInOutCubic,
-  easeOutCubic,
-  ellipsize,
-  fitText,
-  loadImage,
-  placeholderScreen,
-  roundRect,
-  win,
-} from './kit';
+import { clamp01, drawCover, easeInOutCubic, easeOutCubic, ellipsize, loadImage, placeholderScreen, roundRect, win } from '../kit';
+import type { FaceContext } from '../types';
+import type { LargeBlock } from './types';
 
-export interface DeviceMockData {
-  kicker: string;
-  line: string;
-  title: string;
-  stat: { value: number; suffix: string; label: string };
-  device: 'phone' | 'browser';
-  /** Image URLs (still screenshots). Empty = a generated stand-in screen. */
-  images: string[];
-  /** Shown in the browser frame's address bar. */
-  url: string;
-}
+type Device = 'phone' | 'browser';
 
 type Screen = CanvasImageSource & { width: number; height: number };
 
@@ -33,26 +10,21 @@ const IMAGE_START = 0.9;
 const IMAGE_HOLD = 1.5;
 const IMAGE_FADE = 0.4;
 
-const PHONE = { w: 560, h: 1160, bezel: 16, r: 84, top: 820 };
-const BROWSER = { w: 1040, h: 680, bar: 72, r: 30, top: 800 };
+const PHONE = { w: 560, h: 1160, bezel: 16, r: 84 };
+const BROWSER = { w: 1040, h: 680, bar: 72, r: 30 };
 
-function screenSize(device: DeviceMockData['device']): { w: number; h: number } {
+function screenSize(device: Device): { w: number; h: number } {
   return device === 'phone'
     ? { w: PHONE.w - PHONE.bezel * 2, h: PHONE.h - PHONE.bezel * 2 }
     : { w: BROWSER.w, h: BROWSER.h - BROWSER.bar };
 }
 
-function formatStat(value: number, n: number): string {
-  const decimals = (String(value).split('.')[1] ?? '').length;
-  return decimals ? n.toFixed(decimals) : String(Math.round(n));
-}
-
-/** Still screenshots inside a phone or browser frame, with a headline and a counting stat. */
-export const deviceMock: CardType<DeviceMockData> = {
-  id: 'device-mock',
-  label: 'Device mock',
+/** Still screenshots inside a phone or browser frame. */
+export const device: LargeBlock = {
+  kind: 'device',
+  label: 'Device',
+  large: true,
   fields: [
-    { key: 'title', label: 'Headline', kind: 'text' },
     { key: 'device', label: 'Device', kind: 'select', options: ['phone', 'browser'], optionLabels: ['Phone', 'Browser'], segmented: true },
     { key: 'url', label: 'Address', kind: 'text', showIf: (d) => d.device === 'browser' },
     {
@@ -63,93 +35,40 @@ export const deviceMock: CardType<DeviceMockData> = {
       hint: 'Without one, the card shows a sample screen.',
       item: { key: '', label: 'Image', kind: 'image' },
     },
-    {
-      key: 'stat',
-      label: 'Big number',
-      kind: 'group',
-      section: 'Big number',
-      columns: '64px 48px 1fr',
-      fields: [
-        { key: 'value', label: 'Number', kind: 'number' },
-        { key: 'suffix', label: 'Unit', kind: 'text' },
-        { key: 'label', label: 'What it means', kind: 'text' },
-      ],
-    },
-    { key: 'kicker', label: 'Caption kicker', kind: 'text' },
-    { key: 'line', label: 'Caption line', kind: 'text' },
   ],
-  defaults: {
-    kicker: '',
-    line: '',
-    title: 'The product',
-    stat: { value: 58, suffix: 's', label: 'to first value' },
-    device: 'phone',
-    images: [],
-    url: 'example.com',
-  },
+  defaults: { device: 'phone', images: [], url: 'example.com' },
   duration: (d) => {
     const n = d.images.filter(Boolean).length;
     return n > 1 ? IMAGE_START + IMAGE_HOLD * n : 2.7;
   },
-  caption: (d) => ({ kicker: d.kicker, line: d.line }),
-  async prepare(d, theme): Promise<Screen[]> {
+  async prepare(d, fc): Promise<Screen[]> {
     // Empty slots are ignored; an image that fails to load (moved/missing file) is skipped, not fatal.
     const loaded = (await Promise.allSettled(d.images.filter(Boolean).map(loadImage)))
       .filter((r): r is PromiseFulfilledResult<HTMLImageElement> => r.status === 'fulfilled')
       .map((r) => r.value);
     if (loaded.length) return loaded;
     const s = screenSize(d.device);
-    return [placeholderScreen(s.w, Math.round(s.h * 1.3), theme, 7)];
+    return [placeholderScreen(s.w, Math.round(s.h * 1.3), fc.theme, 7)];
   },
-  draw(fc, d, prep, t) {
-    const { ctx, w, theme } = fc;
+  top: (d, landscape) => (landscape ? (d.device === 'browser' ? 340 : 200) : d.device === 'browser' ? 800 : 820),
+  draw(fc, d, prep, t, box) {
+    const { ctx } = fc;
     const screens = prep as Screen[];
-    drawBase(fc, { footer: false }); // the device runs off the bottom edge
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-
-    // --- headline + stat -----------------------------------------------------------------------
-    const ta = easeOutCubic(win(t, 0.0, 0.5));
-    ctx.fillStyle = theme.ink;
-    const maxW = w - PAD * 2;
-    const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 104 * fc.type.k, minSize: 64 * fc.type.k, font: (s) => fc.type.title(700, s) });
-    const titleEnd = drawLines(
-      ctx,
-      title.lines,
-      PAD,
-      190 + (100 * title.size) / 104,
-      Math.round((title.size * 112) / 104),
-      () => ta,
-      () => (1 - ta) * 30,
-    );
-
-    const sa = easeOutCubic(win(t, 0.25, 0.5));
-    if (sa > 0) {
-      const value = d.stat.value * easeOutCubic(win(t, 0.5, 1.2));
-      ctx.save();
-      ctx.globalAlpha = sa;
-      ctx.fillStyle = theme.ink;
-      // size the number for its final text so it does not jitter while counting up
-      const finalText = `${formatStat(d.stat.value, d.stat.value)}${d.stat.suffix}`;
-      fitText(ctx, finalText, { maxW: maxW * 0.62, maxLines: 1, size: 150 * fc.type.k, minSize: 64, step: 6, font: (s) => fc.type.title(700, s) });
-      const text = `${formatStat(d.stat.value, value)}${d.stat.suffix}`;
-      const sy = titleEnd + 150;
-      ctx.fillText(text, PAD, sy);
-      const tw = ctx.measureText(finalText).width;
-      ctx.fillStyle = theme.muted;
-      ctx.font = fc.type.body(500, 40 * fc.type.k);
-      ctx.fillText(ellipsize(ctx, d.stat.label, w - PAD - (PAD + tw + 28)), PAD + tw + 28, sy - 6);
-      ctx.restore();
-    }
-
-    // --- device -------------------------------------------------------------------------------
+    const frame = d.device === 'browser' ? BROWSER : PHONE;
+    const s = Math.min(1, box.w / frame.w);
     const rise = easeOutCubic(win(t, 0.1, 0.9));
-    const dy = (1 - rise) * 240;
     ctx.save();
+    if (!box.bleed) {
+      // something follows: the frame is cut where its area ends
+      ctx.beginPath();
+      ctx.rect(0, box.y - 20, fc.w, box.h + 20);
+      ctx.clip();
+    }
     ctx.globalAlpha = clamp01(rise * 3);
-    ctx.translate(0, dy);
-    if (d.device === 'phone') drawPhone(fc, screens, t);
-    else drawBrowser(fc, d, screens, t);
+    ctx.translate(box.x + (box.w - frame.w * s) / 2, box.y + (1 - rise) * 240);
+    ctx.scale(s, s);
+    if (d.device === 'browser') drawBrowser(fc, d.url, screens, t);
+    else drawPhone(fc, screens, t);
     ctx.restore();
   },
 };
@@ -182,10 +101,11 @@ function drawScreens(
   }
 }
 
+/** The phone with its top left corner at (0, 0). */
 function drawPhone(fc: FaceContext, screens: Screen[], t: number): void {
-  const { ctx, w } = fc;
-  const x = (w - PHONE.w) / 2;
-  const y = PHONE.top;
+  const { ctx } = fc;
+  const x = 0;
+  const y = 0;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.38)';
   ctx.shadowBlur = 80;
@@ -218,10 +138,11 @@ function drawPhone(fc: FaceContext, screens: Screen[], t: number): void {
   ctx.fillRect(x + PHONE.w, y + 300, 6, 140);
 }
 
-function drawBrowser(fc: FaceContext, d: DeviceMockData, screens: Screen[], t: number): void {
-  const { ctx, w } = fc;
-  const x = (w - BROWSER.w) / 2;
-  const y = BROWSER.top;
+/** The browser window with its top left corner at (0, 0). */
+function drawBrowser(fc: FaceContext, url: string, screens: Screen[], t: number): void {
+  const { ctx } = fc;
+  const x = 0;
+  const y = 0;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.34)';
   ctx.shadowBlur = 80;
@@ -250,7 +171,7 @@ function drawBrowser(fc: FaceContext, d: DeviceMockData, screens: Screen[], t: n
   ctx.fillStyle = '#7b766d';
   ctx.font = fc.type.body(500, 24);
   ctx.textAlign = 'center';
-  ctx.fillText(ellipsize(ctx, d.url, 540 - 56), x + BROWSER.w / 2, y + BROWSER.bar / 2 + 9);
+  ctx.fillText(ellipsize(ctx, url, 540 - 56), x + BROWSER.w / 2, y + BROWSER.bar / 2 + 9);
   ctx.textAlign = 'left';
 
   const s = screenSize('browser');

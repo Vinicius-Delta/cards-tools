@@ -54,12 +54,17 @@ export class Track {
     return this;
   }
 
+  /** Puts the card somewhere else at time t, without travelling there (it is off screen). */
+  jump(t: number, to: Pose): this {
+    return this.move(t, t, to);
+  }
+
   at(t: number): Pose {
     let prev = this.start;
     for (const seg of this.segs) {
       if (t < seg.t0) return prev;
       if (t <= seg.t1) {
-        const p = (t - seg.t0) / (seg.t1 - seg.t0);
+        const p = seg.t1 > seg.t0 ? (t - seg.t0) / (seg.t1 - seg.t0) : 1;
         const e = (seg.opt.ease ?? easeInOutCubic)(p);
         const eRy = (seg.opt.ryEase ?? seg.opt.ease ?? easeInOutCubic)(p);
         const arc = Math.sin(Math.PI * p);

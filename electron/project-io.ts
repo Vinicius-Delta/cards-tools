@@ -23,6 +23,25 @@ export function readProject(dir: string): OpenedProject {
   return { dir, json, assets };
 }
 
+/**
+ * A project saved by an earlier version of the app does not open there again once converted, so the
+ * file as it was is kept beside it (`project.v1.json`), once.
+ */
+function keepOldVersion(dir: string, next: string): void {
+  const file = path.join(dir, 'project.json');
+  if (!fs.existsSync(file)) return;
+  let old: unknown;
+  try {
+    old = (JSON.parse(fs.readFileSync(file, 'utf8')) as { version?: unknown }).version;
+  } catch {
+    return;
+  }
+  const now = (JSON.parse(next) as { version?: unknown }).version;
+  if (typeof old !== 'number' || typeof now !== 'number' || old >= now) return;
+  const copy = path.join(dir, `project.v${old}.json`);
+  if (!fs.existsSync(copy)) fs.copyFileSync(file, copy);
+}
+
 /** Writes new assets first, then project.json (so a failure never leaves a json pointing at nothing). */
 export function writeProject(dir: string, json: string, assets: Record<string, Uint8Array>): void {
   for (const name of Object.keys(assets)) if (!ASSET_RE.test(name)) throw new Error(`Bad asset name: ${name}`);
@@ -31,6 +50,7 @@ export function writeProject(dir: string, json: string, assets: Record<string, U
   for (const [name, bytes] of Object.entries(assets)) {
     fs.writeFileSync(path.join(dir, name), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   }
+  keepOldVersion(dir, json);
   const tmp = path.join(dir, 'project.json.tmp');
   fs.writeFileSync(tmp, json);
   fs.renameSync(tmp, path.join(dir, 'project.json'));

@@ -65,7 +65,7 @@ try {
   assert.deepEqual(mock.data.images, ['', 'assets/a.png']);
   assert.deepEqual(board.data.rows, [{ left: '', right: '' }, { left: '', right: '' }]);
   for (const c of messy.cards) assert.doesNotThrow(() => toDeckSpec({ ...messy, cards: [c] }));
-  assert.throws(() => parseProject({ version: 2 }), /Unsupported project version/);
+  assert.throws(() => parseProject({ version: 3 }), /Unsupported project version/);
   assert.throws(() => parseProject({ version: 1, cards: [{ type: 'nope' }] }), /unknown card type/);
 
   // an image left out of one save (not referenced then) is still written by a later one
@@ -83,7 +83,7 @@ try {
   const [statementCard, chipsCard] = DEMO_PROJECT.cards;
   // untouched round trip restores the original exactly, through any number of types
   for (const card of DEMO_PROJECT.cards) {
-    for (const via of ['statement', 'chips', 'device-mock', 'badge', 'board', 'cover']) {
+    for (const via of ['statement', 'chips', 'device-mock', 'checklist', 'badge', 'board', 'cover']) {
       const back2 = retype(retype(card, via).card, card.type).card;
       for (const f of getCardType(card.type).fields) assert.deepEqual(back2.data[f.key], card.data[f.key], `${card.type} -> ${via}: ${f.key}`);
     }
@@ -117,6 +117,50 @@ try {
   const reloaded = parseProject(JSON.parse(JSON.stringify(hiddenImg)));
   assert.deepEqual(retype(reloaded.cards[2], 'device-mock').card.data.images, ['assets/shot-1.png']);
   assert.deepEqual(reloaded.cards[2].carried, hiddenImg.cards[2].carried);
+
+  // ---- blocks and the move to version 2 ------------------------------------------------------
+  // a version 1 project: every card gets its template's blocks, and the deck the motion most used
+  const v1 = {
+    version: 1,
+    cards: [
+      { type: 'statement', transition: 'swipe' },
+      { type: 'chips', transition: 'flip' },
+      { type: 'board', transition: 'flip' },
+      { type: 'cover', transition: 'swipe' },
+    ],
+  };
+  const converted = parseProject(v1);
+  assert.equal(converted.version, 2);
+  assert.equal(converted.transition, 'flip');
+  assert.deepEqual(converted.cards.map((c) => c.blocks), [['title', 'text'], ['title', 'chips'], ['title', 'board'], undefined]);
+  assert.ok(toDeckSpec(converted).cards.every((c) => c.transition === 'flip'));
+  // saving over it keeps the old file beside the new one, once
+  const oldDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-v1-'));
+  fs.writeFileSync(path.join(oldDir, 'project.json'), JSON.stringify(v1));
+  writeProject(oldDir, JSON.stringify(converted), {});
+  writeProject(oldDir, JSON.stringify(converted), {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(oldDir, 'project.v1.json'), 'utf8')), v1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(oldDir, 'project.json'), 'utf8')).version, 2);
+  fs.rmSync(oldDir, { recursive: true, force: true });
+  // the limits: three blocks, one of them large, no repeats, nothing unknown
+  const crowded = parseProject({ version: 2, cards: [{ type: 'statement', blocks: ['title', 'image', 'device', 'title', 'nope', 'stat', 'chips'] }] });
+  assert.deepEqual(crowded.cards[0].blocks, ['title', 'image', 'stat']);
+  assert.deepEqual(parseProject({ version: 2, cards: [{ type: 'board', blocks: [] }] }).cards[0].blocks, ['title', 'board']);
+  // a card with changed blocks draws and keeps them; going back to a template restores its own
+  const custom = structuredClone(DEMO_PROJECT.cards[0]);
+  custom.blocks = ['title', 'text', 'image'];
+  custom.data.image = 'assets/shot-1.png';
+  const customProject = { ...DEMO_PROJECT, cards: [custom] };
+  assert.equal(toDeckSpec(customProject, (a) => `blob:${a}`).cards[0].data.image, 'blob:assets/shot-1.png');
+  assert.deepEqual(parseProject(JSON.parse(JSON.stringify(customProject))).cards[0].blocks, custom.blocks);
+  const plain = retype(custom, 'statement');
+  assert.deepEqual(plain.card.blocks, ['title', 'text']);
+  assert.deepEqual(plain.hidden, ['Image']);
+  assert.equal(plain.card.data.image, 'assets/shot-1.png', 'hidden, not deleted');
+  // lists move between chips and the checklist
+  const listed = retype(DEMO_PROJECT.cards[1], 'checklist').card;
+  assert.deepEqual(listed.data.checks, ['React', 'TypeScript', 'Three.js', 'Electron', 'ffmpeg']);
+  assert.equal((retype(listed, 'chips').card.data.chips as unknown[]).length, 6, 'the sixth item comes back');
 
   // ---- hidden opening / closing ---------------------------------------------------------------
   const layout = computeLayout(9 / 16);

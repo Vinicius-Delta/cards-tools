@@ -24,8 +24,11 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       project = parseProject(JSON.parse(opened.json));
       for (const [name, bytes] of Object.entries(opened.assets)) assets.load(name, bytes);
     }
-    await preview.setDeck(toDeckSpec(project, (a) => assets.urlOf(a)));
     const size = { width: args.width, height: args.height };
+    // the cards take the shape of the frame that was asked for
+    project = { ...project, format: size.width > size.height ? '16:9' : '9:16' };
+    preview.setFormat(project.format);
+    await preview.setDeck(toDeckSpec(project, (a) => assets.urlOf(a)));
 
     if (args.export) {
       const res = await preview.exportMp4({ out: args.export, ...size, fps: args.fps });

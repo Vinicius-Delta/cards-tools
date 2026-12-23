@@ -1,14 +1,16 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
 import { useSyncExternalStore } from 'react';
-import { CARD_TYPES, getCardType } from '../cards';
+import { rendererFor } from '../cards';
 import { FORMAT_SIZE, type Format } from '../engine/types';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
-import { Fields, Section } from './Fields';
+import { BlockEditor } from './BlockEditor';
+import { Fields, LineInput, Section } from './Fields';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
+import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
 import type { Preview } from './preview';
-import { letterOf, Swatch, ThemeColors, ThemePicker } from './ThemeColors';
+import { ThemeColors, ThemePicker } from './ThemeColors';
 
 export type Tab = 'content' | 'design' | 'export';
 
@@ -68,14 +70,12 @@ export function CardContent({
   onDuplicate,
   onDelete,
   onMove,
-  onRetype,
 }: CardProps & {
-  onRetype: (typeId: string) => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onMove: (delta: number) => void;
 }): React.JSX.Element {
-  const type = getCardType(card.type);
+  const type = rendererFor(card);
   const mut = editCard(edit, card.id);
   const data = { ...(type.defaults as Record<string, unknown>), ...card.data };
   const set = (key: string, v: unknown, k?: string): void => mut((c) => (c.data[key] = v), k);
@@ -84,12 +84,7 @@ export function CardContent({
   return (
     <div className="inspector-body">
       <div className="cardhead">
-        <div>
-          <h2>{type.label}</h2>
-          <small>
-            {place < 0 ? 'Hidden card' : `Card ${place + 1} of ${shown.length}`}
-          </small>
-        </div>
+        <h2>{place < 0 ? 'Hidden card' : `Card ${place + 1} of ${shown.length}`}</h2>
         <div className="tools">
           <button title="Move earlier" aria-label="Move earlier" disabled={index === 0} onClick={() => onMove(-1)}>
             ↑
@@ -106,20 +101,31 @@ export function CardContent({
         </div>
       </div>
 
-      <label className="row typerow">
-        <span>Type</span>
-        <select value={card.type} onChange={(e) => onRetype(e.target.value)}>
-          {Object.values(CARD_TYPES).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+      {card.type === 'cover' ? (
+        <section className="block">
+          <h4>Cover</h4>
+          <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+          <small className="hint">The cover has a fixed layout, without blocks.</small>
+        </section>
+      ) : (
+        <BlockEditor card={card} data={data} mut={mut} />
+      )}
       <Section title="Caption">
         <Fields fields={type.fields.filter((f) => CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+      </Section>
+      <Section title="Timing">
+        <label className="row">
+          <span>Hold (s)</span>
+          <input
+            type="number"
+            min={0}
+            step={0.1}
+            placeholder="auto"
+            value={card.hold ?? ''}
+            onChange={(e) => mut((c) => (c.hold = e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0)), 'hold')}
+          />
+        </label>
+        <small className="hint">Rest after landing. The card always finishes its animation.</small>
       </Section>
     </div>
   );
@@ -129,7 +135,7 @@ function Text({ label, value, onChange, multiline }: { label: string; value: str
   return (
     <label className="row">
       <span>{label}</span>
-      {multiline ? <textarea rows={2} value={value} onChange={(e) => onChange(e.target.value)} /> : <input type="text" value={value} onChange={(e) => onChange(e.target.value)} />}
+      {multiline ? <textarea rows={2} className="para" value={value} onChange={(e) => onChange(e.target.value)} /> : <LineInput value={value} onChange={onChange} />}
     </label>
   );
 }
@@ -172,98 +178,75 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
 }
 
 // ---- design ---------------------------------------------------------------------------------------
-function CardDesign({ project, card, index, edit }: CardProps): React.JSX.Element {
-  const mut = editCard(edit, card.id);
-  return (
-    <>
-      <div className="scope">This card · {getCardType(card.type).label}</div>
-      <div className="row">
-        <span>Color</span>
-        <span className="pick" role="group" aria-label="Card color">
-          {Object.entries(project.theme.palettes).map(([name, p]) => (
-            <button key={name} type="button" aria-pressed={card.palette === name} aria-label={`Color ${letterOf(project, name)}`} onClick={() => mut((c) => (c.palette = name))}>
-              <Swatch palette={p} letter={letterOf(project, name)} />
-            </button>
-          ))}
-        </span>
-      </div>
-    </>
-  );
-}
-
-function CardMotion({ project, card, edit }: CardProps): React.JSX.Element {
-  const mut = editCard(edit, card.id);
-  return (
-    <Section title="Motion · this card only">
-      <label className="row">
-        <span>Arrives by</span>
-        <select value={card.transition} onChange={(e) => mut((c) => (c.transition = e.target.value as ProjectCard['transition']))}>
-          <option value="swipe">swipe (slide in)</option>
-          <option value="flip">flip (turn over)</option>
-        </select>
-      </label>
-      {shownCards(project)[0]?.id === card.id ? (
-        <small className="hint">
-          {project.intro.hidden ? 'The opening is hidden, so the video starts with this card in place.' : 'The first card always flips in from the opening stack.'}
-        </small>
-      ) : null}
-      <label className="row">
-        <span>Hold (s)</span>
-        <input
-          type="number"
-          min={0}
-          step={0.1}
-          placeholder="auto"
-          value={card.hold ?? ''}
-          onChange={(e) => mut((c) => (c.hold = e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0)), 'hold')}
-        />
-      </label>
-      <small className="hint">Minimum rest after landing. The card's own animation always finishes.</small>
-    </Section>
-  );
-}
-
 const FORMATS: { id: Format; use: string }[] = [
   { id: '9:16', use: 'Reels' },
   { id: '16:9', use: 'Slides' },
 ];
 
-export function Design({ project, card, index, edit }: { project: Project; card: ProjectCard | null; index: number; edit: Edit }): React.JSX.Element {
+/** Video format, as two buttons in the shape of the video. In Design and at the top of Export. */
+function FormatPicker({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
+  return (
+    <div className="formats">
+      <span>Format</span>
+      <div role="group" aria-label="Format">
+        {FORMATS.map((f) => (
+          <button key={f.id} type="button" aria-pressed={project.format === f.id} onClick={() => edit((d) => (d.format = f.id))}>
+            <i className={f.id === '9:16' ? 'tall' : 'wide'} aria-hidden="true" />
+            <b>{f.id}</b>
+            <small>{f.use}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Design({ project, card, edit }: { project: Project; card: ProjectCard | null; edit: Edit }): React.JSX.Element {
   return (
     <div className="inspector-body">
-      {card ? <CardDesign key={card.id} project={project} card={card} index={index} edit={edit} /> : null}
-      <div className={`scope ${card ? 'later' : ''}`}>Whole deck</div>
-      <div className="formats">
-        <span>Format</span>
-        <div role="group" aria-label="Format">
-          {FORMATS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={project.format === f.id} onClick={() => edit((d) => (d.format = f.id))}>
-              <i className={f.id === '9:16' ? 'tall' : 'wide'} aria-hidden="true" />
-              <b>{f.id}</b>
-              <small>{f.use}</small>
-            </button>
-          ))}
-        </div>
-      </div>
+      <FormatPicker project={project} edit={edit} />
       <h4 className="sec">Theme</h4>
-      <ThemePicker project={project} onPick={(t) => edit((d) => applyColors(d, t.colors, t.back))} />
+      <ThemePicker
+        project={project}
+        onPick={(t) =>
+          edit((d) => {
+            applyColors(d, t.colors, t.back);
+            d.fonts = { ...d.fonts, ...t.fonts };
+          })
+        }
+      />
       <h4 className="sec">Colors</h4>
       <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
       <Section title="Fonts">
         <FontPicker fonts={project.fonts} onChange={(fonts) => edit((d) => (d.fonts = fonts))} />
       </Section>
-      {card ? <CardMotion key={card.id} project={project} card={card} index={index} edit={edit} /> : null}
+      <Section title="Motion">
+        <MotionPicker project={project} card={card} onPick={(m) => edit((d) => (d.transition = m))} />
+      </Section>
     </div>
   );
 }
 
 // ---- export ---------------------------------------------------------------------------------------
-export function ExportPanel({ project, preview, canExport, onExport }: { project: Project; preview: Preview; canExport: boolean; onExport: () => void }): React.JSX.Element {
+export function ExportPanel({
+  project,
+  preview,
+  canExport,
+  onExport,
+  edit,
+}: {
+  project: Project;
+  preview: Preview;
+  canExport: boolean;
+  onExport: () => void;
+  edit: Edit;
+}): React.JSX.Element {
   useSyncExternalStore(preview.subscribe, () => preview.snapshot);
   const { width, height } = FORMAT_SIZE[project.format];
   const count = shownCards(project).length;
   return (
     <div className="inspector-body">
+      <FormatPicker project={project} edit={edit} />
       <div className="exportbox">
         <h4>Video (MP4)</h4>
         <small>
@@ -281,7 +264,6 @@ export function ExportPanel({ project, preview, canExport, onExport }: { project
         <h4>Web page (HTML)</h4>
         <small>A single file you can open in a browser. Not available yet.</small>
       </div>
-      <small className="hint">Format is set in Design.</small>
     </div>
   );
 }

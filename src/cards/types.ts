@@ -46,7 +46,7 @@ export interface FieldLayout {
 
 /** A paper sticker laid over the face that peels away (rect is in face pixels, top-left origin). */
 export interface StickerSpec<D> {
-  rect(data: D): { x: number; y: number; w: number; h: number };
+  rect(data: D, fc?: FaceContext): { x: number; y: number; w: number; h: number };
   radius: number;
   /** Draw the sticker art into a canvas of the rect's size. */
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, data: D, theme: FaceTheme, type: Typeface): void;

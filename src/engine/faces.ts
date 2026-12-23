@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { FACE_H, FACE_W } from '../cards/kit';
-import { BACK_H, BACK_W, drawBackArt, type CardBack } from './backs';
+import { faceSize } from '../cards/kit';
+import { backSize, drawBackArt, type CardBack } from './backs';
+import type { Format } from './types';
 
-export { FACE_H, FACE_W };
+export { faceSize };
 
-export function makeFaceCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+export function makeFaceCanvas(format?: Format): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
-  canvas.width = FACE_W;
-  canvas.height = FACE_H;
+  const size = faceSize(format);
+  canvas.width = size.w;
+  canvas.height = size.h;
   // CPU-backed on purpose: Chrome may otherwise switch a busy canvas between GPU and CPU rasterization
   // mid-run, which changes anti-aliasing for a frame and breaks frame-exact determinism.
   return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true })! };
@@ -24,9 +26,10 @@ export function toTexture(canvas: HTMLCanvasElement, srgb: boolean, maxAniso: nu
 }
 
 /** The back of every card in the deck. */
-export function drawBack(back: CardBack, maxAniso: number): THREE.CanvasTexture {
-  const { canvas, ctx } = makeFaceCanvas();
-  ctx.scale(FACE_W / BACK_W, FACE_H / BACK_H);
-  drawBackArt(ctx, back);
+export function drawBack(back: CardBack, maxAniso: number, format?: Format): THREE.CanvasTexture {
+  const { canvas, ctx } = makeFaceCanvas(format);
+  const art = backSize(format);
+  ctx.scale(canvas.width / art.w, canvas.height / art.h);
+  drawBackArt(ctx, back, format);
   return toTexture(canvas, true, maxAniso);
 }

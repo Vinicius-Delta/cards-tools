@@ -1,6 +1,5 @@
 import type { CardType } from './types';
 import {
-  FACE_H,
   PAD,
   clamp01,
   drawChrome,
@@ -174,15 +173,17 @@ export const cover: CardType<CoverData> = {
     // --- glass drop: per-pixel refraction of the background behind it ---------------------------
     const grow = easeOutBack(win(t, 0.1, 0.9));
     const bob = Math.sin(Math.min(t, 2.4) * 2.2) * 9;
+    const landscape = w > h;
     const cx = w - 380;
-    const cy = 560 + bob;
+    const cy = (landscape ? h * 0.42 : 560) + bob;
     const r = 190 * Math.max(0, grow);
     if (r > 2) drawGlassDrop(ctx, w, h, cx, cy, r);
 
     // --- text: laid out bottom-up so a long title never runs into the list or the footer ------
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
-    const maxW = w - PAD * 2;
+    // wide cards keep the text on the left, clear of the drop
+    const maxW = landscape ? Math.round(w * 0.58) : w - PAD * 2;
     const k = fc.type.k;
     const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 164 * k, minSize: 96 * k, font: (s) => fc.type.display(400, s) });
     const size = title.size;
@@ -199,7 +200,7 @@ export const cover: CardType<CoverData> = {
     const tagLast = tagLines.length ? tagY0 + (tagLines.length - 1) * 60 * k : titleLast;
     const itemY0 = tagLast + (tagLines.length ? 30 : 50) + 42 * k;
     const blockH = items.length ? itemY0 + (items.length - 1) * 62 * k : tagLast;
-    const top = Math.max(780, FACE_H - 150 - blockH);
+    const top = Math.max(landscape ? h * 0.22 : 780, h - 150 - blockH);
 
     const na = easeOutCubic(win(t, 0.35, 0.5));
     ctx.save();

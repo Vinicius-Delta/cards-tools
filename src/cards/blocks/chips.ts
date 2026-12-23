@@ -1,27 +1,9 @@
-import type { CardType } from './types';
-import {
-  FACE_H,
-  PAD,
-  clamp01,
-  drawBase,
-  drawLines,
-  easeOutBack,
-  easeOutCubic,
-  ellipsize,
-  fitText,
-  roundRect,
-  win,
-  withAlpha,
-} from './kit';
+import { clamp01, easeOutBack, easeOutCubic, ellipsize, roundRect, win, withAlpha } from '../kit';
+import type { SmallBlock } from './types';
 
-export interface ChipsData {
-  kicker: string;
-  line: string;
-  title: string;
-  chips: { label: string; count: number }[];
-  /** Optional second block: empty slots that fill in one by one. */
-  slotsLabel: string;
-  slots: string[];
+interface Chip {
+  label: string;
+  count: number;
 }
 
 const CHIP_START = 0.25;
@@ -30,12 +12,12 @@ const CHIP_POP = 0.45;
 const SLOT_STEP = 0.18;
 const SLOT_POP = 0.35;
 
-/** Tech-stack chips with count badges that pop in and count up, plus an optional row of slots. */
-export const chips: CardType<ChipsData> = {
-  id: 'chips',
+/** Tech-stack pills with count badges that pop in and count up, plus an optional second group. */
+export const chips: SmallBlock = {
+  kind: 'chips',
   label: 'Chips',
+  large: false,
   fields: [
-    { key: 'title', label: 'Headline', kind: 'text' },
     {
       key: 'chips',
       label: 'Chips',
@@ -53,15 +35,10 @@ export const chips: CardType<ChipsData> = {
         ],
       },
     },
-    { key: 'slotsLabel', label: 'Title', kind: 'text', block: 'Slots' },
-    { key: 'slots', label: 'Slots', kind: 'list', itemLabel: 'Slot', block: 'Slots', item: { key: '', label: 'Name', kind: 'text' } },
-    { key: 'kicker', label: 'Caption kicker', kind: 'text' },
-    { key: 'line', label: 'Caption line', kind: 'text' },
+    { key: 'slotsLabel', label: 'Title', kind: 'text', block: 'Second group' },
+    { key: 'slots', label: 'Names', kind: 'list', itemLabel: 'Name', block: 'Second group', item: { key: '', label: 'Name', kind: 'text' } },
   ],
   defaults: {
-    kicker: '',
-    line: '',
-    title: 'The stack',
     chips: [
       { label: 'TypeScript', count: 12 },
       { label: 'React', count: 8 },
@@ -75,32 +52,9 @@ export const chips: CardType<ChipsData> = {
     const slotsEnd = d.slots.length ? SLOT_STEP * (d.slots.length - 1) + SLOT_POP + 0.15 : 0;
     return chipsEnd + slotsEnd + 0.2;
   },
-  caption: (d) => ({ kicker: d.kicker, line: d.line }),
-  draw(fc, d, _prep, t) {
-    const { ctx, w, theme } = fc;
-    drawBase(fc);
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-
-    ctx.fillStyle = theme.ink;
-    const maxW = w - PAD * 2;
-    const title = fitText(ctx, d.title, { maxW, maxLines: 3, size: 128 * fc.type.k, minSize: 76 * fc.type.k, font: (s) => fc.type.title(700, s) });
-    const ta = easeOutCubic(win(t, 0.0, 0.5));
-    const titleEnd = drawLines(
-      ctx,
-      title.lines,
-      PAD,
-      190 + (120 * title.size) / 128,
-      Math.round((title.size * 136) / 128),
-      () => ta,
-      () => (1 - ta) * 36,
-    );
-
-    // --- layout: everything scales by k so a long chip list plus the slots row still fits ---------
-    const top = Math.max(titleEnd + 30, 560);
-    const bottomLimit = FACE_H - 190;
-    const perRow = Math.min(6, Math.max(1, d.slots.length));
-    const slotRows = Math.ceil(d.slots.length / perRow);
+  draw(fc, d, t, flow, col) {
+    const { ctx, theme } = fc;
+    const maxW = col.w;
     interface Placed {
       x: number;
       y: number;
@@ -108,30 +62,45 @@ export const chips: CardType<ChipsData> = {
       label: string;
       labelW: number;
     }
-    const plan = (k: number): { chips: Placed[]; chipsBottom: number; bottom: number } => {
+    // --- layout: everything scales by k so a long chip list plus the slots row still fits ---------
+    const below = flow.after === 'title';
+    // under a headline the pills start no higher than the middle of a portrait card
+    const top = below ? Math.max(flow.y + 30, fc.h > fc.w ? 560 : 0) : flow.after === null ? 220 : flow.y + 60;
+    const bottomLimit = col.bottom - 40;
+    interface Placed {
+      x: number;
+      y: number;
+      cw: number;
+      label: string;
+      labelW: number;
+    }
+    /** Pills in rows from `y`: returns their places and the bottom of the last row. */
+    const rows = (items: { label: string; badge: boolean }[], y0: number, k: number): { placed: Placed[]; bottom: number } => {
       const chipH = 112 * k;
       const badgeD = 66 * k;
       ctx.font = fc.type.body(600, 50 * k);
-      let x = PAD;
-      let y = top;
-      const chips: Placed[] = d.chips.map((chip) => {
-        const extra = 44 * k + (chip.count >= 0 ? 22 * k + badgeD : 0) + 30 * k;
-        const label = ellipsize(ctx, chip.label, maxW - extra);
+      let x = col.x;
+      let y = y0;
+      const placed: Placed[] = items.map((item) => {
+        const extra = 44 * k + (item.badge ? 22 * k + badgeD : 14 * k) + 30 * k;
+        const label = ellipsize(ctx, item.label, maxW - extra);
         const labelW = ctx.measureText(label).width;
         const cw = extra + labelW;
-        if (x + cw > w - PAD && x > PAD) {
-          x = PAD;
+        if (x + cw > col.x + maxW && x > col.x) {
+          x = col.x;
           y += chipH + 26 * k;
         }
-        const placed = { x, y, cw, label, labelW };
+        const at = { x, y, cw, label, labelW };
         x += cw + 22 * k;
-        return placed;
+        return at;
       });
-      const chipsBottom = d.chips.length ? y + chipH : top;
-      const bottom = d.slots.length
-        ? chipsBottom + 96 * k + 40 * k + slotRows * 128 * k + (slotRows - 1) * 34 * k
-        : chipsBottom;
-      return { chips, chipsBottom, bottom };
+      return { placed, bottom: items.length ? y + chipH : y0 };
+    };
+    const plan = (k: number): { chips: Placed[]; slots: Placed[]; chipsBottom: number; bottom: number } => {
+      const main = rows(d.chips.map((c: Chip) => ({ label: c.label, badge: c.count >= 0 })), top, k);
+      // the second group: its title, then the same pills with full names, dashed
+      const slots = rows(d.slots.map((name: string) => ({ label: name, badge: false })), main.bottom + 136 * k, k);
+      return { chips: main.placed, slots: slots.placed, chipsBottom: main.bottom, bottom: d.slots.length ? slots.bottom : main.bottom };
     };
     let k = fc.type.k;
     let layout = plan(k);
@@ -143,7 +112,7 @@ export const chips: CardType<ChipsData> = {
     const badgeD = 66 * k;
 
     // --- chips ---------------------------------------------------------------------------------
-    d.chips.forEach((chip, i) => {
+    d.chips.forEach((chip: Chip, i: number) => {
       const { x, y, cw, label, labelW } = layout.chips[i];
       const start = CHIP_START + i * CHIP_STEP;
       const p = win(t, start, CHIP_POP);
@@ -179,7 +148,7 @@ export const chips: CardType<ChipsData> = {
       ctx.restore();
     });
 
-    // --- slots ---------------------------------------------------------------------------------
+    // --- the second group ----------------------------------------------------------------------
     if (d.slots.length) {
       const chipsEnd = CHIP_START + CHIP_STEP * Math.max(0, d.chips.length - 1) + CHIP_POP;
       const labelY = layout.chipsBottom + 96 * k;
@@ -191,40 +160,30 @@ export const chips: CardType<ChipsData> = {
         ctx.font = fc.type.body(600, 30 * fc.type.k);
         ctx.textAlign = 'left';
         ctx.letterSpacing = '5px';
-        ctx.fillText(ellipsize(ctx, d.slotsLabel.toUpperCase(), maxW), PAD, labelY);
+        ctx.fillText(ellipsize(ctx, d.slotsLabel.toUpperCase(), maxW), col.x, labelY);
         ctx.restore();
       }
-      const r = 64 * k;
-      const step = Math.min(168 * k, (maxW - r * 2) / Math.max(1, perRow - 1));
-      d.slots.forEach((name, i) => {
-        const row = Math.floor(i / perRow);
-        const col = i % perRow;
-        const cx = PAD + r + col * step;
-        const cy = labelY + 40 * k + r + row * (r * 2 + 34 * k);
-        ctx.save();
-        ctx.globalAlpha = la;
-        ctx.setLineDash([12, 10]);
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = withAlpha(theme.ink, 0.5);
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+      layout.slots.forEach(({ x, y, cw, label }, i) => {
         const p = win(t, chipsEnd + i * SLOT_STEP, SLOT_POP);
-        if (p > 0) {
-          const s = easeOutBack(p);
-          ctx.beginPath();
-          ctx.arc(cx, cy, (r - 8 * k) * s, 0, Math.PI * 2);
-          ctx.fillStyle = theme.ink;
-          ctx.fill();
-          ctx.globalAlpha = clamp01(p * 2);
-          ctx.fillStyle = theme.top;
-          ctx.font = fc.type.body(700, 40 * k);
-          ctx.textAlign = 'center';
-          ctx.fillText(name.slice(0, 2).toUpperCase(), cx, cy + 14 * k);
-          ctx.globalAlpha = 1;
-        }
+        if (p <= 0) return;
+        const sc = 0.55 + 0.45 * easeOutBack(p);
+        ctx.save();
+        ctx.globalAlpha = clamp01(p * 2.5);
+        ctx.translate(x + cw / 2, y + chipH / 2);
+        ctx.scale(sc, sc);
+        ctx.translate(-cw / 2, -chipH / 2);
+        roundRect(ctx, 0, 0, cw, chipH, chipH / 2);
+        ctx.setLineDash([12, 10]);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = withAlpha(theme.ink, 0.5);
+        ctx.stroke();
+        ctx.fillStyle = theme.muted;
+        ctx.font = fc.type.body(600, 50 * k);
+        ctx.textAlign = 'left';
+        ctx.fillText(label, 44 * k, chipH / 2 + 18 * k);
+        ctx.restore();
       });
     }
+    return layout.bottom;
   },
 };

@@ -29,6 +29,15 @@ export const FONT_FAMILIES: Record<string, Family> = {
   Karla: { maxWeight: 700, italic: true },
   Raleway: { maxWeight: 700, italic: true },
   Spectral: { serif: true, maxWeight: 700, italic: true },
+  Archivo: { maxWeight: 700, italic: false },
+  'DM Sans': { maxWeight: 700, italic: false },
+  'DM Serif Display': { serif: true, maxWeight: 400, italic: false },
+  Fraunces: { serif: true, maxWeight: 700, italic: false },
+  'IBM Plex Mono': { maxWeight: 700, italic: false },
+  Outfit: { maxWeight: 700, italic: false },
+  'Playfair Display': { serif: true, maxWeight: 700, italic: false },
+  'Source Serif 4': { serif: true, maxWeight: 700, italic: false },
+  'Space Grotesk': { maxWeight: 700, italic: false },
 };
 
 /** Title and body pairings suggested at the top of the title menu (picked from fontpair.co). */

@@ -1,4 +1,5 @@
 /** Line icons, drawn in the current text color. */
+import type { BlockKind } from '../cards/blocks';
 const Icon = ({ d, size = 18 }: { d: string; size?: number }): React.JSX.Element => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={d} />
@@ -15,3 +16,41 @@ export const DesignIcon = (): React.JSX.Element => (
   <Icon size={20} d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.6-2.1-.5-1.3.3-2.4 1.7-2.4h2.1c1.9 0 3.1-1.3 3.1-3.3C20.5 7.3 16.7 3.5 12 3.5zM7.6 11.5h.01M10.5 7.8h.01M14.8 8h.01" />
 );
 export const ExportIcon = (): React.JSX.Element => <Icon size={20} d="M12 15V4M7.8 8 12 3.8 16.2 8M5 14v5.5h14V14" />;
+
+const BLOCK_PATHS: Record<BlockKind, string> = {
+  title: 'M5 6V4h14v2M12 4v16M9 20h6',
+  text: 'M4 6h16M4 12h16M4 18h10',
+  stat: 'M9 4 7 20M17 4l-2 16M4 9h17M3 15h17',
+  chips: 'M6 4h4a3 3 0 0 1 0 6H6a3 3 0 0 1 0-6zM17 4h1a3 3 0 0 1 0 6h-1a3 3 0 0 1 0-6zM6 14h1a3 3 0 0 1 0 6H6a3 3 0 0 1 0-6zM15 14h3a3 3 0 0 1 0 6h-3a3 3 0 0 1 0-6z',
+  checklist: 'm3 6 2 2 3-3M3 17l2 2 3-3M12 6h9M12 17h9',
+  image: 'M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8.5 8a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM4 18l5-5 4 4 3-3 5 5',
+  device: 'M9.5 2h5A2.5 2.5 0 0 1 17 4.500v15a2.500 2.500 0 0 1-2.500 2.500h-5A2.500 2.500 0 0 1 7 19.500v-15A2.500 2.500 0 0 1 9.500 2zM11 18.500h2',
+  badge: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9z',
+  board: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 12h18M9 4v16M15 4v16',
+};
+export const BlockIcon = ({ kind }: { kind: BlockKind }): React.JSX.Element => <Icon size={17} d={BLOCK_PATHS[kind]} />;
+
+/** Six dots: something that can be dragged. */
+export const DotsIcon = (): React.JSX.Element => (
+  <svg className="dots" viewBox="0 0 10 16" width={10} height={16} aria-hidden="true">
+    {[3, 8, 13].map((y) => (
+      <g key={y}>
+        <circle cx="2.5" cy={y} r="1.4" />
+        <circle cx="7.5" cy={y} r="1.4" />
+      </g>
+    ))}
+  </svg>
+);
+
+export const PlayIcon = (): React.JSX.Element => (
+  <svg viewBox="0 0 24 24" width={18} height={18} fill="currentColor" aria-hidden="true">
+    <path d="M7 4.6v14.8c0 .8.9 1.3 1.6.9l11.3-7.4c.6-.4.6-1.4 0-1.8L8.600 3.700c-.7-.4-1.6.1-1.6.9z" />
+  </svg>
+);
+export const PauseIcon = (): React.JSX.Element => (
+  <svg viewBox="0 0 24 24" width={18} height={18} fill="currentColor" aria-hidden="true">
+    <rect x="6" y="4.5" width="4.2" height="15" rx="1.2" />
+    <rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" />
+  </svg>
+);
+export const ReplayIcon = (): React.JSX.Element => <Icon d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4v5h5" />;

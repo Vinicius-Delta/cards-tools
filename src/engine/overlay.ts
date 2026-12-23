@@ -94,19 +94,23 @@ export class Overlay {
     // Header: bold brand + regular grey suffix, centered.
     {
       const px = 46 * u;
+      // with one of the two left empty, the other sits alone in the middle
+      const brand = s.header.brand.trim();
+      const suffix = s.header.suffix.trim();
+      const lead = brand && suffix ? brand + ' ' : brand;
       ctx.font = type.title(700, px);
-      const brandW = ctx.measureText(s.header.brand + ' ').width;
+      const brandW = ctx.measureText(lead).width;
       ctx.font = type.body(400, px);
-      const sufW = ctx.measureText(s.header.suffix).width;
+      const sufW = ctx.measureText(suffix).width;
       const x0 = W / 2 - (brandW + sufW) / 2;
       ctx.textAlign = 'left';
       ctx.globalAlpha = 1;
       ctx.fillStyle = col.strong;
       ctx.font = type.title(700, px);
-      ctx.fillText(s.header.brand + ' ', x0, 0.058 * H);
+      ctx.fillText(lead, x0, 0.058 * H);
       ctx.fillStyle = col.muted;
       ctx.font = type.body(400, px);
-      ctx.fillText(s.header.suffix, x0 + brandW, 0.058 * H);
+      ctx.fillText(suffix, x0 + brandW, 0.058 * H);
       ctx.textAlign = 'center';
     }
 
@@ -127,15 +131,16 @@ export class Overlay {
       wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, (land ? 0.275 : 0.26) * H + i * 104 * u * k));
     }
 
-    // Captions under the stage (kicker + bold line), cross-fading.
+    // Captions under the stage (kicker + bold line), cross-fading. Wide cards reach lower.
+    const capY = (land ? 0.88 : 0.85) * H;
     for (const c of s.captions) {
       ctx.globalAlpha = c.alpha;
       ctx.fillStyle = col.muted;
       ctx.font = type.body(500, 36 * u * kc);
-      ctx.fillText(c.kicker, W / 2, 0.85 * H - 64 * u); // fixed pixel gap so 16:9 doesn't crowd the line
+      ctx.fillText(c.kicker, W / 2, capY - (land ? 56 : 64) * u); // fixed pixel gap so 16:9 doesn't crowd the line
       ctx.fillStyle = col.text;
       ctx.font = type.body(600, 50 * u * kc);
-      wrapLines(ctx, c.line, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, 0.85 * H + i * 58 * u * kc));
+      wrapLines(ctx, c.line, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, capY + i * 58 * u * kc));
     }
 
     // Outro: headline on top, CTA below the grid.
@@ -149,10 +154,11 @@ export class Overlay {
       ctx.globalAlpha = s.outro.ctaAlpha;
       ctx.fillStyle = col.muted;
       ctx.font = type.body(500, 36 * u * k);
-      ctx.fillText(s.outro.lead, W / 2, 0.862 * H);
+      // a wide frame is short, so the two lines need a bigger share of its height
+      ctx.fillText(s.outro.lead, W / 2, (land ? 0.85 : 0.862) * H);
       ctx.fillStyle = col.text;
       ctx.font = type.body(600, 54 * u * k);
-      ctx.fillText(s.outro.url, W / 2, 0.9 * H);
+      ctx.fillText(s.outro.url, W / 2, (land ? 0.918 : 0.9) * H);
     }
     ctx.globalAlpha = 1;
     this.texture.needsUpdate = true;

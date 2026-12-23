@@ -3,26 +3,30 @@
  * gallery. Cards are drawn by the same code as the video, fully revealed.
  */
 import { useEffect, useState } from 'react';
-import { getCardType } from '../cards';
-import { BACK_H, BACK_W, drawBackArt } from '../engine/backs';
-import { FACE_H, FACE_W, makeFaceCanvas } from '../engine/faces';
+import { rendererFor } from '../cards';
+import type { BlockKind } from '../cards/blocks';
+import { backSize, drawBackArt } from '../engine/backs';
+import { faceSize, makeFaceCanvas } from '../engine/faces';
 import { typeface, type Fonts } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
-import type { DeckSpec, FaceTheme } from '../engine/types';
+import type { DeckSpec, FaceTheme, Format } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
 
-const W = 174;
-const H = 232;
+/** Thumbnail size, for tall and wide videos. */
+const SIZES: Record<Format, { w: number; h: number }> = { '9:16': { w: 174, h: 232 }, '16:9': { w: 232, h: 155 } };
+const sizeOf = (format: Format | undefined): { w: number; h: number } => SIZES[format ?? '9:16'];
 
 export interface FaceInput {
   type: string;
+  blocks?: BlockKind[];
+  format: Format;
   data: Record<string, unknown>;
   theme: FaceTheme;
   fonts: Fonts;
   brand: string;
   index: number;
   total: number;
-  /** Width in pixels of the picture (3:4); thumbnail size when absent. */
+  /** Width in pixels of the picture (in the card's shape); thumbnail size when absent. */
   width?: number;
 }
 
@@ -32,9 +36,9 @@ interface Picture {
 }
 
 const cache = new Map<string, Promise<Picture>>();
-let face: ReturnType<typeof makeFaceCanvas> | null = null;
+const faces: Partial<Record<Format, ReturnType<typeof makeFaceCanvas>>> = {};
 
-function small(width = W, height = H): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+function small(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -44,15 +48,17 @@ function small(width = W, height = H): { canvas: HTMLCanvasElement; ctx: CanvasR
 }
 
 async function render(i: FaceInput): Promise<Picture> {
-  const type = getCardType(i.type);
+  const type = rendererFor(i);
   const data = { ...(type.defaults as Record<string, unknown>), ...i.data };
+  const size = faceSize(i.format);
   const prepared = type.prepare ? await type.prepare(data, i.theme) : null;
   // no await from here on: the full-size canvas is shared by every thumbnail
-  face ??= makeFaceCanvas();
+  const face = (faces[i.format] ??= makeFaceCanvas(i.format));
   face.ctx.reset();
-  type.draw({ ctx: face.ctx, w: FACE_W, h: FACE_H, theme: i.theme, type: typeface(i.fonts), brand: i.brand, index: i.index, total: i.total }, data, prepared, type.duration(data));
-  const w = i.width ?? W;
-  const h = Math.round((w * FACE_H) / FACE_W);
+  type.draw({ ctx: face.ctx, w: size.w, h: size.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, index: i.index, total: i.total }, data, prepared, type.duration(data));
+  // the peeling sticker is a separate object in the video: it is not on the picture
+  const w = i.width ?? sizeOf(i.format).w;
+  const h = Math.round((w * size.h) / size.w);
   const out = small(w, h);
   out.ctx.drawImage(face.canvas, 0, 0, w, h);
   return { canvas: out.canvas, url: out.canvas.toDataURL() };
@@ -78,9 +84,10 @@ function shellOf(spec: DeckSpec) {
 }
 
 function page(spec: DeckSpec): ReturnType<typeof small> {
-  const out = small();
+  const { w, h } = sizeOf(spec.format);
+  const out = small(w, h);
   out.ctx.fillStyle = spec.background ?? '#e7e4df';
-  out.ctx.fillRect(0, 0, W, H);
+  out.ctx.fillRect(0, 0, w, h);
   return out;
 }
 
@@ -89,7 +96,7 @@ function textBars(ctx: CanvasRenderingContext2D, color: string, y: number): void
   ctx.fillStyle = color;
   for (const [w, at] of [[120, y], [84, y + 18]]) {
     ctx.beginPath();
-    ctx.roundRect((W - w) / 2, at, w, 9, 4.5);
+    ctx.roundRect((ctx.canvas.width - w) / 2, at, w, 9, 4.5);
     ctx.fill();
   }
 }
@@ -97,23 +104,26 @@ function textBars(ctx: CanvasRenderingContext2D, color: string, y: number): void
 /** The fanned stack with the headline above it. */
 function openingThumb(spec: DeckSpec): string {
   const { canvas, ctx } = page(spec);
-  textBars(ctx, shellOf(spec).text, 34);
+  const wide = spec.format === '16:9';
+  const art = backSize(spec.format);
+  const [cw, ch] = wide ? [108, 72] : [84, 112];
+  textBars(ctx, shellOf(spec).text, wide ? 18 : 34);
   for (const [dx, angle] of [[-22, -0.16], [22, 0.16], [0, 0]]) {
     ctx.save();
-    ctx.translate(W / 2 + dx, 145);
+    ctx.translate(canvas.width / 2 + dx, wide ? 101 : 145);
     ctx.rotate(angle);
     ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 4;
     ctx.beginPath();
-    ctx.roundRect(-42, -56, 84, 112, 9);
+    ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 9);
     ctx.fillStyle = spec.back.colors[0];
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.clip();
-    ctx.translate(-42, -56);
-    ctx.scale(84 / BACK_W, 112 / BACK_H);
-    drawBackArt(ctx, spec.back);
+    ctx.translate(-cw / 2, -ch / 2);
+    ctx.scale(cw / art.w, ch / art.h);
+    drawBackArt(ctx, spec.back, spec.format);
     ctx.restore();
   }
   return canvas.toDataURL();
@@ -122,17 +132,18 @@ function openingThumb(spec: DeckSpec): string {
 /** Every card in a grid under the headline. */
 function closingThumb(spec: DeckSpec, cards: Picture[]): string {
   const { canvas, ctx } = page(spec);
-  textBars(ctx, shellOf(spec).text, 22);
+  const wide = spec.format === '16:9';
+  textBars(ctx, shellOf(spec).text, wide ? 14 : 22);
   const cols = 3;
   const rows = Math.max(1, Math.ceil(cards.length / cols));
   const gap = 6;
-  const h = Math.min(62, (150 - gap * (rows - 1)) / rows);
-  const w = h * 0.75;
+  const h = Math.min(wide ? 42 : 62, ((wide ? 96 : 150) - gap * (rows - 1)) / rows);
+  const w = wide ? h * 1.5 : h * 0.75;
   cards.forEach((c, i) => {
     const row = Math.floor(i / cols);
     const inRow = Math.min(cols, cards.length - row * cols);
-    const x = W / 2 - (inRow * w + (inRow - 1) * gap) / 2 + (i % cols) * (w + gap);
-    ctx.drawImage(c.canvas, x, 62 + row * (h + gap), w, h);
+    const x = canvas.width / 2 - (inRow * w + (inRow - 1) * gap) / 2 + (i % cols) * (w + gap);
+    ctx.drawImage(c.canvas, x, (wide ? 50 : 62) + row * (h + gap), w, h);
   });
   return canvas.toDataURL();
 }
@@ -145,6 +156,8 @@ export function cardFace(project: Project, id: string, urlOf: (asset: string) =>
   const at = shown.findIndex((c) => c.id === id);
   return {
     type: spec.type,
+    blocks: spec.blocks,
+    format: project.format,
     data: spec.data,
     theme: spec.theme,
     fonts: project.fonts,
