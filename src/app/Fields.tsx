@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Field } from '../cards/types';
 import { isHex } from '../project/color';
 import { defaultFor } from '../project/schema';
+import { DropZone } from './DropZone';
 
 /** What the form needs from the app: image storage. */
 export interface FieldContextValue {
@@ -108,12 +109,7 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
     case 'color':
       return <ColorRow label={field.label} value={str(value)} onChange={(v) => onChange(v, path)} />;
     case 'image':
-      return (
-        <div className="row image">
-          <span>{field.label}</span>
-          <ImageBox value={str(value)} onChange={(v) => onChange(v)} />
-        </div>
-      );
+      return <ImageField value={str(value)} onChange={(v) => onChange(v)} />;
     case 'group': {
       const o = obj(value);
       return (
@@ -230,6 +226,33 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
   );
 }
 
+/** A card's one picture: a drop area while it is empty, the picture once it has one. */
+function ImageField({ value, onChange }: { value: string; onChange: (v: string) => void }): React.JSX.Element {
+  const ctx = useContext(FieldContext);
+  const url = value ? ctx.urlOf(value) : undefined;
+  const add = async (files: File[]): Promise<void> => onChange(await ctx.addImage(files[0]));
+  return (
+    <DropZone title="Drop an image here" hint={value && !url ? `Missing: ${value}` : 'PNG, JPG, WebP or SVG'} onFiles={(f) => void add(f)}>
+      {url
+        ? (choose) => (
+            <>
+              <img src={url} alt="" />
+              <div className="bar">
+                <small>Drop another to replace it</small>
+                <button type="button" onClick={choose}>
+                  Replace…
+                </button>
+                <button type="button" onClick={() => onChange('')}>
+                  Remove
+                </button>
+              </div>
+            </>
+          )
+        : undefined}
+    </DropZone>
+  );
+}
+
 function ImageBox({ value, onChange }: { value: string; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
   const input = useRef<HTMLInputElement>(null);
@@ -280,6 +303,15 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
     set(next);
   };
   const full = field.max !== undefined && items.length >= field.max;
+  const ctx = useContext(FieldContext);
+  // files take a moment to read: they join the list as it is by then
+  const latest = useRef(items);
+  latest.current = items;
+  const addPictures = async (files: File[]): Promise<void> => {
+    const names: string[] = [];
+    for (const f of files) names.push(await ctx.addImage(f));
+    set([...latest.current, ...names].slice(0, field.max));
+  };
   const item = field.item;
   const subs = item.kind === 'group' ? item.fields : null;
   const template = `18px ${field.columns ?? '1fr'} 24px`;
@@ -367,9 +399,13 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
           </button>
         </div>
       ))}
-      <button type="button" className="add" disabled={full} onClick={() => set([...items, defaultFor(item)])}>
-        + Add {name.toLowerCase()}
-      </button>
+      {item.kind === 'image' ? (
+        full ? null : <DropZone title={`Drop ${name.toLowerCase()}s here`} hint="Several at once, added in order" multiple onFiles={(f) => void addPictures(f)} />
+      ) : (
+        <button type="button" className="add" disabled={full} onClick={() => set([...items, defaultFor(item)])}>
+          + Add {name.toLowerCase()}
+        </button>
+      )}
     </div>
   );
 }
