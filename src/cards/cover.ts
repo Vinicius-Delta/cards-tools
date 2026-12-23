@@ -2,8 +2,6 @@ import type { CardType } from './types';
 import {
   FACE_H,
   PAD,
-  SANS,
-  SERIF,
   clamp01,
   drawChrome,
   drawGrain,
@@ -20,7 +18,6 @@ import { luminance } from '../project/color';
 export interface CoverData {
   kicker: string;
   line: string;
-  meta: string;
   /** Small caps line above the title (the project / person name). */
   name: string;
   /** Big italic serif title. */
@@ -156,11 +153,10 @@ export const cover: CardType<CoverData> = {
     { key: 'tagline', label: 'Subtitle', kind: 'multiline' },
     { key: 'items', label: 'Bullets', kind: 'list', itemLabel: 'Bullet', max: 4, item: { key: '', label: 'Bullet', kind: 'text' } },
     { key: 'accent', label: 'Middle color', kind: 'color' },
-    { key: 'meta', label: 'Label (top right)', kind: 'text' },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
-  defaults: { kicker: '', line: '', meta: '', name: 'Project', title: 'Title', tagline: '', items: [], accent: '#7a5c8e' },
+  defaults: { kicker: '', line: '', name: 'Project', title: 'Title', tagline: '', items: [], accent: '#7a5c8e' },
   duration: (d) => 1.6 + 0.14 * Math.min(4, d.items.length),
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   draw(fc, d, _prep, t) {
@@ -173,7 +169,7 @@ export const cover: CardType<CoverData> = {
     bg.addColorStop(1, theme.bottom);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    drawChrome(fc, d.meta);
+    drawChrome(fc);
 
     // --- glass drop: per-pixel refraction of the background behind it ---------------------------
     const grow = easeOutBack(win(t, 0.1, 0.9));
@@ -187,52 +183,53 @@ export const cover: CardType<CoverData> = {
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     const maxW = w - PAD * 2;
-    const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 164, minSize: 96, font: (s) => `italic 400 ${s}px ${SERIF}` });
+    const k = fc.type.k;
+    const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 164 * k, minSize: 96 * k, font: (s) => fc.type.display(400, s) });
     const size = title.size;
     const lineH = Math.round(size * 1.04);
     const titleLines = title.lines;
     const items = d.items.slice(0, 4);
-    const tag = d.tagline ? fitText(ctx, d.tagline, { maxW, maxLines: 3, size: 44, minSize: 44, font: (s) => `400 ${s}px ${SANS}` }) : null;
+    const tag = d.tagline ? fitText(ctx, d.tagline, { maxW, maxLines: 3, size: 44 * k, minSize: 44 * k, font: (s) => fc.type.body(400, s) }) : null;
     const tagLines = tag?.lines ?? [];
 
     // baselines relative to the block top (the name's baseline)
     const titleY0 = 40 + Math.round(size * 0.82);
     const titleLast = titleY0 + (titleLines.length - 1) * lineH;
-    const tagY0 = titleLast + 30 + 44;
-    const tagLast = tagLines.length ? tagY0 + (tagLines.length - 1) * 60 : titleLast;
-    const itemY0 = tagLast + (tagLines.length ? 30 : 50) + 42;
-    const blockH = items.length ? itemY0 + (items.length - 1) * 62 : tagLast;
+    const tagY0 = titleLast + 30 + 44 * k;
+    const tagLast = tagLines.length ? tagY0 + (tagLines.length - 1) * 60 * k : titleLast;
+    const itemY0 = tagLast + (tagLines.length ? 30 : 50) + 42 * k;
+    const blockH = items.length ? itemY0 + (items.length - 1) * 62 * k : tagLast;
     const top = Math.max(780, FACE_H - 150 - blockH);
 
     const na = easeOutCubic(win(t, 0.35, 0.5));
     ctx.save();
     ctx.globalAlpha = na;
     ctx.fillStyle = theme.ink;
-    ctx.font = `600 34px ${SANS}`;
+    ctx.font = fc.type.body(600, 34 * k);
     ctx.letterSpacing = '9px';
     ctx.fillText(ellipsize(ctx, d.name.toUpperCase(), maxW), PAD, top);
     ctx.restore();
 
     const ta = easeOutCubic(win(t, 0.5, 0.7));
     ctx.fillStyle = theme.ink;
-    ctx.font = `italic 400 ${size}px ${SERIF}`;
+    ctx.font = fc.type.display(400, size);
     drawLines(ctx, titleLines, PAD, top + titleY0, lineH, () => ta, () => (1 - ta) * 50);
 
     if (tagLines.length) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 44px ${SANS}`;
+      ctx.font = fc.type.body(400, 44 * k);
       const ga = easeOutCubic(win(t, 0.85, 0.5));
-      drawLines(ctx, tagLines, PAD, top + tagY0, 60, () => ga, () => (1 - ga) * 16);
+      drawLines(ctx, tagLines, PAD, top + tagY0, 60 * k, () => ga, () => (1 - ga) * 16);
     }
 
-    ctx.font = `500 42px ${SANS}`;
+    ctx.font = fc.type.body(500, 42 * k);
     items.forEach((item, i) => {
       const a = clamp01(easeOutCubic(win(t, 1.0 + i * 0.14, 0.45)));
       if (a <= 0) return;
       ctx.save();
       ctx.globalAlpha = a;
       ctx.fillStyle = theme.muted;
-      ctx.fillText(ellipsize(ctx, `— ${item}`, maxW), PAD, top + itemY0 + i * 62 + (1 - a) * 14);
+      ctx.fillText(ellipsize(ctx, `— ${item}`, maxW), PAD, top + itemY0 + i * 62 * k + (1 - a) * 14);
       ctx.restore();
     });
 

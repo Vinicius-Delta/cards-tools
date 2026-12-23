@@ -72,6 +72,8 @@ export function DeckList({
           onToggle={() => edit((d) => (d.intro.hidden = !d.intro.hidden))}
         />
         {project.cards.map((c, i) => {
+          // the same number the card shows in the video; a hidden card has none
+          const place = c.hidden ? null : project.cards.slice(0, i + 1).filter((x) => !x.hidden).length;
           const active = selection.kind === 'card' && selection.id === c.id;
           return (
             <div
@@ -101,7 +103,7 @@ export function DeckList({
                 <span className="thumb">
                   {thumbs.cards[c.id] ? <img src={thumbs.cards[c.id]} alt="" draggable={false} /> : null}
                 </span>
-                <span className="num">{i + 1}</span>
+                <span className="num">{place ?? '–'}</span>
                 <span className="meta">
                   <b>{cardSummary(c)}</b>
                   <small>{c.hidden ? 'Hidden from the video' : getCardType(c.type).label}</small>

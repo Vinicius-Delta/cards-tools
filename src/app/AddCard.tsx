@@ -43,6 +43,7 @@ export function AddCard({ project, at, onAdd }: { project: Project; at: number; 
           type: t.id,
           data: t.defaults as Record<string, unknown>,
           theme: project.theme.palettes[paletteFor(i)],
+          fonts: project.fonts,
           brand: project.header.brand,
           index: at,
           total: project.cards.length + 1,

@@ -1,9 +1,13 @@
-import { useState } from 'react';
+/** The theme picker and the five base colors. */
+import { useEffect, useState } from 'react';
+import { HexColorPicker } from 'react-colorful';
+import { fontStack } from '../engine/fonts';
 import type { FaceTheme } from '../engine/types';
-import { contrast } from '../project/color';
+import { isHex } from '../project/color';
 import type { Project } from '../project/schema';
 import { deriveTheme, paletteName, THEME_PRESETS } from '../project/theme';
-import { ColorRow } from './Fields';
+import { EyedropperIcon } from './icons';
+import { Popover, usePopover } from './Popover';
 
 /** Cards and color sets are matched by letter: the first color set is A, the next B, and so on. */
 export const letterOf = (project: Project, palette: string): string =>
@@ -17,197 +21,171 @@ export function Swatch({ palette, letter }: { palette: FaceTheme | undefined; le
   );
 }
 
-/** "card 3", "cards 2 and 7", or nothing. */
+/** "card 3", "cards 2 and 7", or nothing; numbered as in the video, hidden cards not counted. */
 function cardsUsing(project: Project, palette: string): string {
-  const n = project.cards.flatMap((c, i) => (c.palette === palette ? [String(i + 1)] : []));
+  const n = project.cards.filter((c) => !c.hidden).flatMap((c, i) => (c.palette === palette ? [String(i + 1)] : []));
   if (!n.length) return '';
   if (n.length === 1) return `card ${n[0]}`;
   return `cards ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 }
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function ThemePresets({ project, onPick }: { project: Project; onPick: (colors: string[]) => void }): React.JSX.Element {
-  const current = project.theme.colors?.join().toLowerCase();
-  return (
-    <div className="presets">
-      {THEME_PRESETS.map((p) => (
-        <button key={p.name} type="button" aria-pressed={current === p.colors.join()} onClick={() => onPick(p.colors)}>
-          <span className="dots">
-            {p.colors.map((c, i) => (
-              <i key={i} style={{ background: c }} />
-            ))}
-          </span>
-          {p.name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function ColorItem({
-  swatch,
-  title,
-  sub,
-  open,
-  onToggle,
-  children,
-}: {
-  swatch: React.ReactNode;
-  title: string;
-  sub?: string;
-  open: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <div className="coloritem">
-      <button type="button" className="colorhead" aria-expanded={open} onClick={onToggle}>
-        {swatch}
-        <span>
-          <b>{title}</b>
-          {sub ? <small>{sub}</small> : null}
-        </span>
-        <i aria-hidden="true">›</i>
-      </button>
-      {open ? <div className="colorbody">{children}</div> : null}
-    </div>
-  );
-}
-
-/** The five main colors, one row each, named after where they show up. */
-export function ThemeColors({
-  project,
-  onChange,
-  onByHand,
-}: {
-  project: Project;
-  onChange: (index: number, color: string) => void;
-  onByHand: () => void;
-}): React.JSX.Element {
-  const colors = project.theme.colors!;
+/** A tiny card in a theme: page, one card with "Aa", and the other three colors. */
+function ThemeTile({ colors, font }: { colors: string[]; font: string }): React.JSX.Element {
   const derived = deriveTheme(colors);
-  const [open, setOpen] = useState<number | null>(null);
+  const card = derived.palettes[paletteName(1)];
   return (
-    <>
-      {colors.map((color, i) => {
-        const name = paletteName(i);
-        const p = derived.palettes[name];
-        const low = Math.min(contrast(p.muted, p.top), contrast(p.muted, p.bottom));
-        const used = cardsUsing(project, name);
-        return (
-          <ColorItem
-            key={i}
-            swatch={<Swatch palette={p} letter={letterOf(project, name)} />}
-            title={i === 0 ? 'Video background' : used ? capital(used) : 'Not on any card'}
-            sub={i === 0 && used ? `Also ${used}` : undefined}
-            open={open === i}
-            onToggle={() => setOpen(open === i ? null : i)}
-          >
-            <ColorRow label="Color" value={color} onChange={(v) => onChange(i, v)} />
-            <div className="sample" style={{ background: `linear-gradient(${p.top}, ${p.bottom})`, color: p.ink }} title={`Text ${contrast(p.ink, p.top).toFixed(1)}:1`}>
-              <b>Text</b>
-              <span style={{ color: p.muted }}>Muted</span>
-              <small style={{ color: p.ink }}>
-                {derived.adjusted[i] ? 'adjusted · ' : ''}
-                contrast {low.toFixed(1)}:1
-              </small>
-            </div>
-          </ColorItem>
-        );
-      })}
-      <small className="hint">Text shades are made for you, always readable (AA).</small>
-      <button type="button" className="link" onClick={onByHand} title="Keeps these shades; contrast is then up to you">
-        Edit color sets by hand
-      </button>
-    </>
+    <span className="tile" style={{ background: derived.background }} aria-hidden="true">
+      <span className="tilecard" style={{ background: card.top, color: card.ink, fontFamily: fontStack(font) }}>
+        Aa
+      </span>
+      <span className="tiledots">
+        {colors.slice(2).map((c, i) => (
+          <b key={i} style={{ background: c }} />
+        ))}
+      </span>
+    </span>
   );
 }
 
-const PALETTE_FIELDS: { key: 'top' | 'bottom' | 'ink' | 'muted'; label: string }[] = [
-  { key: 'top', label: 'Top' },
-  { key: 'bottom', label: 'Bottom' },
-  { key: 'ink', label: 'Text' },
-  { key: 'muted', label: 'Muted text' },
-];
-
-/** Color sets edited by hand (projects without the five main colors). */
-export function HandColors({ project, edit }: { project: Project; edit: (produce: (draft: Project) => void, key?: string) => void }): React.JSX.Element {
-  const names = Object.keys(project.theme.palettes);
-  // rows are tracked by position, so a rename does not close the one being edited
-  const [open, setOpen] = useState<number | null>(null);
-  const toggle = (i: number) => () => setOpen(open === i ? null : i);
-  const add = (): void =>
-    edit((d) => {
-      let i = names.length + 1;
-      while (`palette ${i}` in d.theme.palettes) i++;
-      d.theme.palettes[`palette ${i}`] = { ...d.theme.palettes[names[0]] };
-    });
-  const rename = (from: string, to: string): void => {
-    const name = to.trim();
-    if (!name || name === from || name in project.theme.palettes) return;
-    edit((d) => {
-      d.theme.palettes = Object.fromEntries(Object.entries(d.theme.palettes).map(([k, v]) => [k === from ? name : k, v]));
-      for (const c of d.cards) if (c.palette === from) c.palette = name;
-    });
-  };
-  const remove = (n: string): void => {
-    setOpen(null);
-    edit((d) => {
-      const rest = Object.keys(d.theme.palettes).filter((k) => k !== n);
-      if (!rest.length) return;
-      delete d.theme.palettes[n];
-      for (const c of d.cards) if (c.palette === n) c.palette = rest[0];
-    });
-  };
+export function ThemePicker({ project, onPick }: { project: Project; onPick: (colors: string[]) => void }): React.JSX.Element {
+  const pop = usePopover();
+  const [tip, setTip] = useState<{ name: string; x: number } | null>(null);
+  const current = project.theme.colors.join().toLowerCase();
+  const name = THEME_PRESETS.find((p) => p.colors.join() === current)?.name ?? 'Custom';
+  const show = (n: string) => (e: React.SyntheticEvent<HTMLElement>) => setTip({ name: n, x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2 });
   return (
     <>
-      <ColorItem
-        swatch={<span className="sw" style={{ background: project.theme.background }} />}
-        title="Video background"
-        open={open === -1}
-        onToggle={toggle(-1)}
-      >
-        <ColorRow label="Color" value={project.theme.background} onChange={(v) => edit((d) => (d.theme.background = v), 'bg')} />
-        <small className="hint">Header and caption text switch to light on a dark background.</small>
-      </ColorItem>
-      {names.map((n, i) => {
-        const p = project.theme.palettes[n];
-        const used = cardsUsing(project, n);
-        return (
-          <ColorItem key={i} swatch={<Swatch palette={p} letter={letterOf(project, n)} />} title={used ? capital(used) : 'Not on any card'} sub={n} open={open === i} onToggle={toggle(i)}>
-            <label className="row">
-              <span>Name</span>
-              <PaletteName key={n} name={n} onCommit={(to) => rename(n, to)} />
-            </label>
-            {PALETTE_FIELDS.map((f) => (
-              <ColorRow key={f.key} label={f.label} value={p[f.key]} onChange={(v) => edit((d) => (d.theme.palettes[n][f.key] = v), `pal:${n}:${f.key}`)} />
-            ))}
-            <button type="button" className="link" title="Its cards move to the first color set" disabled={names.length < 2} onClick={() => remove(n)}>
-              Delete this color set
+      <button type="button" className="picker themepick" aria-haspopup="dialog" aria-expanded={pop.open?.id === 'theme'} onClick={(e) => pop.toggle('theme', e)}>
+        <ThemeTile colors={project.theme.colors} font={project.fonts.title} />
+        {name}
+        <i aria-hidden="true">⌄</i>
+      </button>
+      {pop.open ? (
+        <Popover anchor={pop.open.anchor} label="Themes" className="themes" focus={pop.open.focus} onClose={pop.close}>
+          {tip ? (
+            <span className="tip" style={{ left: tip.x }}>
+              {tip.name}
+            </span>
+          ) : null}
+          {THEME_PRESETS.map((p) => (
+            <button
+              key={p.name}
+              type="button"
+              aria-label={p.name}
+              aria-pressed={p.name === name}
+              data-autofocus={p.name === name || undefined}
+              onMouseEnter={show(p.name)}
+              onMouseLeave={() => setTip(null)}
+              onFocus={show(p.name)}
+              onBlur={() => setTip(null)}
+              onClick={() => {
+                pop.close(true);
+                setTip(null);
+                onPick(p.colors);
+              }}
+            >
+              <ThemeTile colors={p.colors} font={project.fonts.title} />
             </button>
-          </ColorItem>
-        );
-      })}
-      <button type="button" className="add" onClick={add}>
-        + Add color set
-      </button>
+          ))}
+        </Popover>
+      ) : null}
     </>
   );
 }
 
-/** Rename input that applies on blur/Enter so keys do not change mid-typing. */
-function PaletteName({ name, onCommit }: { name: string; onCommit: (v: string) => void }): React.JSX.Element {
-  const [v, setV] = useState(name);
+/** A hex box; the color only changes once the text is a complete color. */
+export function HexInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): React.JSX.Element {
+  const [draft, setDraft] = useState(value);
+  // keep what is being typed; follow the value when it changes elsewhere (picker, undo, theme)
+  useEffect(() => setDraft((d) => (d.toLowerCase() === value.toLowerCase() ? d : value)), [value]);
   return (
     <input
       type="text"
-      value={v}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => (v === name ? undefined : onCommit(v))}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') setV(name);
+      className="hex"
+      aria-label={label}
+      value={draft}
+      spellCheck={false}
+      aria-invalid={!isHex(draft)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (isHex(e.target.value)) onChange(e.target.value.toLowerCase());
       }}
+      onBlur={() => setDraft(value)}
     />
+  );
+}
+
+/** The browser's screen color picker, where it exists (not in the TypeScript DOM library yet). */
+type EyeDropperCtor = new () => { open(): Promise<{ sRGBHex: string }> };
+const eyeDropper = (): EyeDropperCtor | undefined => (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper;
+
+export function ColorPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): React.JSX.Element {
+  const Dropper = eyeDropper();
+  const sample = async (): Promise<void> => {
+    try {
+      const r = await new Dropper!().open();
+      if (isHex(r.sRGBHex)) onChange(r.sRGBHex.toLowerCase());
+    } catch {
+      // the user pressed Escape, or the screen could not be read
+    }
+  };
+  return (
+    <>
+      <HexColorPicker color={value} onChange={onChange} />
+      <div className={`pickrow ${Dropper ? '' : 'nodropper'}`}>
+        {Dropper ? (
+          <button type="button" title="Pick a color from the screen" aria-label="Pick a color from the screen" onClick={() => void sample()}>
+            <EyedropperIcon />
+          </button>
+        ) : null}
+        <HexInput label={`${label} hex`} value={value} onChange={onChange} />
+      </div>
+    </>
+  );
+}
+
+/** The five base colors, one row each, named after where they show up. */
+export function ThemeColors({ project, onChange }: { project: Project; onChange: (index: number, color: string) => void }): React.JSX.Element {
+  const colors = project.theme.colors;
+  const pop = usePopover();
+  return (
+    <>
+      {colors.map((color, i) => {
+        const set = paletteName(i);
+        const used = cardsUsing(project, set);
+        const unused = project.cards.some((c) => c.palette === set) ? 'Only on hidden cards' : 'Not on any card';
+        const title = i === 0 ? 'Video background' : used ? capital(used) : unused;
+        const id = `color${i}`;
+        const open = pop.open?.id === id;
+        return (
+          <div className={`coloritem ${open ? 'open' : ''}`} key={i}>
+            <button
+              type="button"
+              className="sw"
+              style={{ background: color, color: project.theme.palettes[set]?.ink }}
+              title="Choose color"
+              aria-label={`Choose color ${letterOf(project, set)}`}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={(e) => pop.toggle(id, e)}
+            >
+              {letterOf(project, set)}
+            </button>
+            <span>
+              <b>{title}</b>
+              {i === 0 && used ? <small>Also {used}</small> : null}
+            </span>
+            <HexInput label={`Color ${letterOf(project, set)} hex`} value={color} onChange={(v) => onChange(i, v)} />
+            {open ? (
+              <Popover anchor={pop.open!.anchor} label={`Color ${letterOf(project, set)}`} className="colorpop" focus={pop.open!.focus} onClose={pop.close}>
+                <ColorPicker label={`Picker ${letterOf(project, set)}`} value={color} onChange={(v) => onChange(i, v)} />
+              </Popover>
+            ) : null}
+          </div>
+        );
+      })}
+      <small className="hint">Click a swatch to pick a color. Text and background shades are automatic (AA).</small>
+    </>
   );
 }

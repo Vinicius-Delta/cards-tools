@@ -17,7 +17,7 @@ Status: done. A React editor around the deck engine: schema-driven forms, deck l
 | Top bar | New, Open…, Save, Save as…, undo/redo icons, status line, Export (opens the Export tab) |
 | Left | Deck name and video header (editable), the card list with a thumbnail and visibility eye per card (hidden cards stay in the project but leave the video) between the fixed Opening and Closing entries (click to select, drag to reorder), "+ Add card" (thumbnail popover in the theme's colors; inserts after the selection) |
 | Centre | Live 3D preview in the project's format, transport (play, replay selected card, scrub) |
-| Right | Tabs. Content: what the selection says. Design: this card's color, motion and back; the deck's format, theme, colors, fonts. Export: MP4 (PNG and HTML listed as not available yet) |
+| Right | Tabs. Content: what the selection says. Design: this card's color, motion and back; the deck's format, theme popover, five base colors, fonts and text size. Export: MP4 (PNG and HTML listed as not available yet) |
 
 Selecting a card seeks the preview to that card fully revealed and keeps following it while you edit (the deck rebuilds ~140 ms after the last keystroke). Scrubbing or playing stops following.
 
@@ -34,8 +34,8 @@ Selecting a card seeks the preview to that card fully revealed and keeps followi
 - **Preview** (`src/app/preview.ts`): owns the WebGL renderer outside React. `setDeck` builds the new scene, waits for its assets, swaps, then disposes the old one (`DeckScene.dispose`).
 - **History** (`src/app/history.ts`): undo/redo, typing in one field merges into one step (900 ms).
 - **Electron** (`electron/main.ts`, `project-io.ts`): open/save dialogs, project folder read/write (asset names validated, `project.json` written atomically), save dialog for MP4, last-project memory in userData.
-- **Theme**: page background plus any number of named card colour sets (top, bottom, text, muted). The header/caption text switches to light on dark backgrounds.
-- **Five colors** (`src/project/theme.ts`): four presets, or five colors of your own. Color 1 is the page and each color gives one card set; text and background shades are derived at 4.5:1 or better (covered by `npm run test:io`), and the cover card's middle gradient color is shaded the same way. "Edit color sets by hand" leaves this mode.
+- **Theme** (`src/project/theme.ts`): five base colors (four presets, or your own through the picker). Color 1 is the page and each color gives one card set; text and background shades are derived at 4.5:1 or better (covered by `npm run test:io`), and the cover card's middle gradient color is shaded the same way. Projects saved with hand-made color sets are converted to five base colors on open.
+- **Fonts** (`src/engine/fonts.ts`): title font, body font and size S/M/L. All families are bundled (OFL). The card's number (top right) is automatic.
 
 ## Verified
 
@@ -75,11 +75,11 @@ Determinism after this pass: two exports give the same MP4 bytes and frame diges
 - Export has progress but no cancel (M4).
 - No autosave / crash recovery; "unsaved changes" is only a dot, and closing the window does not warn.
 - Image fields take one file at a time; no drag-and-drop yet. No screen-recording clips (v2).
-- Fonts: Figtree, Gelasio (Georgia metrics) and Cascadia Mono ship with the app (`@fontsource/*`, OFL), loaded in `renderer/main.tsx` before the first frame; there is no font choice yet. Glyphs they lack (✦) still come from system fonts, and frame digests recorded before this change no longer apply.
+- Fonts: Figtree, Gelasio (Georgia metrics) and Cascadia Mono ship with the app (`@fontsource/*`, OFL), loaded in `renderer/main.tsx` before the first frame; they are chosen per project. Glyphs they lack (✦) still come from system fonts, and frame digests recorded before this change no longer apply.
 - Card list shows a swatch and title, no thumbnail of the real face.
 - Format change rebuilds the whole deck (cheap, but not needed).
 - Window narrower than ~1000 px is cramped (Electron enforces that minimum; the browser pane does not).
 
 ## Editors
 
-The form is still generated from each card type's `fields`; layout hints (`section`, `hint`, `fold`, `columns`, `segmented`, `showIf`, `emptyValue`) arrange it without changing what a card draws. Lists are one row per item with a drag handle (arrow keys work on it too). The split-flap board also shows Portuguese and other Latin accented capitals. Thumbnails (`src/app/thumbs.ts`) are drawn by the card modules themselves; the opening and closing ones are simplified 2D drawings.
+The form is still generated from each card type's `fields`; layout hints (`section`, `hint`, `block`, `columns`, `segmented`, `showIf`, `emptyValue`) arrange it without changing what a card draws. Lists are one row per item with a drag handle (arrow keys work on it too). The split-flap board also shows Portuguese and other Latin accented capitals. Thumbnails (`src/app/thumbs.ts`) are drawn by the card modules themselves; the opening and closing ones are simplified 2D drawings.

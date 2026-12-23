@@ -17,22 +17,19 @@ export type OnChange = (value: unknown, coalesceKey?: string) => void;
 const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
-/** A collapsed block: title on the left, a short summary on the right. */
-export function Fold({ title, summary, children }: { title: string; summary?: string; children: React.ReactNode }): React.JSX.Element {
+/** A titled block under a divider. */
+export function Section({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
   return (
-    <details className="fold">
-      <summary>
-        <span>{title}</span>
-        <i>{summary}</i>
-      </summary>
-      <div className="foldbody">{children}</div>
-    </details>
+    <section className="block">
+      <h4>{title}</h4>
+      {children}
+    </section>
   );
 }
 
 /**
  * The editor for a card's data. Fields appear in the card type's order, with its section headings;
- * neighbours that share a `fold` go into one collapsed block.
+ * neighbours that share a `block` go under one title.
  */
 export function Fields({
   fields,
@@ -44,11 +41,11 @@ export function Fields({
   onChange: (key: string, value: unknown, coalesceKey?: string) => void;
 }): React.JSX.Element {
   const visible = fields.filter((f) => f.showIf?.(data) ?? true);
-  const blocks: { fold?: string; fields: Field[] }[] = [];
+  const blocks: { block?: string; fields: Field[] }[] = [];
   for (const f of visible) {
     const last = blocks[blocks.length - 1];
-    if (f.fold && last?.fold === f.fold) last.fields.push(f);
-    else blocks.push({ fold: f.fold, fields: [f] });
+    if (f.block && last?.block === f.block) last.fields.push(f);
+    else blocks.push({ block: f.block, fields: [f] });
   }
   const one = (f: Field, bare?: boolean): React.JSX.Element => (
     <div key={f.key}>
@@ -60,24 +57,16 @@ export function Fields({
   return (
     <>
       {blocks.map((b) =>
-        b.fold ? (
-          <Fold key={b.fold} title={b.fold} summary={foldSummary(b.fields, data)}>
-            {b.fields.map((f) => one(f, f.label === b.fold))}
-          </Fold>
+        b.block ? (
+          <Section key={b.block} title={b.block}>
+            {b.fields.map((f) => one(f, f.label === b.block))}
+          </Section>
         ) : (
           one(b.fields[0])
         ),
       )}
     </>
   );
-}
-
-/** "Retired · 4": the first written text in the block and how long its list is. */
-function foldSummary(fields: Field[], data: Record<string, unknown>): string {
-  const text = fields.filter((f) => f.kind === 'text').map((f) => str(data[f.key]))[0];
-  const list = fields.find((f) => f.kind === 'list');
-  const items = list && Array.isArray(data[list.key]) ? (data[list.key] as unknown[]).length : 0;
-  return [text, items || ''].filter(Boolean).join(' · ');
 }
 
 interface Props {

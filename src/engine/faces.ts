@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FACE_H, FACE_W, SANS } from '../cards/kit';
+import { FACE_H, FACE_W } from '../cards/kit';
+import type { Typeface } from './fonts';
 import type { CardSpec } from './types';
 
 export { FACE_H, FACE_W };
@@ -24,7 +25,7 @@ export function toTexture(canvas: HTMLCanvasElement, srgb: boolean, maxAniso: nu
 }
 
 /** Back overlay: ink line art on transparent, composited over the holographic base. */
-export function drawBack(back: CardSpec['back'], maxAniso: number, brand: string): THREE.CanvasTexture {
+export function drawBack(back: CardSpec['back'], maxAniso: number, brand: string, type: Typeface): THREE.CanvasTexture {
   const { canvas, ctx } = makeFaceCanvas();
   const ink = 'rgba(28,30,48,0.9)';
   ctx.strokeStyle = ink;
@@ -75,7 +76,7 @@ export function drawBack(back: CardSpec['back'], maxAniso: number, brand: string
   }
 
   ctx.textAlign = 'left';
-  ctx.font = `600 30px ${SANS}`;
+  ctx.font = type.body(600, 30);
   ctx.fillText(brand.toUpperCase(), 72, 100);
   ctx.fillText(back.label.toUpperCase(), 72, FACE_H - 70);
   return toTexture(canvas, false, maxAniso);

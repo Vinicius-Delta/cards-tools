@@ -7,6 +7,7 @@ import { readProject, writeProject } from '../electron/project-io';
 import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
+import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { retype } from '../src/project/retype';
 import { contrast, mix } from '../src/project/color';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
@@ -178,12 +179,31 @@ try {
   // applying a theme keeps every card on a color set, and the five colors survive a reload
   const themed = structuredClone(DEMO_PROJECT);
   applyColors(themed, THEME_PRESETS[1].colors);
-  assert.deepEqual(themed.cards.map((c) => c.palette), ['color 1', 'color 2', 'color 3', 'color 4', 'color 5', 'color 1', 'color 2']);
+  assert.deepEqual(themed.cards.map((c) => c.palette), DEMO_PROJECT.cards.map((c) => c.palette), 'cards keep their place');
   const stored = JSON.parse(JSON.stringify(themed));
   stored.theme.palettes['color 1'].ink = '#777777'; // a hand edit does not override the derived shade
   assert.deepEqual(parseProject(stored).theme, themed.theme);
   assert.deepEqual(toDeckSpec(themed).shell, deriveTheme(THEME_PRESETS[1].colors).shell);
-  assert.equal(toDeckSpec(DEMO_PROJECT).shell, undefined, 'projects without five colors look as before');
+
+  // projects saved with hand-made color sets move to five base colors; cards keep their place
+  const set = (top: string) => ({ top, bottom: top, ink: '#000000', muted: '#333333' });
+  const handMade = parseProject({
+    version: 1,
+    theme: { background: '#101010', palettes: { a: set('#ffffff'), b: set('#112233'), c: set('#445566'), d: set('#778899'), e: set('#aabbcc'), f: set('#ddeeff') } },
+    cards: [{ type: 'statement', palette: 'b' }, { type: 'statement', palette: 'f' }, { type: 'statement', palette: 'gone' }],
+  });
+  assert.deepEqual(handMade.theme.colors, ['#101010', '#112233', '#445566', '#778899', '#aabbcc']);
+  assert.deepEqual(handMade.cards.map((c) => c.palette), ['color 2', 'color 1', 'color 1']);
+  const oldDefault = parseProject({ version: 1, theme: { background: '#e7e4df', palettes: { paper: set('#f6f4f0'), sage: set('#a9b98c') } }, cards: [] });
+  assert.deepEqual(oldDefault.theme.colors, THEME_PRESETS[0].colors);
+
+  // fonts: saved, repaired, and handed to the engine
+  assert.deepEqual(parseProject({ version: 1, cards: [] }).fonts, DEFAULT_FONTS);
+  const set2 = parseProject({ version: 1, cards: [], fonts: { title: 'Gloock', body: 'Comic Sans', size: 'XL' } });
+  assert.deepEqual(set2.fonts, { title: 'Gloock', body: 'Figtree', size: 'M' });
+  assert.equal(toDeckSpec(set2).fonts, set2.fonts);
+  assert.equal(typeface(DEFAULT_FONTS).title(700, 128), '700 128px "Figtree", "Segoe UI", "Helvetica Neue", Arial, sans-serif');
+  assert.ok(typeface(set2.fonts).title(700, 100).startsWith('400 100px "Gloock"'), 'no faked bold');
   console.log('project io + schema + retype + timeline + theme: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

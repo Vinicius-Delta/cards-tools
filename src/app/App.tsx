@@ -302,8 +302,7 @@ export function App(): React.JSX.Element {
     }
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
-    // Space on a button or a fold header belongs to that control
-    const onButton = e.target instanceof HTMLElement && /^(BUTTON|SUMMARY)$/.test(e.target.tagName);
+    const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
     if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       void saveProject(e.shiftKey);

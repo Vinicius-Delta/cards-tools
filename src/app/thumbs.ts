@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { getCardType } from '../cards';
 import { FACE_H, FACE_W, makeFaceCanvas } from '../engine/faces';
+import { typeface, type Fonts } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
 import type { DeckSpec, FaceTheme } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
@@ -16,6 +17,7 @@ export interface FaceInput {
   type: string;
   data: Record<string, unknown>;
   theme: FaceTheme;
+  fonts: Fonts;
   brand: string;
   index: number;
   total: number;
@@ -47,7 +49,7 @@ async function render(i: FaceInput): Promise<Picture> {
   // no await from here on: the full-size canvas is shared by every thumbnail
   face ??= makeFaceCanvas();
   face.ctx.reset();
-  type.draw({ ctx: face.ctx, w: FACE_W, h: FACE_H, theme: i.theme, brand: i.brand, index: i.index, total: i.total }, data, prepared, type.duration(data));
+  type.draw({ ctx: face.ctx, w: FACE_W, h: FACE_H, theme: i.theme, type: typeface(i.fonts), brand: i.brand, index: i.index, total: i.total }, data, prepared, type.duration(data));
   const w = i.width ?? W;
   const h = Math.round((w * FACE_H) / FACE_W);
   const out = small(w, h);
@@ -143,6 +145,7 @@ export function cardFace(project: Project, id: string, urlOf: (asset: string) =>
     type: spec.type,
     data: spec.data,
     theme: spec.theme,
+    fonts: project.fonts,
     brand: project.header.brand,
     index: at < 0 ? position : at,
     total: at < 0 ? project.cards.length : shown.length,

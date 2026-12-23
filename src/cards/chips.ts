@@ -2,7 +2,6 @@ import type { CardType } from './types';
 import {
   FACE_H,
   PAD,
-  SANS,
   clamp01,
   drawBase,
   drawLines,
@@ -18,7 +17,6 @@ import {
 export interface ChipsData {
   kicker: string;
   line: string;
-  meta: string;
   title: string;
   chips: { label: string; count: number }[];
   /** Optional second block: empty slots that fill in one by one. */
@@ -55,16 +53,14 @@ export const chips: CardType<ChipsData> = {
         ],
       },
     },
-    { key: 'slotsLabel', label: 'Title', kind: 'text', fold: 'Slots' },
-    { key: 'slots', label: 'Slots', kind: 'list', itemLabel: 'Slot', fold: 'Slots', item: { key: '', label: 'Name', kind: 'text' } },
-    { key: 'meta', label: 'Label (top right)', kind: 'text' },
+    { key: 'slotsLabel', label: 'Title', kind: 'text', block: 'Slots' },
+    { key: 'slots', label: 'Slots', kind: 'list', itemLabel: 'Slot', block: 'Slots', item: { key: '', label: 'Name', kind: 'text' } },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
   defaults: {
     kicker: '',
     line: '',
-    meta: '',
     title: 'The stack',
     chips: [
       { label: 'TypeScript', count: 12 },
@@ -82,13 +78,13 @@ export const chips: CardType<ChipsData> = {
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   draw(fc, d, _prep, t) {
     const { ctx, w, theme } = fc;
-    drawBase(fc, d.meta);
+    drawBase(fc);
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
 
     ctx.fillStyle = theme.ink;
     const maxW = w - PAD * 2;
-    const title = fitText(ctx, d.title, { maxW, maxLines: 3, size: 128, minSize: 76, font: (s) => `700 ${s}px ${SANS}` });
+    const title = fitText(ctx, d.title, { maxW, maxLines: 3, size: 128 * fc.type.k, minSize: 76 * fc.type.k, font: (s) => fc.type.title(700, s) });
     const ta = easeOutCubic(win(t, 0.0, 0.5));
     const titleEnd = drawLines(
       ctx,
@@ -115,7 +111,7 @@ export const chips: CardType<ChipsData> = {
     const plan = (k: number): { chips: Placed[]; chipsBottom: number; bottom: number } => {
       const chipH = 112 * k;
       const badgeD = 66 * k;
-      ctx.font = `600 ${50 * k}px ${SANS}`;
+      ctx.font = fc.type.body(600, 50 * k);
       let x = PAD;
       let y = top;
       const chips: Placed[] = d.chips.map((chip) => {
@@ -137,7 +133,7 @@ export const chips: CardType<ChipsData> = {
         : chipsBottom;
       return { chips, chipsBottom, bottom };
     };
-    let k = 1;
+    let k = fc.type.k;
     let layout = plan(k);
     while (layout.bottom > bottomLimit && k > 0.5) {
       k = Math.round((k - 0.05) * 100) / 100;
@@ -165,7 +161,7 @@ export const chips: CardType<ChipsData> = {
       ctx.strokeStyle = withAlpha(theme.ink, 0.38);
       ctx.stroke();
       ctx.fillStyle = theme.ink;
-      ctx.font = `600 ${50 * k}px ${SANS}`;
+      ctx.font = fc.type.body(600, 50 * k);
       ctx.textAlign = 'left';
       ctx.fillText(label, 44 * k, chipH / 2 + 18 * k);
       if (chip.count >= 0) {
@@ -175,7 +171,7 @@ export const chips: CardType<ChipsData> = {
         ctx.fillStyle = theme.ink;
         ctx.fill();
         ctx.fillStyle = theme.top;
-        ctx.font = `700 ${34 * k}px ${SANS}`;
+        ctx.font = fc.type.body(700, 34 * k);
         ctx.textAlign = 'center';
         const n = Math.round(chip.count * easeOutCubic(win(t, start + 0.12, 0.6)));
         ctx.fillText(String(n), bx, chipH / 2 + 12 * k);
@@ -192,7 +188,7 @@ export const chips: CardType<ChipsData> = {
         ctx.save();
         ctx.globalAlpha = la;
         ctx.fillStyle = theme.muted;
-        ctx.font = `600 30px ${SANS}`;
+        ctx.font = fc.type.body(600, 30 * fc.type.k);
         ctx.textAlign = 'left';
         ctx.letterSpacing = '5px';
         ctx.fillText(ellipsize(ctx, d.slotsLabel.toUpperCase(), maxW), PAD, labelY);
@@ -223,7 +219,7 @@ export const chips: CardType<ChipsData> = {
           ctx.fill();
           ctx.globalAlpha = clamp01(p * 2);
           ctx.fillStyle = theme.top;
-          ctx.font = `700 ${40 * k}px ${SANS}`;
+          ctx.font = fc.type.body(700, 40 * k);
           ctx.textAlign = 'center';
           ctx.fillText(name.slice(0, 2).toUpperCase(), cx, cy + 14 * k);
           ctx.globalAlpha = 1;

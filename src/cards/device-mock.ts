@@ -1,7 +1,6 @@
 import type { CardType, FaceContext } from './types';
 import {
   PAD,
-  SANS,
   clamp01,
   drawBase,
   drawCover,
@@ -19,7 +18,6 @@ import {
 export interface DeviceMockData {
   kicker: string;
   line: string;
-  meta: string;
   title: string;
   stat: { value: number; suffix: string; label: string };
   device: 'phone' | 'browser';
@@ -77,14 +75,12 @@ export const deviceMock: CardType<DeviceMockData> = {
         { key: 'label', label: 'What it means', kind: 'text' },
       ],
     },
-    { key: 'meta', label: 'Label (top right)', kind: 'text' },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
   defaults: {
     kicker: '',
     line: '',
-    meta: '',
     title: 'The product',
     stat: { value: 58, suffix: 's', label: 'to first value' },
     device: 'phone',
@@ -108,7 +104,7 @@ export const deviceMock: CardType<DeviceMockData> = {
   draw(fc, d, prep, t) {
     const { ctx, w, theme } = fc;
     const screens = prep as Screen[];
-    drawBase(fc, d.meta, { footer: false }); // the device runs off the bottom edge
+    drawBase(fc, { footer: false }); // the device runs off the bottom edge
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
 
@@ -116,7 +112,7 @@ export const deviceMock: CardType<DeviceMockData> = {
     const ta = easeOutCubic(win(t, 0.0, 0.5));
     ctx.fillStyle = theme.ink;
     const maxW = w - PAD * 2;
-    const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 104, minSize: 64, font: (s) => `700 ${s}px ${SANS}` });
+    const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 104 * fc.type.k, minSize: 64 * fc.type.k, font: (s) => fc.type.title(700, s) });
     const titleEnd = drawLines(
       ctx,
       title.lines,
@@ -135,13 +131,13 @@ export const deviceMock: CardType<DeviceMockData> = {
       ctx.fillStyle = theme.ink;
       // size the number for its final text so it does not jitter while counting up
       const finalText = `${formatStat(d.stat.value, d.stat.value)}${d.stat.suffix}`;
-      fitText(ctx, finalText, { maxW: maxW * 0.62, maxLines: 1, size: 150, minSize: 64, step: 6, font: (s) => `700 ${s}px ${SANS}` });
+      fitText(ctx, finalText, { maxW: maxW * 0.62, maxLines: 1, size: 150 * fc.type.k, minSize: 64, step: 6, font: (s) => fc.type.title(700, s) });
       const text = `${formatStat(d.stat.value, value)}${d.stat.suffix}`;
       const sy = titleEnd + 150;
       ctx.fillText(text, PAD, sy);
       const tw = ctx.measureText(finalText).width;
       ctx.fillStyle = theme.muted;
-      ctx.font = `500 40px ${SANS}`;
+      ctx.font = fc.type.body(500, 40 * fc.type.k);
       ctx.fillText(ellipsize(ctx, d.stat.label, w - PAD - (PAD + tw + 28)), PAD + tw + 28, sy - 6);
       ctx.restore();
     }
@@ -252,7 +248,7 @@ function drawBrowser(fc: FaceContext, d: DeviceMockData, screens: Screen[], t: n
   ctx.fillStyle = '#f8f7f4';
   ctx.fill();
   ctx.fillStyle = '#7b766d';
-  ctx.font = `500 24px ${SANS}`;
+  ctx.font = fc.type.body(500, 24);
   ctx.textAlign = 'center';
   ctx.fillText(ellipsize(ctx, d.url, 540 - 56), x + BROWSER.w / 2, y + BROWSER.bar / 2 + 9);
   ctx.textAlign = 'left';

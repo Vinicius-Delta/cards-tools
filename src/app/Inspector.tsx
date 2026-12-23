@@ -3,11 +3,12 @@ import { useSyncExternalStore } from 'react';
 import { CARD_TYPES, getCardType } from '../cards';
 import { FORMAT_SIZE, type Format } from '../engine/types';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
-import { Fields, Fold, Segmented } from './Fields';
+import { Fields, Section } from './Fields';
+import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import type { Edit, Selection } from './Panels';
 import type { Preview } from './preview';
-import { HandColors, letterOf, Swatch, ThemeColors, ThemePresets } from './ThemeColors';
+import { letterOf, Swatch, ThemeColors, ThemePicker } from './ThemeColors';
 
 export type Tab = 'content' | 'design' | 'export';
 
@@ -17,8 +18,8 @@ const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
   { id: 'export', label: 'Export', icon: ExportIcon },
 ];
 
-/** Fields every card type has for the label on the card and the caption under the video. */
-const COMMON_KEYS = ['meta', 'kicker', 'line'];
+/** Fields every card type has for the caption under the video. */
+const CAPTION_KEYS = ['kicker', 'line'];
 
 export function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }): React.JSX.Element {
   return (
@@ -78,13 +79,15 @@ export function CardContent({
   const mut = editCard(edit, card.id);
   const data = { ...(type.defaults as Record<string, unknown>), ...card.data };
   const set = (key: string, v: unknown, k?: string): void => mut((c) => (c.data[key] = v), k);
+  const shown = shownCards(project);
+  const place = shown.findIndex((c) => c.id === card.id);
   return (
     <div className="inspector-body">
       <div className="cardhead">
         <div>
           <h2>{type.label}</h2>
           <small>
-            Card {index + 1} of {project.cards.length}
+            {place < 0 ? 'Hidden card' : `Card ${place + 1} of ${shown.length}`}
           </small>
         </div>
         <div className="tools">
@@ -114,10 +117,10 @@ export function CardContent({
         </select>
       </label>
 
-      <Fields fields={type.fields.filter((f) => !COMMON_KEYS.includes(f.key))} data={data} onChange={set} />
-      <Fold title="Label and caption">
-        <Fields fields={type.fields.filter((f) => COMMON_KEYS.includes(f.key))} data={data} onChange={set} />
-      </Fold>
+      <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+      <Section title="Caption">
+        <Fields fields={type.fields.filter((f) => CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+      </Section>
     </div>
   );
 }
@@ -184,7 +187,7 @@ function CardDesign({ project, card, index, edit }: CardProps): React.JSX.Elemen
           ))}
         </span>
       </div>
-      <Fold title="Motion and card back" summary={card.transition}>
+      <Section title="Motion and card back">
         <label className="row">
           <span>Arrives by</span>
           <select value={card.transition} onChange={(e) => mut((c) => (c.transition = e.target.value as ProjectCard['transition']))}>
@@ -217,40 +220,40 @@ function CardDesign({ project, card, index, edit }: CardProps): React.JSX.Elemen
             <option value="circles">circles</option>
           </select>
         </label>
-      </Fold>
+      </Section>
     </>
   );
 }
+
+const FORMATS: { id: Format; use: string }[] = [
+  { id: '9:16', use: 'Reels' },
+  { id: '16:9', use: 'Slides' },
+];
 
 export function Design({ project, card, index, edit }: { project: Project; card: ProjectCard | null; index: number; edit: Edit }): React.JSX.Element {
   return (
     <div className="inspector-body">
       {card ? <CardDesign key={card.id} project={project} card={card} index={index} edit={edit} /> : null}
       <div className={`scope ${card ? 'later' : ''}`}>Whole deck</div>
-      <div className="row">
+      <div className="formats">
         <span>Format</span>
-        <Segmented label="Format" options={['9:16', '16:9']} value={project.format} onChange={(f) => edit((d) => (d.format = f as Format))} />
+        <div role="group" aria-label="Format">
+          {FORMATS.map((f) => (
+            <button key={f.id} type="button" aria-pressed={project.format === f.id} onClick={() => edit((d) => (d.format = f.id))}>
+              <i className={f.id === '9:16' ? 'tall' : 'wide'} aria-hidden="true" />
+              <b>{f.id}</b>
+              <small>{f.use}</small>
+            </button>
+          ))}
+        </div>
       </div>
       <h4 className="sec">Theme</h4>
-      <ThemePresets project={project} onPick={(colors) => edit((d) => applyColors(d, colors))} />
+      <ThemePicker project={project} onPick={(colors) => edit((d) => applyColors(d, colors))} />
       <h4 className="sec">Colors</h4>
-      {project.theme.colors ? (
-        <ThemeColors
-          project={project}
-          onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors!.map((c, j) => (j === i ? v : c))), `color:${i}`)}
-          onByHand={() =>
-            edit((d) => {
-              delete d.theme.colors;
-              for (const p of Object.values(d.theme.palettes)) delete p.aa;
-            })
-          }
-        />
-      ) : (
-        <HandColors project={project} edit={edit} />
-      )}
-      <Fold title="Fonts" summary="Figtree + Gelasio">
-        <small className="hint">Built in: Figtree, Gelasio and Cascadia Mono.</small>
-      </Fold>
+      <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
+      <Section title="Fonts">
+        <FontPicker fonts={project.fonts} onChange={(fonts) => edit((d) => (d.fonts = fonts))} />
+      </Section>
     </div>
   );
 }

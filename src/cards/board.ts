@@ -1,10 +1,9 @@
 import type { CardType } from './types';
-import { MONO, PAD, SANS, drawBase, drawLines, easeOutCubic, fitText, hash, roundRect, win } from './kit';
+import { MONO, PAD, drawBase, drawLines, easeOutCubic, fitText, hash, roundRect, win } from './kit';
 
 export interface BoardData {
   kicker: string;
   line: string;
-  meta: string;
   title: string;
   rows: { left: string; right: string }[];
 }
@@ -70,14 +69,12 @@ export const board: CardType<BoardData> = {
         ],
       },
     },
-    { key: 'meta', label: 'Label (top right)', kind: 'text' },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
   defaults: {
     kicker: '',
     line: '',
-    meta: '',
     title: 'Departures',
     rows: [
       { left: 'Sketch', right: 'W01' },
@@ -92,11 +89,11 @@ export const board: CardType<BoardData> = {
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   draw(fc, d, _prep, t) {
     const { ctx, w, theme } = fc;
-    drawBase(fc, d.meta);
+    drawBase(fc);
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fillStyle = theme.ink;
-    const title = fitText(ctx, d.title, { maxW: w - PAD * 2, maxLines: 2, size: 118, minSize: 70, font: (s) => `700 ${s}px ${SANS}` });
+    const title = fitText(ctx, d.title, { maxW: w - PAD * 2, maxLines: 2, size: 118 * fc.type.k, minSize: 70 * fc.type.k, font: (s) => fc.type.title(700, s) });
     const ta = easeOutCubic(win(t, 0.0, 0.5));
     drawLines(ctx, title.lines, PAD, 190 + (110 * title.size) / 118, Math.round((title.size * 126) / 118), () => ta, () => (1 - ta) * 30);
 

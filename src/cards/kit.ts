@@ -6,11 +6,8 @@ import type { FaceContext } from './types';
 export const FACE_W = 1200;
 export const FACE_H = 1600;
 export const PAD = 72;
-// The first family of each stack ships with the app (imported in renderer/main.tsx, OFL licensed),
-// so a video looks the same on any machine. The rest only covers glyphs those fonts lack.
-export const SANS = 'Figtree, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-/** Gelasio has the same metrics as Georgia. */
-export const SERIF = 'Gelasio, Georgia, "Times New Roman", serif';
+// Text fonts are chosen per project (engine/fonts.ts); the board's tiles are always monospace.
+// The first family of the stack ships with the app, the rest only covers glyphs it lacks.
 export const MONO = '"Cascadia Mono", Consolas, "Courier New", monospace';
 
 export { clamp01, easeInOutCubic, easeOutCubic, wrapLines };
@@ -67,8 +64,8 @@ export function mixHex(a: string, b: string, t: number): string {
   return `#${((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)}`;
 }
 
-/** Vertical theme gradient + header (brand, meta) + footer shared by most card types. */
-export function drawBase(fc: FaceContext, meta: string, opts: { gradient?: boolean; footer?: boolean } = {}): void {
+/** Vertical theme gradient + header (brand, card number) + footer shared by most card types. */
+export function drawBase(fc: FaceContext, opts: { gradient?: boolean; footer?: boolean } = {}): void {
   const { ctx, w, h, theme } = fc;
   if (opts.gradient !== false) {
     const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -79,25 +76,26 @@ export function drawBase(fc: FaceContext, meta: string, opts: { gradient?: boole
     ctx.fillStyle = theme.top;
   }
   ctx.fillRect(0, 0, w, h);
-  drawChrome(fc, meta, 1, opts.footer !== false);
+  drawChrome(fc, 1, opts.footer !== false);
 }
 
-export function drawChrome(fc: FaceContext, meta: string, alpha = 1, footer = true): void {
+export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   const { ctx, w, h, theme } = fc;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = theme.ink;
-  ctx.font = `600 32px ${SANS}`;
+  ctx.font = fc.type.body(600, 32);
   ctx.fillText(ellipsize(ctx, fc.brand, (w - PAD * 2) * 0.4), PAD, 100);
   ctx.textAlign = 'right';
   ctx.fillStyle = theme.muted;
-  ctx.font = `500 30px ${SANS}`;
-  ctx.fillText(ellipsize(ctx, meta || `${fc.index + 1}/${fc.total}`, (w - PAD * 2) * 0.52), w - PAD, 100);
+  ctx.font = fc.type.body(500, 30);
+  // the number is the card's place in the video; it is not typed by hand
+  ctx.fillText(`${fc.index + 1}/${fc.total}`, w - PAD, 100);
   if (footer) {
     ctx.textAlign = 'left';
-    ctx.font = `500 28px ${SANS}`;
+    ctx.font = fc.type.body(500, 28);
     ctx.fillText(ellipsize(ctx, `${fc.brand} · case study`, w - PAD * 2), PAD, h - 70);
   }
   ctx.restore();

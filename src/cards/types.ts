@@ -1,3 +1,4 @@
+import type { Typeface } from '../engine/fonts';
 import type { Caption, FaceTheme } from '../engine/types';
 
 /** Everything a card face needs to draw itself at local time `t`. */
@@ -6,6 +7,8 @@ export interface FaceContext {
   w: number;
   h: number;
   theme: FaceTheme;
+  /** The project's fonts and text size. */
+  type: Typeface;
   brand: string;
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;
@@ -36,8 +39,8 @@ export interface FieldLayout {
   section?: string;
   /** Short help shown under the field. */
   hint?: string;
-  /** Neighbouring fields with the same `fold` share one collapsed block. */
-  fold?: string;
+  /** Neighbouring fields with the same `block` share one titled block. */
+  block?: string;
   showIf?: (data: Record<string, unknown>) => boolean;
 }
 
@@ -46,7 +49,7 @@ export interface StickerSpec<D> {
   rect(data: D): { x: number; y: number; w: number; h: number };
   radius: number;
   /** Draw the sticker art into a canvas of the rect's size. */
-  draw(ctx: CanvasRenderingContext2D, w: number, h: number, data: D, theme: FaceTheme): void;
+  draw(ctx: CanvasRenderingContext2D, w: number, h: number, data: D, theme: FaceTheme, type: Typeface): void;
   /** Local time the peel starts, and how long it takes. */
   start: number;
   duration: number;

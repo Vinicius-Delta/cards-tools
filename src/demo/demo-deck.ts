@@ -1,4 +1,5 @@
 import { getCardType } from '../cards';
+import { DEFAULT_FONTS } from '../engine/fonts';
 import { EDITORIAL_THEME, toDeckSpec, type Project, type ProjectCard } from '../project/schema';
 
 const card = (
@@ -20,13 +21,14 @@ export const DEMO_PROJECT: Project = {
   name: 'Orbit (demo)',
   format: '9:16',
   theme: EDITORIAL_THEME,
+  fonts: DEFAULT_FONTS,
   header: { brand: 'cards.demo', suffix: '2026' },
   intro: { kicker: 'Case study', headline: 'Orbit, a year of shipping, in 7 cards.' },
   cards: [
     card(
       'd1', 'statement',
-      { title: '2 of 5', body: 'of the screens in Orbit were designed straight in code.', meta: 'The problem · 1/7' },
-      'paper',
+      { title: '2 of 5', body: 'of the screens in Orbit were designed straight in code.' },
+      'color 1',
       { label: 'The problem', pattern: 'grid' },
       { kicker: 'The problem', line: 'Handoff cost more than the design.' },
       'flip',
@@ -35,7 +37,6 @@ export const DEMO_PROJECT: Project = {
       'd2', 'chips',
       {
         title: 'Four tools replaced eleven',
-        meta: 'The stack · 2/7',
         chips: [
           { label: 'React', count: 42 },
           { label: 'TypeScript', count: 38 },
@@ -47,7 +48,7 @@ export const DEMO_PROJECT: Project = {
         slotsLabel: 'Retired',
         slots: ['Figma', 'Notion', 'Zeplin', 'Jira'],
       },
-      'sage',
+      'color 2',
       { label: 'The stack', pattern: 'circles' },
       { kicker: 'The stack', line: 'Four tools replaced eleven.' },
       'swipe',
@@ -56,11 +57,10 @@ export const DEMO_PROJECT: Project = {
       'd3', 'device-mock',
       {
         title: 'First launch to first value',
-        meta: 'The idea · 3/7',
         device: 'phone',
         stat: { value: 58, suffix: 's', label: 'to first value' },
       },
-      'amber',
+      'color 3',
       { label: 'The idea', pattern: 'grid' },
       { kicker: 'The idea', line: 'Work anywhere, sync later.' },
       'swipe',
@@ -72,9 +72,8 @@ export const DEMO_PROJECT: Project = {
         label: 'RARE',
         ring: 'ONE IN SIXTEEN',
         sub: 'Top 6% of the testers',
-        meta: 'The proof · 4/7',
       },
-      'ink',
+      'color 4',
       { label: 'The proof', pattern: 'circles' },
       { kicker: 'The proof', line: 'Retention beat the target.' },
       'flip',
@@ -83,7 +82,6 @@ export const DEMO_PROJECT: Project = {
       'd5', 'board',
       {
         title: 'Six weeks, start to beta',
-        meta: 'The timeline · 5/7',
         rows: [
           { left: 'WEEK 1', right: 'SKETCH' },
           { left: 'WEEK 2', right: 'PROTOTYPE' },
@@ -91,7 +89,7 @@ export const DEMO_PROJECT: Project = {
           { left: 'WEEK 6', right: 'PUBLIC BETA' },
         ],
       },
-      'lilac',
+      'color 5',
       { label: 'The timeline', pattern: 'grid' },
       { kicker: 'The timeline', line: 'Six weeks, start to beta.' },
       'swipe',
@@ -100,12 +98,11 @@ export const DEMO_PROJECT: Project = {
       'd6', 'device-mock',
       {
         title: 'Built to be used and shown',
-        meta: 'The edge · 6/7',
         device: 'browser',
         url: 'orbit.example.com/app',
         stat: { value: 3, suffix: 'x', label: 'faster than the old flow' },
       },
-      'sand',
+      'color 1',
       { label: 'The edge', pattern: 'circles' },
       { kicker: 'The edge', line: 'Small team, loud results.' },
       'flip',
@@ -117,10 +114,9 @@ export const DEMO_PROJECT: Project = {
         title: 'The Experimenter, rising.',
         tagline: 'Built to be used and shown.',
         items: ['Product design', 'Prototyping', 'Front-end'],
-        meta: 'The result · 7/7',
         accent: '#d8668a',
       },
-      'dusk',
+      'color 4',
       { label: 'The result', pattern: 'grid' },
       { kicker: 'The result', line: 'You can try it today.' },
       'swipe',

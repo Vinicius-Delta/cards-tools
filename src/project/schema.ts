@@ -1,8 +1,9 @@
 import { CARD_TYPES, getCardType } from '../cards';
 import type { Field } from '../cards/types';
 import type { CardSpec, Caption, DeckSpec, FaceTheme, Format, TransitionKind } from '../engine/types';
+import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
 import { isHex } from './color';
-import { deriveTheme } from './theme';
+import { deriveTheme, THEME_PRESETS } from './theme';
 
 /** What is saved in `project.json`. Card data may reference images as `assets/<file>`. */
 export interface ProjectCard {
@@ -31,8 +32,8 @@ export interface Carried {
 export interface ProjectTheme {
   background: string;
   palettes: Record<string, FaceTheme>;
-  /** Five main colors; when set, `background` and `palettes` are derived from them. */
-  colors?: string[];
+  /** The five main colors; `background` and `palettes` are derived from them. */
+  colors: string[];
 }
 
 /** Switches the project to five main colors. Cards keep their position in the list of color sets. */
@@ -49,6 +50,7 @@ export interface Project {
   name: string;
   format: Format;
   theme: ProjectTheme;
+  fonts: Fonts;
   header: DeckSpec['header'];
   intro: DeckSpec['intro'];
   outro: DeckSpec['outro'];
@@ -57,19 +59,29 @@ export interface Project {
 
 export const ASSET_PREFIX = 'assets/';
 
-/** The "editorial beige" preset: warm paper page with the reference deck's card colours. */
-export const EDITORIAL_THEME: ProjectTheme = {
-  background: '#e7e4df',
-  palettes: {
-    paper: { top: '#f6f4f0', bottom: '#ebe7e0', ink: '#262523', muted: '#6f6a63' },
-    sage: { top: '#a9b98c', bottom: '#8fa46f', ink: '#20261a', muted: '#3f4a32' },
-    amber: { top: '#e9c98e', bottom: '#dfae6c', ink: '#2e2210', muted: '#5a4524' },
-    ink: { top: '#2a2a2c', bottom: '#1c1c1e', ink: '#f4f2ee', muted: '#b9b5ad' },
-    lilac: { top: '#b4a6dc', bottom: '#9f8fd0', ink: '#1d1633', muted: '#3b3060' },
-    sand: { top: '#e3ded6', bottom: '#d6d0c6', ink: '#262523', muted: '#5f5a52' },
-    dusk: { top: '#e6a28f', bottom: '#2f4f58', ink: '#ffffff', muted: '#e9ddf0' },
-  },
+const EDITORIAL = THEME_PRESETS[0].colors;
+
+const themeOf = (colors: string[]): ProjectTheme => {
+  const { background, palettes } = deriveTheme(colors);
+  return { background, palettes, colors: [...colors] };
 };
+
+/** The default theme: warm paper page with the reference deck's card colours. */
+export const EDITORIAL_THEME: ProjectTheme = themeOf(EDITORIAL);
+
+/**
+ * Five base colors for a project saved with hand-made color sets (there is no editor for those any
+ * more): its page color and the next four card colors, or the default theme if it was never changed.
+ */
+function baseColorsOf(background: unknown, palettes: Record<string, unknown>): string[] {
+  const sets = Object.values(palettes).map((p) => (isObj(p) ? p.top : undefined));
+  // the first version's default sets
+  if (background === '#e7e4df' && sets[1] === '#a9b98c') return EDITORIAL;
+  return EDITORIAL.map((def, i) => {
+    const c = i === 0 ? background : sets[i];
+    return isHex(c) ? c.toLowerCase() : def;
+  });
+}
 
 let idCounter = 0;
 export function uid(): string {
@@ -117,6 +129,7 @@ export function blankProject(): Project {
     name: 'Untitled project',
     format: '9:16',
     theme: structuredClone(EDITORIAL_THEME),
+    fonts: { ...DEFAULT_FONTS },
     header: { brand: 'my.project', suffix: String(new Date().getFullYear()) },
     intro: { kicker: 'Case study', headline: 'My project, in a few cards.' },
     outro: { headline: 'My project, in a few cards.', lead: 'See the whole project', url: 'example.com', hold: 2.6 },
@@ -164,7 +177,7 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
   return {
     type: c.type,
     data,
-    theme: p.theme.palettes[c.palette] ?? Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes.paper,
+    theme: p.theme.palettes[c.palette] ?? Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes['color 1'],
     back: c.back,
     caption: c.caption,
     transition: c.transition,
@@ -179,7 +192,8 @@ export const shownCards = (p: Project): ProjectCard[] => p.cards.filter((c) => !
 export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefined = () => undefined): DeckSpec {
   return {
     background: p.theme.background,
-    shell: p.theme.colors ? deriveTheme(p.theme.colors).shell : undefined,
+    shell: deriveTheme(p.theme.colors).shell,
+    fonts: p.fonts,
     header: p.header,
     intro: p.intro,
     outro: p.outro,
@@ -236,7 +250,7 @@ export function parseProject(json: unknown): Project {
   if (json.version !== 1) throw new Error(`Unsupported project version: ${String(json.version)}`);
   const base = blankProject();
   const theme = isObj(json.theme) ? json.theme : {};
-  const palettes = isObj(theme.palettes) && Object.keys(theme.palettes).length ? (theme.palettes as Record<string, FaceTheme>) : base.theme.palettes;
+  const oldSets = isObj(theme.palettes) ? theme.palettes : {};
   const cardsIn = Array.isArray(json.cards) ? json.cards : [];
   const cards = cardsIn.map((c, i): ProjectCard => {
     if (!isObj(c) || typeof c.type !== 'string') throw new Error(`Card ${i + 1} has no type`);
@@ -246,7 +260,7 @@ export function parseProject(json: unknown): Project {
       id: typeof c.id === 'string' ? c.id : uid(),
       type: c.type,
       data: sanitizeData(type, isObj(c.data) ? c.data : {}),
-      palette: typeof c.palette === 'string' ? c.palette : Object.keys(palettes)[0],
+      palette: typeof c.palette === 'string' ? c.palette : '',
       back: {
         label: isObj(c.back) && typeof c.back.label === 'string' ? c.back.label : type.label,
         pattern: isObj(c.back) && c.back.pattern === 'circles' ? 'circles' : 'grid',
@@ -262,18 +276,19 @@ export function parseProject(json: unknown): Project {
     };
   });
   // the five colors are the source of truth: what they derive replaces whatever was stored
-  const colors = Array.isArray(theme.colors) && theme.colors.length === 5 && theme.colors.every(isHex) ? (theme.colors as string[]) : undefined;
-  const derived = colors && deriveTheme(colors);
-  return {
+  const saved = Array.isArray(theme.colors) && theme.colors.length === 5 && theme.colors.every(isHex) ? (theme.colors as string[]) : undefined;
+  const out: Project = {
     version: 1,
     name: typeof json.name === 'string' ? json.name : base.name,
     format: json.format === '16:9' ? '16:9' : '9:16',
-    theme: derived
-      ? { background: derived.background, palettes: derived.palettes, colors }
-      : { background: typeof theme.background === 'string' ? theme.background : base.theme.background, palettes },
+    theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors },
+    fonts: parseFonts(json.fonts),
     header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
     intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hidden: json.intro.hidden === true } : base.intro,
     outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hidden: json.outro.hidden === true } : base.outro,
     cards,
   };
+  // puts every card on one of the five derived sets, by its position among the old ones
+  applyColors(out, saved ?? (Object.keys(oldSets).length ? baseColorsOf(theme.background, oldSets) : base.theme.colors));
+  return out;
 }

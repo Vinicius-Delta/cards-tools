@@ -1,3 +1,5 @@
+import type { Fonts } from './fonts';
+
 export type Format = '9:16' | '16:9';
 
 export const FORMAT_SIZE: Record<Format, { width: number; height: number }> = {
@@ -71,6 +73,8 @@ export interface DeckSpec {
   background?: string;
   /** Page text colors; when absent they follow the background's brightness. */
   shell?: ShellColors;
+  /** Title and body fonts and text size; the default set when absent. */
+  fonts?: Fonts;
   header: { brand: string; suffix: string };
   intro: Opening;
   cards: CardSpec[];

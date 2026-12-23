@@ -5,6 +5,7 @@ import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
 import { FACE_H, FACE_W, drawBack, makeFaceCanvas, toTexture } from './faces';
 import { CARD_H, CARD_W, FOV, computeLayout, groundZ } from './layout';
+import { typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
 import type { DeckSpec } from './types';
@@ -39,6 +40,7 @@ export class DeckScene {
   private readonly cards: Card[];
   private readonly faces: Face[];
   private readonly overlay = new Overlay();
+  private readonly type: Typeface;
   private timeline!: Timeline;
   private width = 0;
   private height = 0;
@@ -51,6 +53,9 @@ export class DeckScene {
     const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
     this.scene.background = new THREE.Color(bg);
     this.overlay.colors = spec.shell ?? (luminance(bg) < 0.45 ? DARK_SHELL : LIGHT_SHELL);
+
+    this.type = typeface(spec.fonts);
+    this.overlay.type = this.type;
 
     this.faces = spec.cards.map((c) => {
       const type = getCardType(c.type);
@@ -69,7 +74,7 @@ export class DeckScene {
         sc.width = rect.w;
         sc.height = rect.h;
         const sctx = sc.getContext('2d')!;
-        sp.draw(sctx, rect.w, rect.h, face.data, c.theme);
+        sp.draw(sctx, rect.w, rect.h, face.data, c.theme, this.type);
         const tex = new THREE.CanvasTexture(sc);
         tex.colorSpace = THREE.NoColorSpace;
         tex.anisotropy = maxAniso;
@@ -83,7 +88,7 @@ export class DeckScene {
         radius: 0.2,
         depth: 0.07,
         front: face.tex,
-        backOverlay: drawBack(c.back, maxAniso, `${spec.header.brand} ${spec.header.suffix}`.trim()),
+        backOverlay: drawBack(c.back, maxAniso, `${spec.header.brand} ${spec.header.suffix}`.trim(), this.type),
         sticker,
       });
       this.scene.add(card.group);
@@ -196,7 +201,7 @@ export class DeckScene {
       const { ctx } = f;
       ctx.reset();
       f.type.draw(
-        { ctx, w: FACE_W, h: FACE_H, theme: this.spec.cards[i].theme, brand: this.spec.header.brand, index: i, total: this.faces.length },
+        { ctx, w: FACE_W, h: FACE_H, theme: this.spec.cards[i].theme, type: this.type, brand: this.spec.header.brand, index: i, total: this.faces.length },
         f.data,
         f.prepared,
         key,
