@@ -24,6 +24,7 @@ export function DeckList({
   onSelect,
   edit,
   addCard,
+  onFromText,
   onRetype,
 }: {
   project: Project;
@@ -31,6 +32,7 @@ export function DeckList({
   onSelect: (s: Selection) => void;
   edit: Edit;
   addCard: (typeId: string, palette: string) => void;
+  onFromText: () => void;
   onRetype: (cardId: string, typeId: string) => void;
 }): React.JSX.Element {
   const [menu, setMenu] = useState<MenuAt | null>(null);
@@ -151,7 +153,7 @@ export function DeckList({
           onToggle={() => edit((d) => (d.outro.hidden = !d.outro.hidden))}
         />
       </div>
-      <AddCard project={project} at={addAt} onAdd={addCard} />
+      <AddCard project={project} at={addAt} onAdd={addCard} onFromText={onFromText} />
       {menu ? <CardMenu project={project} at={menu} edit={edit} onRetype={onRetype} onClose={() => setMenu(null)} /> : null}
     </div>
   );

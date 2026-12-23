@@ -101,7 +101,38 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .headerfields { display: grid; grid-template-columns: 1fr 64px; gap: 6px; }
 
 /* new card: thumbnails popping out of the button */
-.addcard { margin: 10px 12px 0; width: calc(100% - 24px); padding: 7px; font-weight: 600; background: #3a3b42; }
+.addsplit { display: flex; gap: 2px; margin: 10px 12px 0; }
+.addcard { flex: 1; padding: 7px; font-weight: 600; background: #3a3b42; border-radius: 6px 0 0 6px; }
+.addmore { width: 36px; padding: 0; background: #3a3b42; border-radius: 0 6px 6px 0; }
+.addmenu { position: fixed; z-index: 9; width: 228px; padding: 6px; background: #2a2b30; border: 1px solid #45464e; border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: fade 120ms ease; }
+.addmenu button { display: block; width: 100%; padding: 8px 10px; border-color: transparent; background: none; text-align: left; }
+.addmenu button:hover:not(:disabled), .addmenu button:focus-visible { background: #3a3b42; }
+.addmenu small { display: block; color: var(--muted); font-size: 12px; }
+.addmenu kbd, .paste code { font: 11px ui-monospace, Consolas, monospace; color: var(--text, #fff); background: rgba(255, 255, 255, 0.09); border-radius: 4px; padding: 1px 5px; }
+
+/* "Paste text": the words on the left, the cards they make on the right */
+.modal .box.paste { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(1180px, calc(100vw - 48px)); height: min(780px, calc(100vh - 48px)); padding: 0; overflow: hidden; border-radius: 14px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); animation: fade 160ms ease; }
+.paste header { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.paste h3 { margin: 0; font-size: 17px; }
+.paste-body { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.paste-in { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 16px 18px; border-right: 1px solid var(--line); }
+.paste-in label, .paste-in > b, .paste-out > b { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.paste-in textarea { flex: 1; min-height: 100px; resize: none; padding: 12px; font: 13px/1.55 ui-monospace, Consolas, monospace; }
+.paste dl { display: grid; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.paste dl div { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: center; }
+.paste dd { margin: 0; }
+.paste-out { min-height: 0; overflow: auto; padding: 16px 20px; }
+.paste-out ul { display: grid; grid-template-columns: repeat(auto-fill, 186px); justify-content: center; gap: 16px 22px; margin: 12px 0 0; padding: 0; list-style: none; }
+.paste-out ul.wide { grid-template-columns: repeat(auto-fill, 260px); }
+.paste-out li img, .paste-out li i { display: block; width: 100%; aspect-ratio: 3 / 4; margin-bottom: 7px; border-radius: 10px; background: #2c2d33; }
+.paste-out ul.wide li img, .paste-out ul.wide li i { aspect-ratio: 3 / 2; }
+.paste-out li span { display: block; font-size: 12.5px; }
+.paste-out li small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.paste-out p { color: var(--muted); }
+.paste footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.paste footer small { margin-right: auto; color: var(--muted); font-size: 12.5px; }
+.paste footer .seg { grid-template-columns: 1fr 1fr; }
+.paste footer .seg button { padding: 6px 12px; font-size: 13px; }
 .gallery { position: fixed; z-index: 5; padding: 12px; background: #2a2b30; border: 1px solid #45464e; border-radius: 11px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); transform-origin: left bottom; animation: appear 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .gallery::before { content: ''; position: absolute; left: -6px; bottom: 22px; width: 10px; height: 10px; background: #2a2b30; border-left: 1px solid #45464e; border-bottom: 1px solid #45464e; transform: rotate(45deg); }
 .gallery > b, .cardmenu > b { display: block; font-size: 13px; margin-bottom: 10px; }

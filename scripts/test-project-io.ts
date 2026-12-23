@@ -9,6 +9,7 @@ import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
 import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { retype } from '../src/project/retype';
+import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
@@ -255,6 +256,44 @@ try {
   assert.equal(toDeckSpec(set2).fonts, set2.fonts);
   assert.equal(typeface(DEFAULT_FONTS).title(700, 128), '700 128px "Figtree", "Segoe UI", "Helvetica Neue", Arial, sans-serif');
   assert.ok(typeface(set2.fonts).title(700, 100).startsWith('400 100px "Gloock"'), 'no faked bold');
+  // text to cards: the sample of the dialog, long lists and paragraphs, and lines that must stay text
+  const drafts = cardsFromText(
+    'Orbit 2.0\nA faster way to ship, rebuilt from the ground up.\n\nWhat changed\n1. Offline mode\n2. 2-second sync\n3. New shortcuts\n\n58% less time to first value\n\nBuilt with\nReact, TypeScript, Three.js, Electron\n\n# Before you upgrade\n- a\n- b\n- c\n- d\n- e\n- f',
+  );
+  assert.deepEqual(
+    drafts.map((d) => [d.type, d.blocks.join(), d.part?.join('/')]),
+    [
+      ['statement', 'title,text', undefined],
+      ['checklist', 'title,checklist,stat', undefined],
+      ['chips', 'title,chips', undefined],
+      ['checklist', 'title,checklist', '1/2'],
+      ['checklist', 'title,checklist', '2/2'],
+    ],
+  );
+  assert.deepEqual(drafts[1].data, { title: 'What changed', listStyle: 'numbered', checks: ['Offline mode', '2-second sync', 'New shortcuts'], stat: { value: 58, suffix: '%', label: 'less time to first value' } });
+  assert.deepEqual(drafts[4].data, { title: 'Before you upgrade', listStyle: 'plain', checks: ['d', 'e', 'f'] });
+  const numbered = cardsFromText(Array.from({ length: 7 }, (_, i) => `${i + 1}. item ${i + 1}`).join('\n'));
+  assert.deepEqual(numbered.map((d) => [(d.data.checks as string[]).length, d.data.checkStart]), [[4, undefined], [3, 5]]);
+  assert.equal(cardsFromText('[ ] one\n[x] two')[0].data.listStyle, 'checkbox');
+  const long = cardsFromText(`Story\n${'This sentence is part of a long paragraph. '.repeat(14)}`);
+  assert.ok(long.length > 1 && long.every((d) => d.data.title === 'Story' && (d.data.body as string).length <= 240));
+  assert.equal(long.map((d) => d.data.body).join(' '), 'This sentence is part of a long paragraph. '.repeat(14).trim());
+  // a wrapped sentence, a decade and an ordinary sentence are body text
+  assert.deepEqual(cardsFromText('We measured the whole flow again and we cut the time by\n40% over the last year.').map((d) => d.blocks.join()), ['text']);
+  assert.deepEqual(cardsFromText('It began in the\n\n1990s as a side project.').map((d) => d.blocks.join()), ['title,text']);
+  assert.deepEqual(cardsFromText('Thanks\n\nSee you soon').map((d) => [d.data.title, d.data.body]), [['Thanks', 'See you soon']]);
+  assert.deepEqual(cardsFromText('One\n\n---\n\nTwo').map((d) => d.data.title), ['One', 'Two']);
+  assert.deepEqual(cardsFromText('A short start of\na wrapped sentence.').map((d) => d.blocks.join()), ['text']);
+  // a wide card holds less under its headline: the list moves on rather than cut the text
+  const dense = `Plan\n${'A sentence that takes some room on the card. '.repeat(4)}\n\n- a\n- b\n- c\n- d\n- e`;
+  assert.deepEqual(cardsFromText(dense).map((d) => d.blocks.join()), ['title,text,checklist']);
+  assert.deepEqual(cardsFromText(dense, '16:9').map((d) => d.blocks.join()), ['title,text', 'title,checklist']);
+  assert.deepEqual(cardsFromText('  \n\n'), []);
+  const made = blankProject();
+  made.cards = drafts.map((d, i) => draftCard(d, Object.keys(made.theme.palettes), i));
+  assert.deepEqual(parseProject(JSON.parse(JSON.stringify(made))).cards.map((c) => c.data.checkStart), [undefined, undefined, undefined, undefined, undefined]);
+  made.cards = numbered.map((d, i) => draftCard(d, Object.keys(made.theme.palettes), i));
+  assert.equal(parseProject(JSON.parse(JSON.stringify(made))).cards[1].data.checkStart, 5, 'kept on save and open');
   console.log('project io + schema + retype + timeline + theme: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

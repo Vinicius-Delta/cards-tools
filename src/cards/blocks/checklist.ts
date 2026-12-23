@@ -63,7 +63,8 @@ export const checklist: SmallBlock = {
         ctx.fillStyle = theme.top;
         ctx.font = fc.type.body(700, 62 * s);
         ctx.textAlign = 'center';
-        ctx.fillText(String(i + 1), col.x + r, cy + 22 * s);
+        // a long list that runs over two cards goes on counting
+        ctx.fillText(String((d.checkStart ?? 1) + i), col.x + r, cy + 22 * s);
         ctx.textAlign = 'left';
       } else if (ticks) {
         const box = 72 * s;

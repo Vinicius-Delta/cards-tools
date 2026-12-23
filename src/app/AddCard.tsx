@@ -4,12 +4,27 @@ import type { Project } from '../project/schema';
 import { FieldContext } from './Fields';
 import { TEMPLATE_LIST, TemplateGrid, useTemplatePics } from './TemplateGrid';
 
+export const PASTE_KEYS = navigator.platform.startsWith('Mac') ? '⌘V' : 'Ctrl+V';
+
 /**
  * "+ Add card": a popover with one thumbnail per template, drawn in the theme's colors. The card is
- * added with the color of the thumbnail that was picked.
+ * added with the color of the thumbnail that was picked. The arrow beside it offers the other way
+ * in: several cards from a text.
  */
-export function AddCard({ project, at, onAdd }: { project: Project; at: number; onAdd: (typeId: string, palette: string) => void }): React.JSX.Element {
+export function AddCard({
+  project,
+  at,
+  onAdd,
+  onFromText,
+}: {
+  project: Project;
+  at: number;
+  onAdd: (typeId: string, palette: string) => void;
+  onFromText: () => void;
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<{ left: number; bottom: number; focus: boolean } | null>(null);
+  const arrow = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const byKeyboard = useRef(false);
 
@@ -19,7 +34,7 @@ export function AddCard({ project, at, onAdd }: { project: Project; at: number; 
   };
 
   return (
-    <>
+    <div className="addsplit">
       <button
         ref={button}
         type="button"
@@ -28,13 +43,120 @@ export function AddCard({ project, at, onAdd }: { project: Project; at: number; 
         aria-expanded={open}
         onClick={(e) => {
           byKeyboard.current = e.detail === 0;
+          setMenu(null);
           setOpen(!open);
         }}
       >
         + Add card
       </button>
+      <button
+        ref={arrow}
+        type="button"
+        className="addmore"
+        aria-label="More ways to add"
+        title={`More ways to add (${PASTE_KEYS} turns copied text into cards)`}
+        aria-haspopup="menu"
+        aria-expanded={!!menu}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setOpen(false);
+          setMenu(menu ? null : { left: Math.max(8, r.right - 200), bottom: window.innerHeight - r.top + 6, focus: e.detail === 0 });
+        }}
+      >
+        ▾
+      </button>
+      {menu ? (
+        <AddMenu
+          place={menu}
+          arrow={arrow}
+          onClose={(refocus) => {
+            setMenu(null);
+            if (refocus) arrow.current?.focus();
+          }}
+          onOne={(byKey) => {
+            setMenu(null);
+            byKeyboard.current = byKey;
+            setOpen(true);
+          }}
+          onFromText={() => {
+            setMenu(null);
+            onFromText();
+          }}
+        />
+      ) : null}
       {open ? <Gallery project={project} at={at} button={button} focus={byKeyboard.current} onAdd={onAdd} onClose={close} /> : null}
-    </>
+    </div>
+  );
+}
+
+function AddMenu({
+  place,
+  arrow,
+  onClose,
+  onOne,
+  onFromText,
+}: {
+  place: { left: number; bottom: number; focus: boolean };
+  arrow: React.RefObject<HTMLButtonElement | null>;
+  onClose: (refocus: boolean) => void;
+  onOne: (byKeyboard: boolean) => void;
+  onFromText: () => void;
+}): React.JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useEffect(() => {
+    if (place.focus) box.current?.querySelector('button')?.focus();
+  }, [place.focus]);
+
+  useEffect(() => {
+    const outside = (e: PointerEvent): void => {
+      const n = e.target as Node;
+      if (!box.current?.contains(n) && !arrow.current?.contains(n)) close.current(false);
+    };
+    const away = (): void => close.current(false);
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('resize', away);
+    // pasting with the menu open goes straight to the dialog
+    window.addEventListener('paste', away);
+    return () => {
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('resize', away);
+      window.removeEventListener('paste', away);
+    };
+  }, [arrow]);
+
+  return (
+    <div
+      ref={box}
+      className="addmenu"
+      role="menu"
+      style={{ left: place.left, bottom: place.bottom }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose(true);
+        const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        const all = [...e.currentTarget.querySelectorAll('button')];
+        all[(all.indexOf(document.activeElement as HTMLButtonElement) + d + all.length) % all.length]?.focus();
+      }}
+      onBlur={(e) => {
+        const next = e.relatedTarget as Node | null;
+        if (next && !e.currentTarget.contains(next) && next !== arrow.current) onClose(false);
+      }}
+    >
+      <button type="button" role="menuitem" onClick={(e) => onOne(e.detail === 0)}>
+        One card
+        <small>Pick a template</small>
+      </button>
+      <button type="button" role="menuitem" onClick={onFromText}>
+        From text…
+        <small>
+          Several cards at once · <kbd>{PASTE_KEYS}</kbd>
+        </small>
+      </button>
+    </div>
   );
 }
 
@@ -77,7 +199,7 @@ function Gallery({
 
   useLayoutEffect(() => {
     if (!button.current) return;
-    const r = button.current.getBoundingClientRect();
+    const r = (button.current.parentElement ?? button.current).getBoundingClientRect();
     setPlace({ left: r.right + 18, bottom: Math.max(10, window.innerHeight - r.bottom - 12) });
     if (focus) pop.current?.querySelector('button')?.focus();
   }, [button, focus]);

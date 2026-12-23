@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { cardTypeName } from '../cards';
+import { PasteText, type PasteMode } from './PasteText';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
 import { retype, type Retype } from '../project/retype';
-import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project } from '../project/schema';
+import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
 import { PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
@@ -151,6 +152,33 @@ export function App(): React.JSX.Element {
     });
     select({ kind: 'card', id: card.id });
   };
+
+  // ---- cards from a text -------------------------------------------------------------------------
+  /** The open "Paste text" dialog's starting text; null while it is closed. */
+  const [paste, setPaste] = useState<string | null>(null);
+
+  const createFromText = (cards: ProjectCard[], mode: PasteMode): void => {
+    setPaste(null);
+    edit((d) => {
+      if (mode === 'replace') d.cards = cards;
+      else d.cards.push(...cards);
+    });
+    select({ kind: 'card', id: cards[0].id });
+  };
+
+  useEffect(() => {
+    const fn = (e: ClipboardEvent): void => {
+      // a paste into a text box is that box's, and nothing opens over another dialog or popover
+      if (e.target instanceof HTMLElement && e.target.closest('textarea, input:not([type=range], [type=checkbox], [type=radio]), [contenteditable]')) return;
+      if (document.querySelector('.modal, .pop, .gallery, .cardmenu')) return;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (!text.trim()) return;
+      e.preventDefault();
+      setPaste(text);
+    };
+    window.addEventListener('paste', fn);
+    return () => window.removeEventListener('paste', fn);
+  }, []);
 
   const selectedIndex = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
   const videoCards = shownCards(project);
@@ -313,6 +341,11 @@ export function App(): React.JSX.Element {
       else if (e.ctrlKey || e.metaKey) e.preventDefault();
       return;
     }
+    if (paste !== null) {
+      // modal too, but its text box keeps the editing shortcuts
+      if (e.key === 'Escape') setPaste(null);
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
@@ -389,7 +422,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left">
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onRetype={changeType} />
+          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onRetype={changeType} />
         </aside>
 
         <main className="center">
@@ -431,6 +464,7 @@ export function App(): React.JSX.Element {
           ) : null}
         </aside>
 
+        {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createFromText} /> : null}
         {pending ? (
           <RetypeDialog
             change={pending}

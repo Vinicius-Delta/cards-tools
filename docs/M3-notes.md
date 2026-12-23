@@ -97,3 +97,7 @@ label and the back pattern option.
 - **One motion for the whole deck** (swipe, flip, deal, rise), in place of a choice per card.
 - **Ten themes**, each with a recommended font pair and its own back.
 - **`project.json` is version 2.** A version 1 project is converted on load (template blocks; the motion most of its cards used) and the old file is copied to `project.v1.json` before the first save. An earlier build cannot open version 2.
+
+## Cards from a text
+
+`src/project/from-text.ts` splits a pasted text into cards by rules only (no AI, nothing rewritten): a short line or `#` is a title, list lines a checklist, a leading measure ("58% …") a big number, a short comma list chips, `---` a new card. At most three blocks; wide cards hold less under the headline. The dialog (`src/app/PasteText.tsx`) previews the cards with the real renderer. It opens from the arrow beside "+ Add card" or with Ctrl+V outside a text box. A checklist item longer than one line is still cut with "…".
