@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ShellState } from './timeline';
+import type { ShellColors } from './types';
 
 const SANS = 'Figtree, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 
@@ -24,15 +25,6 @@ export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: num
  * Screen-space layer (header, captions, intro/outro text) drawn with Canvas2D and composited
  * over the 3D scene by a full-screen quad, so it ends up in exported frames too.
  */
-export interface ShellColors {
-  /** Brand name in the header. */
-  strong: string;
-  /** Caption line, headlines, CTA url. */
-  text: string;
-  /** Header suffix, kickers, CTA lead. */
-  muted: string;
-}
-
 export const LIGHT_SHELL: ShellColors = { strong: '#1f1e1c', text: '#2b2a28', muted: '#8a8680' };
 export const DARK_SHELL: ShellColors = { strong: '#f4f2ee', text: '#ecebe7', muted: '#9a968e' };
 

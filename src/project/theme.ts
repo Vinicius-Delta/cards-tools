@@ -1,0 +1,102 @@
+/**
+ * Five main colors → page background, card color sets and page text, all readable (WCAG AA).
+ * The five colors are stored as written; only the derived shades move when contrast needs it.
+ * Color 1 is the page; every color (1 included) also gives one card color set.
+ */
+import type { FaceTheme, ShellColors } from '../engine/types';
+import { contrast, fromOklch, mix, toOklch, withLightness } from './color';
+
+export const THEME_PRESETS: { name: string; colors: string[] }[] = [
+  { name: 'Editorial', colors: ['#e7e4df', '#a3b586', '#e4bd7c', '#262523', '#ab9cd6'] },
+  { name: 'Midnight', colors: ['#121318', '#2b2f45', '#6c5ce7', '#14b8a6', '#f4f1ea'] },
+  { name: 'Ocean', colors: ['#eaf2f4', '#0f4c5c', '#5fa8d3', '#bee9e8', '#f26a4b'] },
+  { name: 'Citrus', colors: ['#fbf7ec', '#f2c14e', '#e4572e', '#2e4a3b', '#a8c686'] },
+];
+
+/** Minimum for any text (AA, normal size). */
+export const AA = 4.5;
+/** Main text aims higher, which leaves room for the muted shade and the tinted chip fills. */
+const INK_TARGET = 7;
+/** The floor shadow darkens the page around the captions (see engine/deck.ts). */
+const SHADOW = { color: '#3a312a', opacity: 0.22 };
+const BLACK = '#000000';
+const WHITE = '#ffffff';
+
+/** True when dark text reads better than light text on `bg`. */
+const wantsDarkText = (bg: string): boolean => contrast(BLACK, bg) >= contrast(WHITE, bg);
+
+const lowest = (color: string, backgrounds: string[]): number => Math.min(...backgrounds.map((b) => contrast(color, b)));
+
+/** `color`, lightened or darkened just enough for `text` colors to reach `target` on it. */
+export function readableBackground(color: string, text: string[], target: number, dark: boolean, also: (bg: string) => string[] = () => []): string {
+  let l = toOklch(color).l;
+  let out = color.toLowerCase();
+  const fails = (bg: string): boolean => text.some((t) => lowest(t, [bg, ...also(bg)]) < target);
+  while (fails(out) && (dark ? l < 1 : l > 0)) {
+    l += dark ? 0.01 : -0.01;
+    out = withLightness(color, l);
+  }
+  return out;
+}
+
+/** A text shade in the hue of `source` that reaches `target` on every background. */
+function textShade(source: string, backgrounds: string[], start: number, target: number, dark: boolean): string {
+  const { c, h } = toOklch(source);
+  const chroma = Math.min(c, 0.07);
+  for (let l = start; dark ? l >= 0 : l <= 1; l += dark ? -0.01 : 0.01) {
+    const shade = fromOklch(l, chroma, h);
+    if (lowest(shade, backgrounds) >= target) return shade;
+  }
+  return dark ? BLACK : WHITE;
+}
+
+export interface CardColors extends FaceTheme {
+  aa: true;
+}
+
+export interface DerivedTheme {
+  background: string;
+  palettes: Record<string, CardColors>;
+  shell: ShellColors;
+  /** Per main color: the background shade had to move away from the color as written. */
+  adjusted: boolean[];
+}
+
+export const paletteName = (i: number): string => `color ${i + 1}`;
+
+export function deriveTheme(colors: string[]): DerivedTheme {
+  const adjusted: boolean[] = [];
+
+  const page = colors[0];
+  const pageDark = wantsDarkText(page);
+  const shaded = (bg: string): string[] => [mix(bg, SHADOW.color, SHADOW.opacity)];
+  const background = readableBackground(page, [pageDark ? BLACK : WHITE], 6, pageDark, shaded);
+  const behind = [background, ...shaded(background)];
+  const strong = textShade(page, behind, pageDark ? 0.24 : 0.97, INK_TARGET - 1, pageDark);
+  const shell: ShellColors = {
+    strong,
+    text: textShade(page, behind, pageDark ? 0.3 : 0.94, INK_TARGET - 1, pageDark),
+    muted: textShade(page, behind, pageDark ? 0.55 : 0.75, AA + 0.05, pageDark),
+  };
+
+  const palettes: Record<string, CardColors> = {};
+  colors.forEach((color, i) => {
+    const dark = wantsDarkText(color);
+    // the page color's card is lifted a little so it does not melt into the page
+    const base = i === 0 ? withLightness(color, toOklch(color).l + (toOklch(color).l > 0.9 ? -0.04 : 0.05)) : color.toLowerCase();
+    const top = readableBackground(base, [dark ? BLACK : WHITE], INK_TARGET + 0.5, dark);
+    // the gradient only moves away from the text color, so contrast never drops toward the bottom
+    const bottom = withLightness(top, toOklch(top).l + (dark ? 0.04 : -0.05));
+    const backgrounds = [top, bottom];
+    palettes[paletteName(i)] = {
+      top,
+      bottom,
+      ink: textShade(color, backgrounds, dark ? 0.27 : 0.97, INK_TARGET, dark),
+      muted: textShade(color, backgrounds, dark ? 0.5 : 0.82, AA + 0.05, dark),
+      aa: true,
+    };
+    adjusted.push((i === 0 ? background : top) !== color.toLowerCase());
+  });
+
+  return { background, palettes, shell, adjusted };
+}

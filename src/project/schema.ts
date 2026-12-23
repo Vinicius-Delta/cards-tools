@@ -1,6 +1,8 @@
 import { CARD_TYPES, getCardType } from '../cards';
 import type { Field } from '../cards/types';
 import type { CardSpec, Caption, DeckSpec, FaceTheme, Format, TransitionKind } from '../engine/types';
+import { isHex } from './color';
+import { deriveTheme } from './theme';
 
 /** What is saved in `project.json`. Card data may reference images as `assets/<file>`. */
 export interface ProjectCard {
@@ -27,6 +29,17 @@ export interface Carried {
 export interface ProjectTheme {
   background: string;
   palettes: Record<string, FaceTheme>;
+  /** Five main colors; when set, `background` and `palettes` are derived from them. */
+  colors?: string[];
+}
+
+/** Switches the project to five main colors. Cards keep their position in the list of color sets. */
+export function applyColors(p: Project, colors: string[]): void {
+  const before = Object.keys(p.theme.palettes);
+  const { background, palettes } = deriveTheme(colors);
+  const after = Object.keys(palettes);
+  for (const c of p.cards) if (!(c.palette in palettes)) c.palette = after[Math.max(0, before.indexOf(c.palette)) % after.length];
+  p.theme = { background, palettes, colors: [...colors] };
 }
 
 export interface Project {
@@ -147,6 +160,7 @@ export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefi
   const fallback = Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes.paper;
   return {
     background: p.theme.background,
+    shell: p.theme.colors ? deriveTheme(p.theme.colors).shell : undefined,
     header: p.header,
     intro: p.intro,
     outro: p.outro,
@@ -239,11 +253,16 @@ export function parseProject(json: unknown): Project {
       carried: parseCarried(c.carried),
     };
   });
+  // the five colors are the source of truth: what they derive replaces whatever was stored
+  const colors = Array.isArray(theme.colors) && theme.colors.length === 5 && theme.colors.every(isHex) ? (theme.colors as string[]) : undefined;
+  const derived = colors && deriveTheme(colors);
   return {
     version: 1,
     name: typeof json.name === 'string' ? json.name : base.name,
     format: json.format === '16:9' ? '16:9' : '9:16',
-    theme: { background: typeof theme.background === 'string' ? theme.background : base.theme.background, palettes },
+    theme: derived
+      ? { background: derived.background, palettes: derived.palettes, colors }
+      : { background: typeof theme.background === 'string' ? theme.background : base.theme.background, palettes },
     header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
     intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hidden: json.intro.hidden === true } : base.intro,
     outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hidden: json.outro.hidden === true } : base.outro,

@@ -50,7 +50,7 @@ export class DeckScene {
   ) {
     const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
     this.scene.background = new THREE.Color(bg);
-    this.overlay.colors = luminance(bg) < 0.45 ? DARK_SHELL : LIGHT_SHELL;
+    this.overlay.colors = spec.shell ?? (luminance(bg) < 0.45 ? DARK_SHELL : LIGHT_SHELL);
 
     this.faces = spec.cards.map((c) => {
       const type = getCardType(c.type);

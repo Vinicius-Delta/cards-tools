@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { CARD_TYPES, getCardType } from '../cards';
 import type { FaceTheme } from '../engine/types';
-import type { Project, ProjectCard } from '../project/schema';
+import { applyColors, type Project, type ProjectCard } from '../project/schema';
+import { ThemeColors, ThemePresets } from './ThemeColors';
 import { ColorRow, FieldEditor } from './Fields';
 
 export type Selection = { kind: 'deck' } | { kind: 'theme' } | { kind: 'intro' } | { kind: 'outro' } | { kind: 'card'; id: string };
@@ -340,7 +341,7 @@ export function ClosingInspector({ project, edit }: { project: Project; edit: Ed
 }
 
 // ---- right: theme -------------------------------------------------------------------------------
-const PALETTE_FIELDS: { key: keyof FaceTheme; label: string }[] = [
+const PALETTE_FIELDS: { key: 'top' | 'bottom' | 'ink' | 'muted'; label: string }[] = [
   { key: 'top', label: 'Top' },
   { key: 'bottom', label: 'Bottom' },
   { key: 'ink', label: 'Text' },
@@ -374,31 +375,48 @@ export function ThemeInspector({ project, edit }: { project: Project; edit: Edit
   return (
     <div className="inspector-body">
       <h2>Theme</h2>
-      <div className="section">Page</div>
-      <ColorRow label="Background" value={project.theme.background} onChange={(v) => edit((d) => (d.theme.background = v), 'bg')} />
-      <small className="hint">Header and caption text switch to light on a dark background.</small>
-      <div className="section">Card colors</div>
-      {names.map((n) => {
-        const p = project.theme.palettes[n];
-        return (
-          <fieldset className="group palette" key={n}>
-            <legend>
-              <span className="swatch" style={{ background: `linear-gradient(${p.top}, ${p.bottom})` }} />
-              <PaletteName name={n} onCommit={(to) => rename(n, to)} />
-              <small>{used(n)} card{used(n) === 1 ? '' : 's'}</small>
-              <button type="button" title="Delete palette (its cards move to the first one)" disabled={names.length < 2} onClick={() => remove(n)}>
-                ✕
-              </button>
-            </legend>
-            {PALETTE_FIELDS.map((f) => (
-              <ColorRow key={f.key} label={f.label} value={p[f.key]} onChange={(v) => edit((d) => (d.theme.palettes[n][f.key] = v), `pal:${n}:${f.key}`)} />
-            ))}
-          </fieldset>
-        );
-      })}
-      <button type="button" className="add" onClick={addPalette}>
-        + Add color set
-      </button>
+      <div className="section">Themes</div>
+      <ThemePresets project={project} onPick={(colors) => edit((d) => applyColors(d, colors))} />
+      {project.theme.colors ? (
+        <ThemeColors
+          project={project}
+          onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors!.map((c, j) => (j === i ? v : c))), `color:${i}`)}
+          onByHand={() =>
+            edit((d) => {
+              delete d.theme.colors;
+              for (const p of Object.values(d.theme.palettes)) delete p.aa;
+            })
+          }
+        />
+      ) : (
+        <>
+          <div className="section">Page</div>
+          <ColorRow label="Background" value={project.theme.background} onChange={(v) => edit((d) => (d.theme.background = v), 'bg')} />
+          <small className="hint">Header and caption text switch to light on a dark background.</small>
+          <div className="section">Card colors</div>
+          {names.map((n) => {
+            const p = project.theme.palettes[n];
+            return (
+              <fieldset className="group palette" key={n}>
+                <legend>
+                  <span className="swatch" style={{ background: `linear-gradient(${p.top}, ${p.bottom})` }} />
+                  <PaletteName name={n} onCommit={(to) => rename(n, to)} />
+                  <small>{used(n)} card{used(n) === 1 ? '' : 's'}</small>
+                  <button type="button" title="Delete palette (its cards move to the first one)" disabled={names.length < 2} onClick={() => remove(n)}>
+                    ✕
+                  </button>
+                </legend>
+                {PALETTE_FIELDS.map((f) => (
+                  <ColorRow key={f.key} label={f.label} value={p[f.key]} onChange={(v) => edit((d) => (d.theme.palettes[n][f.key] = v), `pal:${n}:${f.key}`)} />
+                ))}
+              </fieldset>
+            );
+          })}
+          <button type="button" className="add" onClick={addPalette}>
+            + Add color set
+          </button>
+        </>
+      )}
       <small className="hint">Fonts are built in: Figtree, Gelasio and Cascadia Mono.</small>
     </div>
   );

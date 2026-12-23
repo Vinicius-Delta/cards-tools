@@ -8,10 +8,13 @@ import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
 import { retype } from '../src/project/retype';
+import { contrast, mix } from '../src/project/color';
+import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
+import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
 import { computeLayout } from '../src/engine/layout';
 import { resolveTimelineSpec } from '../src/cards';
-import { blankProject, newCard, parseProject, toDeckSpec, usedAssets } from '../src/project/schema';
+import { applyColors, blankProject, newCard, parseProject, toDeckSpec, usedAssets } from '../src/project/schema';
 
 const getFresh = (type: string) => newCard(DEMO_PROJECT, type);
 
@@ -135,7 +138,40 @@ try {
   assert.equal(noOutro.duration, noOutro.holdEnd[noOutro.holdEnd.length - 1]);
   assert.equal(noOutro.shell(noOutro.duration).outro.headlineAlpha, 0);
   assert.equal(noOutro.shell(noOutro.duration).captions.at(-1)?.alpha, 1);
-  console.log('project io + schema + retype + timeline: ok');
+
+  // ---- five colors -> readable themes ---------------------------------------------------------
+  const random = rng(7);
+  const hex = () => `#${Math.floor(random() * 0x1000000).toString(16).padStart(6, '0')}`;
+  const sets = [
+    ...THEME_PRESETS.map((p) => p.colors),
+    ['#000000', '#ffffff', '#808080', '#ff0000', '#00ff00'],
+    ['#777777', '#767676', '#0000ff', '#ffff00', '#7f7f7f'],
+    ...Array.from({ length: 3000 }, () => [hex(), hex(), hex(), hex(), hex()]),
+  ];
+  for (const colors of sets) {
+    const t = deriveTheme(colors);
+    const shaded = mix(t.background, '#3a312a', 0.22);
+    for (const c of Object.values(t.shell)) for (const bg of [t.background, shaded]) assert.ok(contrast(c, bg) >= 4.5, `page ${colors}`);
+    for (const p of Object.values(t.palettes)) {
+      for (const bg of [p.top, p.bottom]) {
+        assert.ok(contrast(p.ink, bg) >= 4.5 && contrast(p.muted, bg) >= 4.5, `card ${colors}`);
+        assert.ok(contrast(p.ink, mix(bg, p.ink, 0.1)) >= 4.5, `chip ${colors}`);
+      }
+      const dark = contrast(p.ink, '#ffffff') > contrast(p.ink, '#000000');
+      const accent = readableBackground(colors[0], [p.ink, p.muted], 4.5, dark);
+      assert.ok(contrast(p.ink, accent) >= 4.5 && contrast(p.muted, accent) >= 4.5, `cover accent ${colors}`);
+    }
+  }
+  // applying a theme keeps every card on a color set, and the five colors survive a reload
+  const themed = structuredClone(DEMO_PROJECT);
+  applyColors(themed, THEME_PRESETS[1].colors);
+  assert.deepEqual(themed.cards.map((c) => c.palette), ['color 1', 'color 2', 'color 3', 'color 4', 'color 5', 'color 1', 'color 2']);
+  const stored = JSON.parse(JSON.stringify(themed));
+  stored.theme.palettes['color 1'].ink = '#777777'; // a hand edit does not override the derived shade
+  assert.deepEqual(parseProject(stored).theme, themed.theme);
+  assert.deepEqual(toDeckSpec(themed).shell, deriveTheme(THEME_PRESETS[1].colors).shell);
+  assert.equal(toDeckSpec(DEMO_PROJECT).shell, undefined, 'projects without five colors look as before');
+  console.log('project io + schema + retype + timeline + theme: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

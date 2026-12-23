@@ -12,6 +12,18 @@ export interface FaceTheme {
   bottom: string;
   ink: string;
   muted: string;
+  /** Derived from the five theme colors: card types keep their own colors readable against it. */
+  aa?: boolean;
+}
+
+/** Text drawn on the page itself (header, captions, opening and closing). */
+export interface ShellColors {
+  /** Brand name in the header. */
+  strong: string;
+  /** Caption line, headlines, CTA url. */
+  text: string;
+  /** Header suffix, kickers, CTA lead. */
+  muted: string;
 }
 
 export interface Caption {
@@ -57,6 +69,8 @@ export interface Closing {
 export interface DeckSpec {
   /** Page background (#rrggbb); the shell text color follows its brightness. */
   background?: string;
+  /** Page text colors; when absent they follow the background's brightness. */
+  shell?: ShellColors;
   header: { brand: string; suffix: string };
   intro: Opening;
   cards: CardSpec[];

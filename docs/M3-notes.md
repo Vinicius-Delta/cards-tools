@@ -35,6 +35,7 @@ Selecting a card seeks the preview to that card fully revealed and keeps followi
 - **History** (`src/app/history.ts`): undo/redo, typing in one field merges into one step (900 ms).
 - **Electron** (`electron/main.ts`, `project-io.ts`): open/save dialogs, project folder read/write (asset names validated, `project.json` written atomically), save dialog for MP4, last-project memory in userData.
 - **Theme**: page background plus any number of named card colour sets (top, bottom, text, muted). The header/caption text switches to light on dark backgrounds.
+- **Five colors** (`src/project/theme.ts`): four presets, or five colors of your own. Color 1 is the page and each color gives one card set; text and background shades are derived at 4.5:1 or better (covered by `npm run test:io`), and the cover card's middle gradient color is shaded the same way. "Edit color sets by hand" leaves this mode.
 
 ## Verified
 

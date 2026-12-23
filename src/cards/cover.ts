@@ -14,6 +14,8 @@ import {
   easeOutCubic,
   win,
 } from './kit';
+import { readableBackground } from '../project/theme';
+import { luminance } from '../project/color';
 
 export interface CoverData {
   kicker: string;
@@ -165,7 +167,9 @@ export const cover: CardType<CoverData> = {
     const { ctx, w, h, theme } = fc;
     const bg = ctx.createLinearGradient(0, 0, w * 0.25, h);
     bg.addColorStop(0, theme.top);
-    bg.addColorStop(0.52, d.accent);
+    // the middle stop sits behind the text: with a derived theme, shade it until the text reads
+    const lightBg = luminance(theme.ink) < luminance(theme.top);
+    bg.addColorStop(0.52, theme.aa ? readableBackground(d.accent, [theme.ink, theme.muted], 4.5, lightBg) : d.accent);
     bg.addColorStop(1, theme.bottom);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
