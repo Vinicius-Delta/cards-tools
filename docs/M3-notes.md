@@ -117,3 +117,7 @@ A project that has a folder is written 1.2 s after the last change, and before N
 ## Animated GIF
 
 A GIF in an image, full image or device field is decoded into frames when the deck is prepared (`src/cards/picture.ts`), and the frame shown depends only on the card's clock, so export matches the preview. It loops for as long as the card is on screen; the card holds long enough for one loop, up to 8 s. Frames are shrunk to at most 1200 px. Thumbnails show the first frame.
+
+## Wide videos (16:9)
+
+The resting card is set to the right and takes about 60% of the frame (`CARD_SHAPES['16:9']` in `src/engine/layout.ts`). The header and captions use the column on the left while cards show, and the header goes back to the middle for the opening and closing. Cards already seen leave the frame instead of peeking in on the left. In the editor a wide deck has its card list in a strip under the preview.

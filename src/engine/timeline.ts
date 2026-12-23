@@ -26,6 +26,10 @@ export interface ShellState {
   header: { brand: string; suffix: string };
   intro: { kicker: string; headline: string; kickerAlpha: number; headlineAlpha: number };
   captions: { kicker: string; line: string; alpha: number }[];
+  /** 0 = header centered (opening and closing), 1 = in the column beside the cards (wide videos). */
+  side: number;
+  /** The header steps out of the column while a card crosses it. */
+  headerAlpha: number;
   outro: { headline: string; headlineAlpha: number; lead: string; url: string; ctaAlpha: number };
 }
 
@@ -113,19 +117,26 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   const W = L.cardW;
   const stageY = L.stageY;
+  const stageX = L.stageX;
+  /** The stage is set to one side, leaving a column for words that no card may rest on. */
+  const beside = stageX > 1e-6;
   const introY = L.norm(0.5, 0.6).y;
+  // the fan sits under the opening's headline: smaller where the resting card nearly fills the frame
+  const fan = beside ? 0.78 : 1;
+  const introScale = INTRO_SCALE * fan;
 
   // ---- pose vocabulary ----------------------------------------------------------------------
   // Rule that keeps cards from clipping: cards that overlap in x/y are always parallel and sit at
   // distinct z-levels (>= 0.12 apart, card thickness is ~0.1). A card only turns about its vertical
   // axis while isolated (lifted clear of everything, or a full card-width away from all others).
-  const HEAD_X = W * 1.05; // the "next" card peeks in here
-  const PILE_X = -W * 1.05;
+  const HEAD_X = stageX + W * 1.05; // the "next" card peeks in here
+  // cards already seen peek in on the left, or leave the frame when words are there (with room for their depth)
+  const PILE_X = beside ? -(L.visW / 2 + W / 2 + 0.6) * 1.2 : -W * 1.05;
   const turnClear = W * NEIGHBOR_SCALE + 0.4; // distance needed to turn without touching a neighbour
   /** Waiting cards park off-frame to the right, where they are far enough from the head slot. */
   const parkX = Math.max(HEAD_X + turnClear, L.visW / 2 + (W / 2) * NEIGHBOR_SCALE + 0.5);
 
-  const center: Pose = { x: 0, y: stageY, z: 0, rx: 0, ry: 0, rz: 0, s: 1 };
+  const center: Pose = { x: stageX, y: stageY, z: 0, rx: 0, ry: 0, rz: 0, s: 1 };
   const headRy = (j: number): number => (spec.cards[j].transition === 'flip' ? Math.PI - 0.35 : -0.35);
   const headPose = (j: number): Pose => ({ x: HEAD_X, y: stageY, z: -0.25, rx: 0, ry: headRy(j), rz: -0.05, s: NEIGHBOR_SCALE });
   /** k = 0 is the card that becomes the head next. Backs showing, flat, never turns while parked. */
@@ -150,16 +161,16 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   // Intro fan: backs showing, scaled down, front card left, second card right and tilted.
   const slotPose = (m: number): Pose => {
-    if (m === 0) return { x: -0.2 * W, y: introY, z: 0.5, rx: 0, ry: Math.PI, rz: 0.03, s: INTRO_SCALE };
-    if (m === 1) return { x: 0.2 * W, y: introY, z: 0.3, rx: 0, ry: Math.PI, rz: -0.07, s: INTRO_SCALE };
+    if (m === 0) return { x: -0.2 * W * fan, y: introY, z: 0.5, rx: 0, ry: Math.PI, rz: 0.03, s: introScale };
+    if (m === 1) return { x: 0.2 * W * fan, y: introY, z: 0.3, rx: 0, ry: Math.PI, rz: -0.07, s: introScale };
     return {
-      x: -0.2 * W - 0.012 * W * (m - 1),
+      x: (-0.2 - 0.012 * (m - 1)) * W * fan,
       y: introY,
       z: 0.1 - 0.12 * (m - 2),
       rx: 0,
       ry: Math.PI,
       rz: m % 2 ? -0.02 : 0.02,
-      s: INTRO_SCALE,
+      s: introScale,
     };
   };
 
@@ -174,7 +185,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   /** Motions that bring the card in from off screen, instead of from the slot beside the stage. */
   const entryOf = (kind: TransitionKind): Pose | null => {
-    if (kind === 'deal') return { ...center, x: W * 1.35, y: stageY - L.visH * 0.7 - L.cardH * 0.5, z: 0.7, rz: -1.0, s: 0.8 };
+    if (kind === 'deal') return { ...center, x: stageX + W * 1.35, y: stageY - L.visH * 0.7 - L.cardH * 0.5, z: 0.7, rz: -1.0, s: 0.8 };
     if (kind === 'rise') return { ...center, y: stageY - L.visH / 2 - L.cardH, z: 0.4 };
     return null;
   };
@@ -182,7 +193,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   // ---- intro shuffle -------------------------------------------------------------------------
   // The top card is tossed out to the side, drops behind the stack while nothing overlaps it,
   // then slides back in underneath. The rest of the stack steps forward.
-  const tossX = slotPose(1).x + INTRO_SCALE * W * 1.2;
+  const tossX = slotPose(1).x + introScale * W * 1.2;
   for (let s = 0; s < steps; s++) {
     const ts = SHUFFLE_START + s * SHUFFLE_STEP;
     for (let j = 0; j < N; j++) {
@@ -275,8 +286,12 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       const a = captionAlpha(c, t);
       if (a > 0.001) captions.push({ ...spec.cards[c].caption, alpha: a });
     }
+    // the card that leaves crosses the column beside the stage
+    let crossing = 0;
+    for (let c = 1; beside && c < N; c++) crossing = Math.max(crossing, Math.min(win(t, transStart[c], transStart[c] + 0.15), 1 - win(t, landing[c], landing[c] + 0.3)));
     return {
       header: spec.header,
+      headerAlpha: 1 - crossing,
       intro: {
         kicker: spec.intro.kicker,
         headline: spec.intro.headline,
@@ -284,6 +299,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
         headlineAlpha: Math.min(win(t, 0.5, 0.9), introOut),
       },
       captions,
+      side: (opening ? easeInOutCubic(win(t, shuffleEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1),
       outro: {
         headline: spec.outro.headline,
         headlineAlpha: outroIn(tp + 0.5, tp + 1.0),

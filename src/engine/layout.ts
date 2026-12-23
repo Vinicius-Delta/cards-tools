@@ -3,10 +3,10 @@ import type { Format } from './types';
 export const FOV = 20;
 
 /** Card size in world units and how much of the frame the resting card may fill, per format. */
-export const CARD_SHAPES: Record<Format, { w: number; h: number; fillW: number; fillH: number; stageNY: number }> = {
-  '9:16': { w: 3, h: 4, fillW: 0.74, fillH: 0.56, stageNY: 0.46 },
-  // wide videos get wide cards, so the resting one takes a good part of the frame
-  '16:9': { w: 6, h: 4, fillW: 0.74, fillH: 0.66, stageNY: 0.45 },
+export const CARD_SHAPES: Record<Format, { w: number; h: number; fillW: number; fillH: number; stageNX: number; stageNY: number }> = {
+  '9:16': { w: 3, h: 4, fillW: 0.74, fillH: 0.56, stageNX: 0.5, stageNY: 0.46 },
+  // wide videos get wide cards, set to the right: the header and captions take the column on the left
+  '16:9': { w: 6, h: 4, fillW: 0.8, fillH: 0.84, stageNX: 0.625, stageNY: 0.5 },
 };
 
 /**
@@ -25,6 +25,8 @@ export interface Layout {
   visH: number;
   /** Frame-normalised (0..1, origin top-left) to world coordinates at z = 0. */
   norm(nx: number, ny: number): { x: number; y: number };
+  /** Where the resting card's center is. */
+  stageX: number;
   stageY: number;
 }
 
@@ -37,5 +39,5 @@ export function computeLayout(aspect: number, format: Format = aspect > 1 ? '16:
   const visH = 2 * camZ * tanHalf;
   const visW = visH * aspect;
   const norm = (nx: number, ny: number) => ({ x: (nx - 0.5) * visW, y: (0.5 - ny) * visH });
-  return { aspect, cardW: shape.w, cardH: shape.h, camZ, visW, visH, norm, stageY: norm(0.5, shape.stageNY).y };
+  return { aspect, cardW: shape.w, cardH: shape.h, camZ, visW, visH, norm, stageX: norm(shape.stageNX, 0.5).x, stageY: norm(0.5, shape.stageNY).y };
 }

@@ -188,6 +188,8 @@ function Gallery({
   onClose: (refocus: boolean) => void;
 }): React.JSX.Element {
   const [place, setPlace] = useState({ left: 0, bottom: 0 });
+  // the wide layout has the list under the video: the gallery opens above its button
+  const above = project.format === '16:9';
   const pop = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -212,9 +214,13 @@ function Gallery({
   useLayoutEffect(() => {
     if (!button.current) return;
     const r = (button.current.parentElement ?? button.current).getBoundingClientRect();
-    setPlace({ left: r.right + 18, bottom: Math.max(10, window.innerHeight - r.bottom - 12) });
+    setPlace(
+      above
+        ? { left: Math.max(8, r.right - (pop.current?.offsetWidth ?? 0)), bottom: window.innerHeight - r.top + 10 }
+        : { left: r.right + 18, bottom: Math.max(10, window.innerHeight - r.bottom - 12) },
+    );
     if (focus) pop.current?.querySelector('button')?.focus();
-  }, [button, focus]);
+  }, [button, focus, above]);
 
   useEffect(() => {
     const outside = (e: PointerEvent): void => {
@@ -233,7 +239,7 @@ function Gallery({
   return (
     <div
       ref={pop}
-      className="gallery"
+      className={`gallery ${above ? 'above' : ''}`}
       role="dialog"
       aria-label="Add a card"
       style={place}

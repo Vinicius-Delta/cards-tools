@@ -425,7 +425,7 @@ export function App(): React.JSX.Element {
 
   return (
     <FieldContext.Provider value={fieldCtx}>
-      <div className="app">
+      <div className={`app ${project.format === '16:9' ? 'wide' : ''}`}>
         <header className="topbar">
           <div className="title">
             <b>cards</b>
@@ -466,10 +466,10 @@ export function App(): React.JSX.Element {
         <main className="center">
           <div className="stage" ref={stageRef}>
             <canvas ref={canvasRef} />
-            {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
+            {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” {project.format === '16:9' ? 'below' : 'on the left'}.</div> : null}
             {hiddenStill ? <HiddenStill project={project} position={selectedIndex} /> : null}
             {!hiddenStill && project.cards.length > 0 && videoCards.length === 0 ? (
-              <div className="empty">Every card is hidden.<br />Turn one on with its eye on the left.</div>
+              <div className="empty">Every card is hidden.<br />Turn one on with its eye in the card list.</div>
             ) : null}
           </div>
           {preview ? (

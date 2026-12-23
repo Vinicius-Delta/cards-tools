@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { typeface, type Typeface } from './fonts';
+import { CARD_SHAPES } from './layout';
 import type { ShellState } from './timeline';
 import type { ShellColors } from './types';
 
@@ -19,6 +20,18 @@ export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: num
   }
   if (line) lines.push(line);
   return lines;
+}
+
+interface Column {
+  x: number;
+  w: number;
+}
+
+/** The free column of a wide video, left of the resting card. */
+function columnOf(W: number, H: number, u: number): Column {
+  const shape = CARD_SHAPES['16:9'];
+  const cardLeft = shape.stageNX * W - (shape.fillH * H * (shape.w / shape.h)) / 2;
+  return { x: 56 * u, w: cardLeft - 56 * u - 36 * u };
 }
 
 /**
@@ -79,43 +92,78 @@ export class Overlay {
     this.material.needsUpdate = true;
   }
 
+  /** A caption in the column of a wide video, ending near the bottom of the card. */
+  private sideCaption(c: { kicker: string; line: string }, column: Column, H: number, u: number, k: number): void {
+    const { ctx, colors: col, type } = this;
+    ctx.textAlign = 'left';
+    // smaller until the words fit the column in a handful of lines
+    let size = 52 * u * k;
+    let lines: string[] = [];
+    for (;;) {
+      ctx.font = type.body(600, size);
+      lines = wrapLines(ctx, c.line, column.w);
+      if (size <= 26 * u || (lines.length <= 5 && lines.every((ln) => ctx.measureText(ln).width <= column.w))) break;
+      size -= 2 * u;
+    }
+    const step = size * 1.18;
+    const first = 0.88 * H - (lines.length - 1) * step;
+    ctx.fillStyle = col.text;
+    lines.forEach((ln, i) => ctx.fillText(ln, column.x, first + i * step));
+    ctx.fillStyle = col.muted;
+    ctx.font = type.body(500, 32 * u * k);
+    const above = wrapLines(ctx, c.kicker, column.w);
+    above.forEach((ln, i) => ctx.fillText(ln, column.x, first - size - 18 * u - (above.length - 1 - i) * 38 * u * k));
+    ctx.textAlign = 'center';
+  }
+
   draw(s: ShellState): void {
     const { ctx, colors: col, type } = this;
     const k = type.k; // text size for headlines and captions; the header stays put
     const W = this.canvas.width;
     const H = this.canvas.height;
     const u = Math.min(W, H) / 1080;
-    // in 16:9 the caption sits right under the card, so it can shrink but not grow
-    const kc = W > H ? Math.min(1, k) : k;
     ctx.clearRect(0, 0, W, H);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
-    // Header: bold brand + regular grey suffix, centered.
+    // Header: bold brand + regular grey suffix, centered. In a wide video it moves to the column on
+    // the left while the cards show, on two lines if one does not fit there.
+    const land = W > H;
+    const column = land ? columnOf(W, H, u) : null;
     {
-      const px = 46 * u;
+      const side = column ? s.side : 0;
       // with one of the two left empty, the other sits alone in the middle
       const brand = s.header.brand.trim();
       const suffix = s.header.suffix.trim();
       const lead = brand && suffix ? brand + ' ' : brand;
-      ctx.font = type.title(700, px);
-      const brandW = ctx.measureText(lead).width;
-      ctx.font = type.body(400, px);
+      const full = 46 * u;
+      ctx.font = type.title(700, full);
+      const leadW = ctx.measureText(lead).width;
+      const brandW = ctx.measureText(brand).width;
+      ctx.font = type.body(400, full);
       const sufW = ctx.measureText(suffix).width;
-      const x0 = W / 2 - (brandW + sufW) / 2;
+      const two = !!column && !!brand && !!suffix && leadW + sufW > column.w;
+      const fit = column ? Math.min(1, column.w / Math.max(1, two ? Math.max(brandW, sufW) : leadW + sufW)) : 1;
+      const mix = (a: number, b: number): number => a + (b - a) * side;
+      const px = mix(full, full * fit);
+      const k0 = px / full;
+      const x0 = W / 2 - (leadW + sufW) / 2;
+      const y0 = 0.058 * H;
+      const left = column?.x ?? 0;
+      const top = 0.13 * H;
       ctx.textAlign = 'left';
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = column ? s.headerAlpha : 1;
       ctx.fillStyle = col.strong;
       ctx.font = type.title(700, px);
-      ctx.fillText(lead, x0, 0.058 * H);
+      ctx.fillText(lead, mix(x0, left), mix(y0, top));
       ctx.fillStyle = col.muted;
       ctx.font = type.body(400, px);
-      ctx.fillText(suffix, x0 + brandW, 0.058 * H);
+      ctx.fillText(suffix, mix(x0 + leadW, two ? left : left + leadW * k0), mix(y0, two ? top + px * 1.15 : top));
       ctx.textAlign = 'center';
+      ctx.globalAlpha = 1;
     }
 
     const maxW = Math.min(0.86 * W, 980 * u);
-    const land = W > H;
 
     // Intro block.
     if (s.intro.kickerAlpha > 0.001) {
@@ -131,16 +179,19 @@ export class Overlay {
       wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, (land ? 0.275 : 0.26) * H + i * 104 * u * k));
     }
 
-    // Captions under the stage (kicker + bold line), cross-fading. Wide cards reach lower.
-    const capY = (land ? 0.88 : 0.85) * H;
+    // Captions (kicker + bold line), cross-fading: under the card, or beside it in a wide video.
     for (const c of s.captions) {
       ctx.globalAlpha = c.alpha;
-      ctx.fillStyle = col.muted;
-      ctx.font = type.body(500, 36 * u * kc);
-      ctx.fillText(c.kicker, W / 2, capY - (land ? 56 : 64) * u); // fixed pixel gap so 16:9 doesn't crowd the line
-      ctx.fillStyle = col.text;
-      ctx.font = type.body(600, 50 * u * kc);
-      wrapLines(ctx, c.line, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, capY + i * 58 * u * kc));
+      if (column) this.sideCaption(c, column, H, u, k);
+      else {
+        const capY = 0.85 * H;
+        ctx.fillStyle = col.muted;
+        ctx.font = type.body(500, 36 * u * k);
+        ctx.fillText(c.kicker, W / 2, capY - 64 * u);
+        ctx.fillStyle = col.text;
+        ctx.font = type.body(600, 50 * u * k);
+        wrapLines(ctx, c.line, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, capY + i * 58 * u * k));
+      }
     }
 
     // Outro: headline on top, CTA below the grid.
