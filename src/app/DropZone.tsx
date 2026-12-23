@@ -3,6 +3,38 @@ import { useRef, useState } from 'react';
 /** What the app can keep as a picture (see project/assets.ts). */
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
 
+/** Picture files dropped on whatever gets `handlers`; `take` also serves the file picker. */
+export function useFileDrop(onFiles: (files: File[]) => void, multiple?: boolean) {
+  const [over, setOver] = useState(false);
+  const [wrong, setWrong] = useState(false);
+  const take = (list: FileList): void => {
+    const files = [...list].filter((f) => PICTURE.test(f.name));
+    setWrong(list.length > 0 && !files.length);
+    if (files.length) onFiles(multiple ? files : files.slice(0, 1));
+  };
+  // only files: the rows and blocks that are dragged to reorder pass through
+  const hover = (e: React.DragEvent): void => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setOver(true);
+  };
+  const handlers = {
+    onDragEnter: hover,
+    onDragOver: hover,
+    onDragLeave: (e: React.DragEvent): void => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (e: React.DragEvent): void => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault();
+      setOver(false);
+      take(e.dataTransfer.files);
+    },
+  };
+  return { over, wrong, take, handlers };
+}
+
 /**
  * An area that takes picture files, dropped on it or picked with its button. `children` replaces
  * the invitation (a filled field shows its picture there) and gets the picker.
@@ -21,37 +53,11 @@ export function DropZone({
   children?: (choose: () => void) => React.ReactNode;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const [wrong, setWrong] = useState(false);
-  const take = (list: FileList): void => {
-    const files = [...list].filter((f) => PICTURE.test(f.name));
-    setWrong(list.length > 0 && !files.length);
-    if (files.length) onFiles(multiple ? files : files.slice(0, 1));
-  };
-  // only files: the rows and blocks that are dragged to reorder pass through
-  const hover = (e: React.DragEvent): void => {
-    if (!e.dataTransfer.types.includes('Files')) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    setOver(true);
-  };
+  const { over, wrong, take, handlers } = useFileDrop(onFiles, multiple);
   const choose = (): void => input.current?.click();
 
   return (
-    <div
-      className={`dropzone ${over ? 'over' : ''} ${children ? 'filled' : ''}`}
-      onDragEnter={hover}
-      onDragOver={hover}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
-      }}
-      onDrop={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return;
-        e.preventDefault();
-        setOver(false);
-        take(e.dataTransfer.files);
-      }}
-    >
+    <div className={`dropzone ${over ? 'over' : ''} ${children ? 'filled' : ''}`} {...handlers}>
       {children ? (
         children(choose)
       ) : (

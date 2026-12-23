@@ -344,3 +344,22 @@ input[aria-invalid='true'] { border-color: var(--danger); }
   .box.confirm, .gallery { animation: fade 180ms ease; }
   button:active:not(:disabled) { transform: none; }
 }
+
+/* "From images": the cards in a row, each with its headline under it */
+.images-body { min-height: 0; overflow: auto; padding: 16px 20px; }
+.images-body > .dropzone { height: 100%; justify-content: center; margin: 0; }
+.images-body.over { box-shadow: inset 0 0 0 2px var(--accent); background: rgba(232, 164, 94, 0.08); }
+.images-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: 12.5px; }
+.images-top b { color: var(--text); }
+.images-top em { color: var(--danger); font-style: normal; }
+.images-body ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; margin: 0; padding: 0; list-style: none; }
+.images-body ul.wide { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.images-body li { position: relative; min-width: 0; border-radius: 10px; }
+.images-body li.over .shot { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.images-body .shot { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; cursor: grab; }
+.images-body .shot img, .images-body .shot i { display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 10px; background: #2c2d33; }
+.images-body ul.wide .shot img, .images-body ul.wide .shot i { aspect-ratio: 3 / 2; }
+.images-body .out { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; background: rgba(20, 20, 22, 0.82); color: #fff; }
+.images-body label { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; }
+.images-body label input { display: block; width: 100%; margin-top: 3px; }
+.images-body li small { display: block; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }

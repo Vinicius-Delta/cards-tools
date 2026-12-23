@@ -9,18 +9,20 @@ export const PASTE_KEYS = navigator.platform.startsWith('Mac') ? '⌘V' : 'Ctrl+
 /**
  * "+ Add card": a popover with one thumbnail per template, drawn in the theme's colors. The card is
  * added with the color of the thumbnail that was picked. The arrow beside it offers the other way
- * in: several cards from a text.
+ * in: several cards at once, from a text or from pictures.
  */
 export function AddCard({
   project,
   at,
   onAdd,
   onFromText,
+  onFromImages,
 }: {
   project: Project;
   at: number;
   onAdd: (typeId: string, palette: string) => void;
   onFromText: () => void;
+  onFromImages: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<{ left: number; bottom: number; focus: boolean } | null>(null);
@@ -82,6 +84,10 @@ export function AddCard({
             setMenu(null);
             onFromText();
           }}
+          onFromImages={() => {
+            setMenu(null);
+            onFromImages();
+          }}
         />
       ) : null}
       {open ? <Gallery project={project} at={at} button={button} focus={byKeyboard.current} onAdd={onAdd} onClose={close} /> : null}
@@ -95,12 +101,14 @@ function AddMenu({
   onClose,
   onOne,
   onFromText,
+  onFromImages,
 }: {
   place: { left: number; bottom: number; focus: boolean };
   arrow: React.RefObject<HTMLButtonElement | null>;
   onClose: (refocus: boolean) => void;
   onOne: (byKeyboard: boolean) => void;
   onFromText: () => void;
+  onFromImages: () => void;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -155,6 +163,10 @@ function AddMenu({
         <small>
           Several cards at once · <kbd>{PASTE_KEYS}</kbd>
         </small>
+      </button>
+      <button type="button" role="menuitem" onClick={onFromImages}>
+        From images…
+        <small>One card per picture</small>
       </button>
     </div>
   );

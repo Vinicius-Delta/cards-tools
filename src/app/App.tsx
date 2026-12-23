@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { cardTypeName } from '../cards';
+import { FromImages } from './FromImages';
 import { PasteText, type PasteMode } from './PasteText';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
@@ -157,8 +158,12 @@ export function App(): React.JSX.Element {
   /** The open "Paste text" dialog's starting text; null while it is closed. */
   const [paste, setPaste] = useState<string | null>(null);
 
-  const createFromText = (cards: ProjectCard[], mode: PasteMode): void => {
+  const [fromImages, setFromImages] = useState(false);
+
+  /** Cards made several at once, from a text or from pictures. */
+  const createMany = (cards: ProjectCard[], mode: PasteMode): void => {
     setPaste(null);
+    setFromImages(false);
     edit((d) => {
       if (mode === 'replace') d.cards = cards;
       else d.cards.push(...cards);
@@ -341,9 +346,12 @@ export function App(): React.JSX.Element {
       else if (e.ctrlKey || e.metaKey) e.preventDefault();
       return;
     }
-    if (paste !== null) {
-      // modal too, but its text box keeps the editing shortcuts
-      if (e.key === 'Escape') setPaste(null);
+    if (paste !== null || fromImages) {
+      // modal too, but its text boxes keep the editing shortcuts
+      if (e.key === 'Escape') {
+        setPaste(null);
+        setFromImages(false);
+      }
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
@@ -422,7 +430,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left">
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onRetype={changeType} />
+          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onRetype={changeType} />
         </aside>
 
         <main className="center">
@@ -464,7 +472,8 @@ export function App(): React.JSX.Element {
           ) : null}
         </aside>
 
-        {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createFromText} /> : null}
+        {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createMany} /> : null}
+        {fromImages ? <FromImages project={project} onClose={() => setFromImages(false)} onCreate={createMany} /> : null}
         {pending ? (
           <RetypeDialog
             change={pending}

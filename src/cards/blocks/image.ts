@@ -15,7 +15,8 @@ export const image: LargeBlock = {
     // a missing or broken file falls back to the sample, not to a failed render
     return d.image ? loadImage(d.image).catch(() => null) : null;
   },
-  top: (_d, landscape) => (landscape ? 170 : 620),
+  // without a headline the picture takes its room too
+  top: (d, landscape) => (landscape || d.title === '' ? 170 : 620),
   draw(fc, _d, prep, t, box) {
     const { ctx, theme } = fc;
     const { x, y, w, h } = box;

@@ -105,3 +105,7 @@ label and the back pattern option.
 ## Full image card
 
 `src/cards/full-image.ts`: one picture over the whole card with the headline and a line of text on a dark fade. A fixed layout like the cover (no blocks). It shares the `title`, `body` and `image` keys with the blocks, so changing a card to or from it keeps them.
+
+## Cards from pictures
+
+`src/app/FromImages.tsx`, from the arrow beside "+ Add card": one title + image card per picture, headline taken from the file name, previewed, reorderable. An image card with an empty headline gives the picture the headline's room.
