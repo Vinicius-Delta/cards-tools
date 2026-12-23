@@ -41,7 +41,7 @@ export function DeckList({
   const activeRow = useRef<HTMLButtonElement>(null);
   // the selection follows the video while it plays: keep the picked row in view
   useEffect(() => {
-    activeRow.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    activeRow.current?.scrollIntoView({ block: 'nearest' });
   }, [selection]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -74,13 +74,7 @@ export function DeckList({
         </div>
       </div>
       <div className="section">Cards ({project.cards.length})</div>
-      <div
-        className={`cards ${project.format === '16:9' ? 'wide' : ''}`}
-        // the wide layout lays the cards in a row: a mouse wheel moves along it
-        onWheel={(e) => {
-          if (project.format === '16:9') e.currentTarget.scrollLeft += e.deltaY;
-        }}
-      >
+      <div className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>
         <BookendItem
           label="Opening"
           text={project.intro.headline}

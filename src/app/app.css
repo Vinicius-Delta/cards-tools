@@ -135,8 +135,6 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .paste footer .seg button { padding: 6px 12px; font-size: 13px; }
 .gallery { position: fixed; z-index: 5; padding: 12px; background: #2a2b30; border: 1px solid #45464e; border-radius: 11px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); transform-origin: left bottom; animation: appear 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .gallery::before { content: ''; position: absolute; left: -6px; bottom: 22px; width: 10px; height: 10px; background: #2a2b30; border-left: 1px solid #45464e; border-bottom: 1px solid #45464e; transform: rotate(45deg); }
-.gallery.above { transform-origin: right bottom; }
-.gallery.above::before { left: auto; right: 44px; bottom: -6px; border-left: 0; border-right: 1px solid #45464e; }
 .gallery > b, .cardmenu > b { display: block; font-size: 13px; margin-bottom: 10px; }
 
 /* template thumbnails with names: "Add card" and the right-click menu */
@@ -369,27 +367,3 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .images-body label { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; }
 .images-body label input { display: block; width: 100%; margin-top: 3px; }
 .images-body li small { display: block; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-
-/* wide videos: the card list is a strip under the preview, which gets the width */
-.app.wide { grid-template-columns: minmax(360px, 1fr) 340px; grid-template-rows: 46px minmax(0, 1fr) auto; grid-template-areas: 'top top' 'center right' 'left right'; }
-.app.wide .left { min-width: 0; overflow: hidden; border-right: 0; border-top: 1px solid var(--line); }
-.app.wide .decklist { flex-direction: row; align-items: stretch; padding: 0; }
-.app.wide .deckfields { flex: none; width: 204px; gap: 8px; padding: 10px 12px; border-bottom: 0; border-right: 1px solid var(--line); }
-.app.wide .deckfields .deckname { font-size: 15px; padding: 5px 8px; }
-.app.wide .decklist .section { display: none; }
-.app.wide .cards { flex: 1; min-width: 0; flex-direction: row; align-items: stretch; gap: 2px; padding: 6px 6px 0; overflow-x: auto; }
-.app.wide .cardrow { flex: none; width: 92px; }
-.app.wide .cardrow.over { box-shadow: inset 2px 0 var(--accent); }
-.app.wide .carditem { position: relative; flex-direction: column; justify-content: center; gap: 5px; height: 100%; padding: 8px 4px; }
-.app.wide .carditem.active { box-shadow: inset 0 -3px var(--accent); }
-.app.wide .carditem .thumb { width: 78px; height: 52px; }
-.app.wide .carditem .num { position: absolute; left: 6px; top: calc(50% - 40px); width: auto; min-width: 16px; padding: 0 4px; border-radius: 5px; background: rgba(16, 17, 19, 0.82); color: var(--text, #fff); font-size: 10px; line-height: 16px; text-align: center; }
-.app.wide .carditem .num:empty { display: none; }
-.app.wide .carditem .meta { flex: none; width: 100%; text-align: center; }
-.app.wide .carditem .meta b { font-size: 11px; }
-.app.wide .carditem .meta small { display: none; }
-/* the eye sits on the thumbnail: always there on a hidden card, else when the card is pointed at */
-.app.wide .cardrow button.eye { position: absolute; right: 6px; top: calc(50% - 42px); width: 22px; height: 20px; margin: 0; display: grid; place-items: center; padding: 0; transform: none; border-radius: 5px; background: rgba(16, 17, 19, 0.82); opacity: 0; }
-.app.wide .cardrow button.eye svg { width: 14px; height: 14px; }
-.app.wide .cardrow.off button.eye, .app.wide .cardrow:hover button.eye, .app.wide .cardrow:focus-within button.eye { opacity: 1; }
-.app.wide .addsplit { flex: none; width: 132px; align-self: center; margin: 0 10px; }
