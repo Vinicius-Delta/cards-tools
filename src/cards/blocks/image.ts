@@ -26,13 +26,13 @@ export const image: LargeBlock = {
     roundRect(ctx, x, y, w, h, 36);
     ctx.clip();
     if (prep) drawCover(ctx, prep as Picture, x, y, w, h, 0.5);
-    else sample(ctx, x, y, w, h, theme.ink, theme.top);
+    else drawPlaceholder(ctx, x, y, w, h, theme.ink, theme.top);
     ctx.restore();
   },
 };
 
 /** A plain landscape in shades of the card, so it is clearly a stand-in. */
-function sample(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ink: string, paper: string): void {
+export function drawPlaceholder(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ink: string, paper: string): void {
   ctx.fillStyle = paper;
   ctx.fillRect(x, y, w, h);
   ctx.save();

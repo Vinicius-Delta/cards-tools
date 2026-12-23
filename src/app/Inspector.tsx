@@ -1,6 +1,6 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
 import { useSyncExternalStore } from 'react';
-import { rendererFor } from '../cards';
+import { rendererFor, templateBlocks } from '../cards';
 import { FORMAT_SIZE, type Format } from '../engine/types';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
@@ -101,11 +101,11 @@ export function CardContent({
         </div>
       </div>
 
-      {card.type === 'cover' ? (
+      {!templateBlocks(card.type) ? (
         <section className="block">
-          <h4>Cover</h4>
+          <h4>{type.label}</h4>
           <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
-          <small className="hint">The cover has a fixed layout, without blocks.</small>
+          <small className="hint">{type.label} has a fixed layout, without blocks.</small>
         </section>
       ) : (
         <BlockEditor card={card} data={data} mut={mut} />

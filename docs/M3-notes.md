@@ -101,3 +101,7 @@ label and the back pattern option.
 ## Cards from a text
 
 `src/project/from-text.ts` splits a pasted text into cards by rules only (no AI, nothing rewritten): a short line or `#` is a title, list lines a checklist, a leading measure ("58% …") a big number, a short comma list chips, `---` a new card. At most three blocks; wide cards hold less under the headline. The dialog (`src/app/PasteText.tsx`) previews the cards with the real renderer. It opens from the arrow beside "+ Add card" or with Ctrl+V outside a text box. A checklist item longer than one line is still cut with "…".
+
+## Full image card
+
+`src/cards/full-image.ts`: one picture over the whole card with the headline and a line of text on a dark fade. A fixed layout like the cover (no blocks). It shares the `title`, `body` and `image` keys with the blocks, so changing a card to or from it keeps them.

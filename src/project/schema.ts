@@ -11,9 +11,9 @@ import { deriveTheme, THEME_PRESETS } from './theme';
 export interface ProjectCard {
   /** Stable id for the editor (list keys, selection); not used by the engine. */
   id: string;
-  /** The template the card was made from (or 'cover'). */
+  /** The template the card was made from (or a fixed layout: 'cover', 'full-image'). */
   type: string;
-  /** What the card holds, in order; absent for the cover, whose layout is fixed. */
+  /** What the card holds, in order; absent for the fixed layouts (cover, full image). */
   blocks?: BlockKind[];
   data: Record<string, unknown>;
   /** Key into `theme.palettes`. */

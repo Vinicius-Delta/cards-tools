@@ -2,6 +2,7 @@ import type { CardSpec, Caption, DeckSpec, TimelineSpec } from '../engine/types'
 import { BLOCKS, BLOCK_ORDER, type BlockKind } from './blocks';
 import { composeType } from './compose';
 import { cover } from './cover';
+import { fullImage } from './full-image';
 import type { CardType, Field } from './types';
 
 /** The templates: a name, the blocks it starts with and the example text it starts with. */
@@ -19,7 +20,7 @@ const TEMPLATES: { id: string; label: string; blocks: BlockKind[]; defaults: Rec
   { id: 'board', label: 'Split-flap board', blocks: ['title', 'board'], defaults: { title: 'Departures' } },
 ];
 
-/** The blocks a template starts with; the cover is a fixed layout and has none. */
+/** The blocks a template starts with; the cover and the full image are fixed layouts and have none. */
 export const templateBlocks = (id: string): BlockKind[] | undefined => TEMPLATES.find((t) => t.id === id)?.blocks.slice();
 
 const blockDefaults = (blocks: BlockKind[]): Record<string, unknown> =>
@@ -29,6 +30,7 @@ const blockDefaults = (blocks: BlockKind[]): Record<string, unknown> =>
 export const CARD_TYPES: Record<string, CardType<any>> = Object.fromEntries(
   [
     ...TEMPLATES.map((t) => composeType(t.id, t.label, t.blocks, { ...blockDefaults(t.blocks), ...t.defaults })),
+    fullImage,
     cover,
   ].map((t) => [t.id, t]),
 );

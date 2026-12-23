@@ -294,6 +294,15 @@ try {
   assert.deepEqual(parseProject(JSON.parse(JSON.stringify(made))).cards.map((c) => c.data.checkStart), [undefined, undefined, undefined, undefined, undefined]);
   made.cards = numbered.map((d, i) => draftCard(d, Object.keys(made.theme.palettes), i));
   assert.equal(parseProject(JSON.parse(JSON.stringify(made))).cards[1].data.checkStart, 5, 'kept on save and open');
+  // full image: a fixed layout that keeps the words and the picture when a card moves to or from it
+  const photo = retype({ ...getFresh('statement'), data: { title: 'Ride', body: 'Above the valley.' } }, 'full-image');
+  assert.equal(photo.card.blocks, undefined);
+  assert.deepEqual([photo.card.data.title, photo.card.data.body, photo.hidden], ['Ride', 'Above the valley.', []]);
+  const backToText = retype({ ...photo.card, data: { ...photo.card.data, image: 'assets/a-1.png' } }, 'statement');
+  assert.deepEqual([backToText.card.data.body, backToText.card.data.image, backToText.hidden], ['Above the valley.', 'assets/a-1.png', ['Image']]);
+  const withPhoto = blankProject();
+  withPhoto.cards = [photo.card];
+  assert.equal(parseProject(JSON.parse(JSON.stringify(withPhoto))).cards[0].type, 'full-image');
   console.log('project io + schema + retype + timeline + theme: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

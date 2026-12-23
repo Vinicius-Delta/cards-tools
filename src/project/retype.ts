@@ -74,6 +74,8 @@ const BLOCK_LISTS: Partial<Record<BlockKind, ListSlot>> = {
 /** The paragraph a card shows, if any: its field, and the name `carried.seen` knows it by. */
 function bodySlot(type: string, blocks: BlockKind[] | undefined): { id: string; key: string } | undefined {
   if (type === 'cover') return { id: 'cover', key: 'tagline' };
+  // the same field as a text block, so it is the same stored paragraph
+  if (type === 'full-image') return { id: 'statement', key: 'body' };
   if (blocks?.includes('text')) return { id: 'statement', key: 'body' };
   if (blocks?.includes('badge')) return { id: 'badge', key: 'sub' };
   return undefined;
