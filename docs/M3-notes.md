@@ -109,3 +109,7 @@ label and the back pattern option.
 ## Cards from pictures
 
 `src/app/FromImages.tsx`, from the arrow beside "+ Add card": one title + image card per picture, headline taken from the file name, previewed, reorderable. An image card with an empty headline gives the picture the headline's room.
+
+## Autosave
+
+A project that has a folder is written 1.2 s after the last change, and before New, Open or closing. A new project is not written until its first Save.

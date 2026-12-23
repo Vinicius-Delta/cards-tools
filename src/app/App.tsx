@@ -21,6 +21,8 @@ interface Status {
   kind: 'info' | 'error';
 }
 
+/** How long after the last change a saved project writes itself. */
+const AUTOSAVE_MS = 1200;
 const hasApi = typeof window.api !== 'undefined';
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
 const fmtTime = (t: number): string => `${t.toFixed(2)} s`;
@@ -240,7 +242,8 @@ export function App(): React.JSX.Element {
     setStill(false);
   };
 
-  const confirmDiscard = (): boolean => !dirty || window.confirm('Discard unsaved changes?');
+  /** Whether the project on screen may be replaced: one with a folder is saved first, not asked about. */
+  const leave = async (): Promise<boolean> => !dirty || (dir ? saveProject(false, true) : window.confirm('Discard unsaved changes?'));
 
   const loadProject = (p: Project, at: string | null): void => {
     focusCard.current = null;
@@ -252,15 +255,15 @@ export function App(): React.JSX.Element {
     preview?.pause();
   };
 
-  const newProject = (): void => {
-    if (!confirmDiscard()) return;
+  const newProject = async (): Promise<void> => {
+    if (!(await leave())) return;
     assets.clear();
     loadProject(blankProject(), null);
     say('New project');
   };
 
   const openProject = async (at: string | null = null): Promise<void> => {
-    if (!hasApi || (at === null && !confirmDiscard())) return;
+    if (!hasApi || (at === null && !(await leave()))) return;
     try {
       const r = await window.api.openProject(at);
       if (!r) return;
@@ -274,8 +277,11 @@ export function App(): React.JSX.Element {
     }
   };
 
-  const saveProject = async (saveAs = false): Promise<void> => {
-    if (!hasApi) return;
+  /** The last write did not work: changes are not safe on disk, so closing asks. */
+  const saveFailed = useRef(false);
+
+  const saveProject = async (saveAs = false, auto = false): Promise<boolean> => {
+    if (!hasApi) return false;
     try {
       if (saveAs) assets.markAllUnsaved();
       const p = projectRef.current;
@@ -287,15 +293,32 @@ export function App(): React.JSX.Element {
         json: JSON.stringify(p, null, 2),
         assets: written,
       });
-      if (!r) return;
+      if (!r) return false;
       assets.markSaved(Object.keys(written));
       setDir(r.dir);
       setSaved(p);
-      say(`Saved to ${r.dir}`);
+      saveFailed.current = false;
+      say(auto ? 'Saved automatically' : `Saved to ${r.dir}`);
+      return true;
     } catch (err) {
-      say(`Save failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      saveFailed.current = true;
+      say(`${auto ? 'Autosave' : 'Save'} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
     }
   };
+
+  // ---- autosave -------------------------------------------------------------------------------
+  // A project that has a folder is written a moment after the last change. A new one is not: it has
+  // nowhere to go until the first Save.
+  const autosave = useRef<() => void>(() => undefined);
+  autosave.current = () => {
+    if (dir && dirty) void saveProject(false, true);
+  };
+  useEffect(() => {
+    if (!hasApi || !dir || !dirty) return;
+    const timer = window.setTimeout(() => autosave.current(), AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [project, dir, dirty]);
 
   const exportVideo = async (): Promise<void> => {
     if (!hasApi || !preview) return;
@@ -327,9 +350,16 @@ export function App(): React.JSX.Element {
 
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  const dirRef = useRef<string | null>(null);
+  dirRef.current = dir;
   useEffect(() => {
     const fn = (e: BeforeUnloadEvent): void => {
       if (!dirtyRef.current) return;
+      // closing within the autosave delay: the write is sent off before the window goes
+      if (dirRef.current && !saveFailed.current) {
+        autosave.current();
+        return;
+      }
       e.preventDefault();
       e.returnValue = '';
     };
@@ -402,7 +432,7 @@ export function App(): React.JSX.Element {
             {dirty ? <i title="Unsaved changes">●</i> : null}
           </div>
           <div className="actions">
-            <button onClick={newProject}>New</button>
+            <button onClick={() => void newProject()}>New</button>
             <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project folder (Ctrl+O)' : 'Needs the desktop app'}>
               Open…
             </button>
