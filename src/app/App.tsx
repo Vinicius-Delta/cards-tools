@@ -3,9 +3,11 @@ import { getCardType } from '../cards';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
+import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, toDeckSpec, uid, usedAssets, type Project } from '../project/schema';
+import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
-import { CardInspector, DeckInspector, DeckList, ThemeInspector, type Selection } from './Panels';
+import { CardInspector, ClosingInspector, DeckInspector, DeckList, OpeningInspector, ThemeInspector, type Selection } from './Panels';
 import { Preview } from './preview';
 import { useHistory } from './history';
 
@@ -18,6 +20,12 @@ const hasApi = typeof window.api !== 'undefined';
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
 const fmtTime = (t: number): string => `${t.toFixed(2)} s`;
 
+/** `focusCard` values for the two ends of the deck (card ids never start with "@"). */
+const OPENING = '@opening';
+const CLOSING = '@closing';
+/** Where the opening's text is fully in. */
+const OPENING_AT = 1.2;
+
 export function App(): React.JSX.Element {
   const hist = useHistory<Project>(() => structuredClone(DEMO_PROJECT));
   const project = hist.value;
@@ -28,6 +36,8 @@ export function App(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  /** A type change that would hide content, waiting for the user's answer. */
+  const [pending, setPending] = useState<(Retype & { cardId: string; from: string }) | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   /** Card the preview should keep showing (fully revealed) as the deck rebuilds after edits. */
@@ -53,7 +63,15 @@ export function App(): React.JSX.Element {
     (p: Preview) => {
       const id = focusCard.current;
       if (!id || p.isPlaying) return;
-      const i = projectRef.current.cards.findIndex((c) => c.id === id);
+      if (id === CLOSING) {
+        p.seek(p.duration);
+        return;
+      }
+      if (id === OPENING && !projectRef.current.intro.hidden) {
+        p.seek(OPENING_AT);
+        return;
+      }
+      const i = id === OPENING ? 0 : projectRef.current.cards.findIndex((c) => c.id === id);
       const t = p.cardTimes(i);
       if (t) p.seek(t.revealed);
     },
@@ -89,8 +107,9 @@ export function App(): React.JSX.Element {
   const select = useCallback(
     (s: Selection) => {
       setSelection(s);
-      if (s.kind === 'card') {
-        focusCard.current = s.id;
+      const focus = s.kind === 'card' ? s.id : s.kind === 'intro' ? OPENING : s.kind === 'outro' ? CLOSING : null;
+      if (focus) {
+        focusCard.current = focus;
         if (preview) {
           preview.pause();
           showFocusedCard(preview);
@@ -102,7 +121,8 @@ export function App(): React.JSX.Element {
 
   const addCard = (typeId: string): void => {
     const card = newCard(project, typeId);
-    const at = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) + 1 : project.cards.length;
+    const at =
+      selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
     edit((d) => {
       d.cards.splice(at, 0, card);
     });
@@ -119,6 +139,21 @@ export function App(): React.JSX.Element {
       d.cards.splice(selectedIndex + 1, 0, copy);
     });
     select({ kind: 'card', id: copy.id });
+  };
+
+  const applyRetype = (cardId: string, typeId: string): void => {
+    edit((d) => {
+      const i = d.cards.findIndex((c) => c.id === cardId);
+      if (i >= 0) d.cards[i] = retype(d.cards[i], typeId).card;
+    });
+  };
+
+  const changeType = (typeId: string): void => {
+    if (selectedIndex < 0) return;
+    const c = project.cards[selectedIndex];
+    const r = retype(c, typeId);
+    if (r.hidden.length) setPending({ ...r, cardId: c.id, from: c.type });
+    else applyRetype(c.id, typeId);
   };
 
   const deleteCard = (): void => {
@@ -242,6 +277,12 @@ export function App(): React.JSX.Element {
   // ---- keyboard -------------------------------------------------------------------------------
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
+    if (pending) {
+      // the dialog is modal: no shortcuts behind it
+      if (e.key === 'Escape') setPending(null);
+      else if (e.ctrlKey || e.metaKey) e.preventDefault();
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
@@ -341,6 +382,8 @@ export function App(): React.JSX.Element {
         <aside className="right">
           {shown.kind === 'deck' ? <DeckInspector project={project} edit={edit} /> : null}
           {shown.kind === 'theme' ? <ThemeInspector project={project} edit={edit} /> : null}
+          {shown.kind === 'intro' ? <OpeningInspector project={project} edit={edit} /> : null}
+          {shown.kind === 'outro' ? <ClosingInspector project={project} edit={edit} /> : null}
           {shown.kind === 'card' && selectedCard ? (
             <CardInspector
               key={selectedCard.id}
@@ -351,9 +394,22 @@ export function App(): React.JSX.Element {
               onDuplicate={duplicateCard}
               onDelete={deleteCard}
               onMove={moveCard}
+              onRetype={changeType}
             />
           ) : null}
         </aside>
+
+        {pending ? (
+          <RetypeDialog
+            change={pending}
+            from={pending.from}
+            onCancel={() => setPending(null)}
+            onConfirm={() => {
+              applyRetype(pending.cardId, pending.card.type);
+              setPending(null);
+            }}
+          />
+        ) : null}
 
         {exporting ? (
           <div className="modal">

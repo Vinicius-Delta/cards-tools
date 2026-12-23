@@ -124,10 +124,11 @@ if (process.env.MATRIX) {
   ];
   for (const n of sizes) {
     for (const [pname, pick] of patterns) {
+    for (const [ends, noIntro, noOutro] of [['full', false, false], ['no opening', true, false], ['no closing', false, true]] as const) {
       const spec: TimelineSpec = {
         header: { brand: 'b', suffix: 's' },
-        intro: { kicker: 'k', headline: 'h' },
-        outro: { headline: 'h', lead: 'l', url: 'u', hold: 2 },
+        intro: { kicker: 'k', headline: 'h', hidden: noIntro },
+        outro: { headline: 'h', lead: 'l', url: 'u', hold: 2, hidden: noOutro },
         cards: Array.from({ length: n }, (_, i) => ({
           transition: pick(i),
           duration: [1, 2.7, 4.5][i % 3],
@@ -139,13 +140,14 @@ if (process.env.MATRIX) {
         try {
           const hits = scan(spec, aspect, 20);
           problems += hits.length;
-          console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${aname}: ${hits.length ? hits.length + ' interval(s)' : 'ok'}`);
+          console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${ends.padEnd(10)} ${aname}: ${hits.length ? hits.length + ' interval(s)' : 'ok'}`);
           show(hits.slice(0, 6));
         } catch (err) {
           problems++;
-          console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${aname}: THROWS ${String(err)}`);
+          console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${ends.padEnd(10)} ${aname}: THROWS ${String(err)}`);
         }
       }
+    }
     }
   }
 } else {

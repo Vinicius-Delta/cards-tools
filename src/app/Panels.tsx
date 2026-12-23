@@ -4,7 +4,7 @@ import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { ColorRow, FieldEditor } from './Fields';
 
-export type Selection = { kind: 'deck' } | { kind: 'theme' } | { kind: 'card'; id: string };
+export type Selection = { kind: 'deck' } | { kind: 'theme' } | { kind: 'intro' } | { kind: 'outro' } | { kind: 'card'; id: string };
 export type Edit = (produce: (draft: Project) => void, coalesceKey?: string) => void;
 
 const COMMON_KEYS = ['meta', 'kicker', 'line'];
@@ -62,6 +62,13 @@ export function DeckList({
       </button>
       <div className="section">Cards ({project.cards.length})</div>
       <div className="cards">
+        <BookendItem
+          label="Opening"
+          text={project.intro.headline}
+          hidden={!!project.intro.hidden}
+          active={selection.kind === 'intro'}
+          onClick={() => onSelect({ kind: 'intro' })}
+        />
         {project.cards.map((c, i) => {
           const pal = project.theme.palettes[c.palette];
           const active = selection.kind === 'card' && selection.id === c.id;
@@ -96,6 +103,13 @@ export function DeckList({
             </button>
           );
         })}
+        <BookendItem
+          label="Closing"
+          text={project.outro.headline}
+          hidden={!!project.outro.hidden}
+          active={selection.kind === 'outro'}
+          onClick={() => onSelect({ kind: 'outro' })}
+        />
       </div>
       <select
         className="addcard"
@@ -115,6 +129,20 @@ export function DeckList({
   );
 }
 
+/** The opening and closing in the card list: fixed at the two ends, so they cannot be dragged. */
+function BookendItem({ label, text, hidden, active, onClick }: { label: string; text: string; hidden: boolean; active: boolean; onClick: () => void }): React.JSX.Element {
+  return (
+    <button className={`carditem bookend ${active ? 'active' : ''} ${hidden ? 'off' : ''}`} onClick={onClick}>
+      <span className="swatch" />
+      <span className="num" />
+      <span className="meta">
+        <b>{label}</b>
+        <small>{hidden ? 'Hidden from the video' : text}</small>
+      </span>
+    </button>
+  );
+}
+
 // ---- right: card --------------------------------------------------------------------------------
 export function CardInspector({
   project,
@@ -124,11 +152,13 @@ export function CardInspector({
   onDuplicate,
   onDelete,
   onMove,
+  onRetype,
 }: {
   project: Project;
   card: ProjectCard;
   index: number;
   edit: Edit;
+  onRetype: (typeId: string) => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onMove: (delta: number) => void;
@@ -175,6 +205,17 @@ export function CardInspector({
         </div>
       </div>
 
+      <label className="row typerow">
+        <span>Type</span>
+        <select value={card.type} onChange={(e) => onRetype(e.target.value)}>
+          {Object.values(CARD_TYPES).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
       <div className="section">Content</div>
       {dataFields.map(field)}
 
@@ -197,7 +238,11 @@ export function CardInspector({
           <option value="flip">flip (turn over)</option>
         </select>
       </label>
-      {index === 0 ? <small className="hint">The first card always flips in from the intro stack.</small> : null}
+      {index === 0 ? (
+        <small className="hint">
+          {project.intro.hidden ? 'The opening is hidden, so the video starts with this card in place.' : 'The first card always flips in from the opening stack.'}
+        </small>
+      ) : null}
       <label className="row">
         <span>Hold (s)</span>
         <input
@@ -239,10 +284,41 @@ export function DeckInspector({ project, edit }: { project: Project; edit: Edit 
       <div className="section">Header</div>
       <Text label="Brand" value={project.header.brand} onChange={(v) => edit((d) => (d.header.brand = v), 'brand')} />
       <Text label="Suffix" value={project.header.suffix} onChange={(v) => edit((d) => (d.header.suffix = v), 'suffix')} />
-      <div className="section">Intro</div>
+      <small className="hint">The opening and closing text are in the card list, at its two ends.</small>
+    </div>
+  );
+}
+
+// ---- right: opening / closing -------------------------------------------------------------------
+function ShowInVideo({ hidden, onChange }: { hidden: boolean; onChange: (hidden: boolean) => void }): React.JSX.Element {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={!hidden} onChange={(e) => onChange(!e.target.checked)} />
+      Show in the video
+    </label>
+  );
+}
+
+export function OpeningInspector({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
+  return (
+    <div className="inspector-body">
+      <h2>Opening</h2>
+      <small>The fanned stack before the first card. Always first.</small>
+      <ShowInVideo hidden={!!project.intro.hidden} onChange={(h) => edit((d) => (d.intro.hidden = h))} />
+      <div className="section">Text</div>
       <Text label="Kicker" value={project.intro.kicker} onChange={(v) => edit((d) => (d.intro.kicker = v), 'ikicker')} />
       <Text label="Headline" multiline value={project.intro.headline} onChange={(v) => edit((d) => (d.intro.headline = v), 'iheadline')} />
-      <div className="section">Outro (grid of all cards)</div>
+    </div>
+  );
+}
+
+export function ClosingInspector({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
+  return (
+    <div className="inspector-body">
+      <h2>Closing</h2>
+      <small>The grid of all cards after the last one. Always last.</small>
+      <ShowInVideo hidden={!!project.outro.hidden} onChange={(h) => edit((d) => (d.outro.hidden = h))} />
+      <div className="section">Text</div>
       <Text label="Headline" multiline value={project.outro.headline} onChange={(v) => edit((d) => (d.outro.headline = v), 'oheadline')} />
       <Text label="Lead line" value={project.outro.lead} onChange={(v) => edit((d) => (d.outro.lead = v), 'olead')} />
       <Text label="Link / URL" value={project.outro.url} onChange={(v) => edit((d) => (d.outro.url = v), 'ourl')} />

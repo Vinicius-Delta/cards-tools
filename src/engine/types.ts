@@ -38,13 +38,29 @@ export interface CardSpec {
   hold?: number;
 }
 
+/** The fanned-stack opening with its text. `hidden` starts the video on the first card. */
+export interface Opening {
+  kicker: string;
+  headline: string;
+  hidden?: boolean;
+}
+
+/** The closing grid of all cards with its text. `hidden` ends the video on the last card. */
+export interface Closing {
+  headline: string;
+  lead: string;
+  url: string;
+  hold: number;
+  hidden?: boolean;
+}
+
 export interface DeckSpec {
   /** Page background (#rrggbb); the shell text color follows its brightness. */
   background?: string;
   header: { brand: string; suffix: string };
-  intro: { kicker: string; headline: string };
+  intro: Opening;
   cards: CardSpec[];
-  outro: { headline: string; lead: string; url: string; hold: number };
+  outro: Closing;
 }
 
 /** What the timeline needs per card, after the card type has been resolved. */

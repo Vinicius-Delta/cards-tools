@@ -15,6 +15,13 @@ export interface ProjectCard {
   caption?: Caption;
   transition: TransitionKind;
   hold?: number;
+  /** Left by a type change: the latest paragraph / list and which types already hold it. */
+  carried?: Carried;
+}
+
+export interface Carried {
+  body?: { value: string; seen: string[] };
+  list?: { value: string[]; seen: string[] };
 }
 
 export interface ProjectTheme {
@@ -120,17 +127,18 @@ export function mapImages(fields: Field[], data: Record<string, unknown>, fn: (v
   return out;
 }
 
-/** Every asset name (`assets/...`) the project's cards refer to. */
+/**
+ * Every asset name (`assets/...`) the project's cards refer to, including fields the card's current
+ * type does not show: those come back if the type is changed back, so their files must be saved.
+ */
 export function usedAssets(p: Project): Set<string> {
   const used = new Set<string>();
-  for (const c of p.cards) {
-    const type = CARD_TYPES[c.type];
-    if (!type) continue;
-    mapImages(type.fields, c.data, (v) => {
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') {
       if (v.startsWith(ASSET_PREFIX)) used.add(v);
-      return v;
-    });
-  }
+    } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  for (const c of p.cards) walk(c.data);
   return used;
 }
 
@@ -182,8 +190,19 @@ function coerce(f: Field, v: unknown, def: unknown): unknown {
   }
 }
 
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+function parseCarried(v: unknown): Carried | undefined {
+  if (!isObj(v)) return undefined;
+  const out: Carried = {};
+  const { body, list } = v;
+  if (isObj(body) && typeof body.value === 'string' && isStrings(body.seen)) out.body = { value: body.value, seen: body.seen };
+  if (isObj(list) && isStrings(list.value) && isStrings(list.seen)) out.list = { value: list.value, seen: list.seen };
+  return out.body || out.list ? out : undefined;
+}
+
 /** Card data checked against the type's fields (wrong types are replaced by the type's defaults). */
-function sanitizeData(type: { fields: Field[]; defaults: unknown }, raw: Record<string, unknown>): Record<string, unknown> {
+export function sanitizeData(type: { fields: Field[]; defaults: unknown }, raw: Record<string, unknown>): Record<string, unknown> {
   const defaults = type.defaults as Record<string, unknown>;
   const out: Record<string, unknown> = { ...raw };
   for (const f of type.fields) out[f.key] = coerce(f, raw[f.key], structuredClone(defaults[f.key]));
@@ -217,6 +236,7 @@ export function parseProject(json: unknown): Project {
           : undefined,
       transition: c.transition === 'flip' ? 'flip' : 'swipe',
       hold: typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
+      carried: parseCarried(c.carried),
     };
   });
   return {
@@ -225,8 +245,8 @@ export function parseProject(json: unknown): Project {
     format: json.format === '16:9' ? '16:9' : '9:16',
     theme: { background: typeof theme.background === 'string' ? theme.background : base.theme.background, palettes },
     header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
-    intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object) } : base.intro,
-    outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object) } : base.outro,
+    intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hidden: json.intro.hidden === true } : base.intro,
+    outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hidden: json.outro.hidden === true } : base.outro,
     cards,
   };
 }

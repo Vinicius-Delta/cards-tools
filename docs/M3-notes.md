@@ -15,11 +15,16 @@ Status: done. A React editor around the deck engine: schema-driven forms, deck l
 | Area | What it does |
 |---|---|
 | Top bar | New, Open…, Save, Save as…, Undo, Redo, status line, Export MP4 |
-| Left | "Deck & text", "Theme", the card list (click to select, drag to reorder), "+ Add card…" (inserts after the selected card) |
+| Left | "Deck & text", "Theme", the card list between the fixed Opening and Closing entries (click to select, drag to reorder), "+ Add card…" (inserts after the selection) |
 | Centre | Live 3D preview in the project's format, transport (play, replay selected card, scrub, 9:16/16:9) |
 | Right | Inspector for the selection: card form, deck text, or theme |
 
 Selecting a card seeks the preview to that card fully revealed and keeps following it while you edit (the deck rebuilds ~140 ms after the last keystroke). Scrubbing or playing stops following.
+
+## Card types, opening and closing
+
+- **Changing a card's type** (`src/project/retype.ts`): nothing is removed from `card.data`, so switching back restores it. The paragraph (statement body, cover tagline, badge line) and the list (chips, cover items, board rows) follow the card; `card.carried` records which types hold the latest version. A dialog lists what will be hidden. Images in hidden fields are still saved.
+- **Opening / closing**: their text is edited from the two fixed entries in the card list. `intro.hidden` starts the video on the first card; `outro.hidden` ends it on the last one.
 
 ## How it fits together
 

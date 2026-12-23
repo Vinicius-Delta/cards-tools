@@ -7,7 +7,13 @@ import { readProject, writeProject } from '../electron/project-io';
 import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
-import { blankProject, parseProject, toDeckSpec, usedAssets } from '../src/project/schema';
+import { retype } from '../src/project/retype';
+import { buildTimeline } from '../src/engine/timeline';
+import { computeLayout } from '../src/engine/layout';
+import { resolveTimelineSpec } from '../src/cards';
+import { blankProject, newCard, parseProject, toDeckSpec, usedAssets } from '../src/project/schema';
+
+const getFresh = (type: string) => newCard(DEMO_PROJECT, type);
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-io-'));
 try {
@@ -68,7 +74,68 @@ try {
   store.markSaved(Object.keys(redone));
   assert.deepEqual(store.unsaved(new Set([shot])), {}, 'written images are not written twice');
   store.clear();
-  console.log('project io + schema: ok');
+
+  // ---- changing a card's type ---------------------------------------------------------------
+  const [statementCard, chipsCard] = DEMO_PROJECT.cards;
+  // untouched round trip restores the original exactly, through any number of types
+  for (const card of DEMO_PROJECT.cards) {
+    for (const via of ['statement', 'chips', 'device-mock', 'badge', 'board', 'cover']) {
+      const back2 = retype(retype(card, via).card, card.type).card;
+      for (const f of getCardType(card.type).fields) assert.deepEqual(back2.data[f.key], card.data[f.key], `${card.type} -> ${via}: ${f.key}`);
+      assert.equal(back2.back.label, card.back.label);
+    }
+  }
+  // the paragraph and the list follow the card, and edits made on the way come back
+  const asCover = retype(statementCard, 'cover');
+  assert.equal(asCover.card.data.tagline, statementCard.data.body);
+  asCover.card.data.tagline = 'Edited on the cover';
+  assert.equal(retype(asCover.card, 'statement').card.data.body, 'Edited on the cover');
+  const throughMock = retype(retype(statementCard, 'device-mock').card, 'badge');
+  assert.equal(throughMock.card.data.sub, statementCard.data.body);
+  const capped = retype(chipsCard, 'cover');
+  assert.equal((capped.card.data.items as string[]).length, 4);
+  assert.ok(capped.hidden.some((h) => h.startsWith('2 list items')) && capped.hidden.includes('Chip counts'), capped.hidden.join('|'));
+  (capped.card.data.items as string[])[0] = 'Renamed';
+  const edited = retype(capped.card, 'chips').card.data.chips as { label: string; count: number }[];
+  assert.equal(edited.length, 6, 'items the cover could not show are kept');
+  assert.deepEqual(edited[0], { label: 'Renamed', count: 42 });
+  // a type that was visited earlier still gets a later edit
+  const visited = retype(retype(chipsCard, 'board').card, 'cover').card;
+  (visited.data.items as string[])[1] = 'Later';
+  assert.equal((retype(visited, 'board').card.data.rows as { left: string }[])[1].left, 'Later');
+  // what is reported as hidden
+  assert.deepEqual(retype(getFresh('statement'), 'chips').hidden, [], 'example content is not worth a warning');
+  assert.ok(retype(DEMO_PROJECT.cards[5], 'statement').hidden.includes('Stat'));
+  // images in hidden fields are still saved, and survive a save and reload
+  const hiddenImg = structuredClone(DEMO_PROJECT);
+  hiddenImg.cards[2].data.images = ['assets/shot-1.png'];
+  hiddenImg.cards[2] = retype(hiddenImg.cards[2], 'statement').card;
+  assert.deepEqual([...usedAssets(hiddenImg)], ['assets/shot-1.png']);
+  const reloaded = parseProject(JSON.parse(JSON.stringify(hiddenImg)));
+  assert.deepEqual(retype(reloaded.cards[2], 'device-mock').card.data.images, ['assets/shot-1.png']);
+  assert.deepEqual(reloaded.cards[2].carried, hiddenImg.cards[2].carried);
+
+  // ---- hidden opening / closing ---------------------------------------------------------------
+  const layout = computeLayout(9 / 16);
+  const timeline = (introHidden: boolean, outroHidden: boolean) => {
+    const p = structuredClone(DEMO_PROJECT);
+    p.intro.hidden = introHidden;
+    p.outro.hidden = outroHidden;
+    const round = parseProject(JSON.parse(JSON.stringify(p)));
+    assert.equal(round.intro.hidden, introHidden);
+    assert.equal(round.outro.hidden, outroHidden);
+    return buildTimeline(resolveTimelineSpec(toDeckSpec(round)), layout);
+  };
+  const full = timeline(false, false);
+  const noIntro = timeline(true, false);
+  assert.equal(noIntro.revealAt[0], 0);
+  assert.equal(noIntro.shell(0.1).intro.headlineAlpha, 0);
+  assert.ok(noIntro.duration < full.duration - 3);
+  const noOutro = timeline(false, true);
+  assert.equal(noOutro.duration, noOutro.holdEnd[noOutro.holdEnd.length - 1]);
+  assert.equal(noOutro.shell(noOutro.duration).outro.headlineAlpha, 0);
+  assert.equal(noOutro.shell(noOutro.duration).captions.at(-1)?.alpha, 1);
+  console.log('project io + schema + retype + timeline: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

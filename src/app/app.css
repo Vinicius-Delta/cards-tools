@@ -19,6 +19,8 @@ button, select, input, textarea { font: inherit; color: inherit; }
 button { white-space: nowrap; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: #55565e; background: #2c2d33; }
 button:disabled { opacity: 0.4; cursor: default; }
+button:active:not(:disabled) { transform: scale(0.97); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: #f0b273; }
 button.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
@@ -64,6 +66,7 @@ h3 { margin: 0 0 10px; }
 
 .section { padding: 14px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .decklist { display: flex; flex-direction: column; padding-bottom: 14px; }
+.navitem:active:not(:disabled), .carditem:active:not(:disabled) { transform: none; background: #34302a; }
 .navitem { text-align: left; border: 0; border-radius: 0; background: none; padding: 7px 12px; }
 .navitem.active, .carditem.active { background: #2f2a24; box-shadow: inset 3px 0 var(--accent); }
 .cards { display: flex; flex-direction: column; }
@@ -74,6 +77,16 @@ h3 { margin: 0 0 10px; }
 .carditem .meta { display: flex; flex-direction: column; min-width: 0; }
 .carditem .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carditem .meta small { font-size: 11px; }
+/* opening and closing: the two fixed ends of the deck */
+.carditem.bookend .swatch { background: none; border: 1px dashed var(--muted); }
+.carditem.bookend .meta { flex: 1; }
+.carditem.bookend .meta small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carditem.bookend.off .swatch, .carditem.bookend.off b { opacity: 0.45; }
+.carditem.bookend b { font-style: italic; }
+.check { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; cursor: pointer; }
+.check input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+.typerow { margin-top: 14px; }
+
 .addcard { margin: 10px 12px 0; width: calc(100% - 24px); }
 
 .inspector-body { padding: 14px 14px 40px; }
@@ -111,3 +124,16 @@ button.add { width: 100%; margin-top: 6px; border-style: dashed; color: var(--mu
 .modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; z-index: 10; }
 .modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 28px; min-width: 320px; }
 .modal progress { width: 100%; height: 10px; accent-color: var(--accent); }
+
+/* confirmation: appears from a slightly smaller size; a plain fade when motion is reduced */
+.box.confirm { width: min(420px, calc(100vw - 48px)); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55); animation: appear 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.confirm h3 { font-size: 15px; letter-spacing: -0.01em; }
+.confirm p { margin: 8px 0; }
+.confirm ul { margin: 8px 0; padding-left: 18px; }
+.confirm .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+@keyframes appear { from { opacity: 0; transform: scale(0.96); } }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .box.confirm { animation: fade 180ms ease; }
+  button:active:not(:disabled) { transform: none; }
+}

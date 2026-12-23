@@ -103,6 +103,8 @@ function gridPoses(n: number, hero: number, L: Layout, zOf: (j: number) => numbe
 export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const N = spec.cards.length;
   if (N < 1) throw new Error('Deck needs at least one card');
+  const opening = !spec.intro.hidden;
+  const closing = !spec.outro.hidden;
   /** Rest time after landing: at least the spec's hold, and long enough for the content reveal. */
   const holdOf = (c: number): number =>
     Math.max(spec.cards[c].hold ?? 0, MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL);
@@ -159,13 +161,14 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     };
   };
 
-  const steps = N >= 2 ? SHUFFLE_STEPS : 0;
+  const steps = opening && N >= 2 ? SHUFFLE_STEPS : 0;
   const tracks: Track[] = [];
   // Slot m initially holds card (t0 + m) % N; after `steps` shuffles, card 0 is on top.
   const t0Top = (((N - steps) % N) + N) % N;
   const slotOf = new Array<number>(N);
   for (let m = 0; m < N; m++) slotOf[(t0Top + m) % N] = m;
-  for (let j = 0; j < N; j++) tracks.push(new Track(slotPose(slotOf[j])));
+  // Without the opening, the first card is already in place and the rest wait in the park.
+  for (let j = 0; j < N; j++) tracks.push(new Track(opening ? slotPose(slotOf[j]) : j === 0 ? center : parkPose(j - 1)));
 
   // ---- intro shuffle -------------------------------------------------------------------------
   // The top card is tossed out to the side, drops behind the stack while nothing overlaps it,
@@ -193,13 +196,14 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   // ---- card transitions ----------------------------------------------------------------------
   const landing: number[] = [];
   const transStart: number[] = [];
-  let tCur = shuffleEnd + INTRO_EXIT_GAP;
+  let tCur = opening ? shuffleEnd + INTRO_EXIT_GAP : 0;
   for (let c = 0; c < N; c++) {
     const kind = c === 0 ? 'flip' : spec.cards[c].transition;
-    const dur = kind === 'flip' ? D_FLIP : D_SWIPE;
+    const still = c === 0 && !opening; // no arrival: its reveal starts on the first frame
+    const dur = still ? REVEAL_LEAD : kind === 'flip' ? D_FLIP : D_SWIPE;
     const t0 = tCur;
     const t1 = t0 + dur;
-    for (let j = 0; j < N; j++) {
+    for (let j = 0; !still && j < N; j++) {
       if (j === c) {
         // The arriving card: lifted clear of everything. The very first card turns late, after the
         // rest of the deck has slid away from under it.
@@ -231,24 +235,26 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   // ---- pull-back to grid ---------------------------------------------------------------------
   const tp = tCur;
-  const grid = gridPoses(N, N - 1, L, (j) => (j === N - 1 ? 0.1 : pilePose(N - 2 - j).z));
-  for (let j = 0; j < N; j++) {
+  const grid = closing ? gridPoses(N, N - 1, L, (j) => (j === N - 1 ? 0.1 : pilePose(N - 2 - j).z)) : [];
+  for (let j = 0; closing && j < N; j++) {
     const g0 = tp + GRID_STAGGER * (N - 1 - j);
     tracks[j].move(g0, g0 + GRID_MOVE, grid[j], { ease: easeInOutCubic });
   }
   const gridDone = tp + GRID_STAGGER * (N - 1) + GRID_MOVE;
-  const duration = gridDone + spec.outro.hold;
+  const duration = closing ? gridDone + spec.outro.hold : tp;
 
   // ---- shell (header / captions / intro + outro text) ---------------------------------------
   const captionAlpha = (c: number, t: number): number => {
     const tNext = c < N - 1 ? transStart[c + 1] : tp;
     const fadeIn = easeOutCubic(win(t, landing[c], landing[c] + 0.35));
-    const fadeOut = 1 - win(t, tNext - 0.3, tNext);
+    // with no closing, the last caption stays until the video ends
+    const fadeOut = c === N - 1 && !closing ? 1 : 1 - win(t, tNext - 0.3, tNext);
     return Math.min(fadeIn, fadeOut);
   };
 
   const shell = (t: number): ShellState => {
-    const introOut = 1 - win(t, shuffleEnd - 0.5, shuffleEnd - 0.1);
+    const introOut = opening ? 1 - win(t, shuffleEnd - 0.5, shuffleEnd - 0.1) : 0;
+    const outroIn = (a: number, b: number): number => (closing ? win(t, a, b) : 0);
     const captions: ShellState['captions'] = [];
     for (let c = 0; c < N; c++) {
       const a = captionAlpha(c, t);
@@ -265,10 +271,10 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       captions,
       outro: {
         headline: spec.outro.headline,
-        headlineAlpha: win(t, tp + 0.5, tp + 1.0),
+        headlineAlpha: outroIn(tp + 0.5, tp + 1.0),
         lead: spec.outro.lead,
         url: spec.outro.url,
-        ctaAlpha: win(t, tp + 1.0, tp + 1.5),
+        ctaAlpha: outroIn(tp + 1.0, tp + 1.5),
       },
     };
   };
