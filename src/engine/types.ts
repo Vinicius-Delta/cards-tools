@@ -21,6 +21,8 @@ export interface FaceTheme {
   muted: string;
   /** Derived from the five theme colors: card types keep their own colors readable against it. */
   aa?: boolean;
+  /** The holographic badge's color in this theme, and the dark that goes with it. `solid`: little shine. */
+  holo?: { color: string; ink: string; solid?: boolean };
 }
 
 /** Text drawn on the page itself (header, captions, opening and closing). */

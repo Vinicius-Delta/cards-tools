@@ -44,7 +44,7 @@ export interface ProjectTheme {
 /** Switches the project to five main colors. Cards keep their position in the list of color sets. */
 export function applyColors(p: Project, colors: string[], back: BackPattern = p.theme.back): void {
   const before = Object.keys(p.theme.palettes);
-  const { background, palettes } = deriveTheme(colors);
+  const { background, palettes } = deriveTheme(colors, back);
   const after = Object.keys(palettes);
   for (const c of p.cards) if (!(c.palette in palettes)) c.palette = after[Math.max(0, before.indexOf(c.palette)) % after.length];
   p.theme = { background, palettes, colors: [...colors], back };
@@ -70,7 +70,7 @@ export const ASSET_PREFIX = 'assets/';
 const { colors: EDITORIAL, back: EDITORIAL_BACK } = THEME_PRESETS[0];
 
 const themeOf = (colors: string[], back: BackPattern): ProjectTheme => {
-  const { background, palettes } = deriveTheme(colors);
+  const { background, palettes } = deriveTheme(colors, back);
   return { background, palettes, colors: [...colors], back };
 };
 

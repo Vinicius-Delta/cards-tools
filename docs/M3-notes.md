@@ -121,3 +121,7 @@ A GIF in an image, full image or device field is decoded into frames when the de
 ## Wide videos (16:9)
 
 The resting card is set to the right and takes about 60% of the frame (`CARD_SHAPES['16:9']` in `src/engine/layout.ts`). The header and captions use the column on the left while cards show, and the header goes back to the middle for the opening and closing. Cards already seen leave the frame instead of peeking in on the left. In the editor a wide deck has its card list in a strip under the preview.
+
+## Holographic badge
+
+The badge and its sticker are drawn in one color per theme, with silver (`holo` in `THEME_PRESETS`, `src/project/theme.ts`). Each preset names which of its five colors the badge follows: edit that color and the badge takes it. Swiss is solid red.
