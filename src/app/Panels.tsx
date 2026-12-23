@@ -4,7 +4,6 @@ import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { FieldContext } from './Fields';
 import { EyeIcon } from './icons';
-import { letterOf } from './ThemeColors';
 import { useDeckThumbs } from './thumbs';
 
 export type Selection = { kind: 'intro' } | { kind: 'outro' } | { kind: 'card'; id: string };
@@ -101,7 +100,6 @@ export function DeckList({
               >
                 <span className="thumb">
                   {thumbs.cards[c.id] ? <img src={thumbs.cards[c.id]} alt="" draggable={false} /> : null}
-                  <i title={`Color ${letterOf(project, c.palette)}`}>{letterOf(project, c.palette)}</i>
                 </span>
                 <span className="num">{i + 1}</span>
                 <span className="meta">

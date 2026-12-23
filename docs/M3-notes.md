@@ -15,7 +15,7 @@ Status: done. A React editor around the deck engine: schema-driven forms, deck l
 | Area | What it does |
 |---|---|
 | Top bar | New, Open…, Save, Save as…, undo/redo icons, status line, Export (opens the Export tab) |
-| Left | Deck name and video header (editable), the card list with a thumbnail, color letter and visibility eye per card (hidden cards stay in the project but leave the video) between the fixed Opening and Closing entries (click to select, drag to reorder), "+ Add card" (thumbnail popover in the theme's colors; inserts after the selection) |
+| Left | Deck name and video header (editable), the card list with a thumbnail and visibility eye per card (hidden cards stay in the project but leave the video) between the fixed Opening and Closing entries (click to select, drag to reorder), "+ Add card" (thumbnail popover in the theme's colors; inserts after the selection) |
 | Centre | Live 3D preview in the project's format, transport (play, replay selected card, scrub) |
 | Right | Tabs. Content: what the selection says. Design: this card's color, motion and back; the deck's format, theme, colors, fonts. Export: MP4 (PNG and HTML listed as not available yet) |
 
