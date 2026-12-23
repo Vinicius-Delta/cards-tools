@@ -3,14 +3,15 @@
  * The five colors are stored as written; only the derived shades move when contrast needs it.
  * Color 1 is the page; every color (1 included) also gives one card color set.
  */
+import type { BackPattern } from '../engine/backs';
 import type { FaceTheme, ShellColors } from '../engine/types';
 import { contrast, fromOklch, mix, toOklch, withLightness } from './color';
 
-export const THEME_PRESETS: { name: string; colors: string[] }[] = [
-  { name: 'Editorial', colors: ['#e7e4df', '#a3b586', '#e4bd7c', '#262523', '#ab9cd6'] },
-  { name: 'Midnight', colors: ['#121318', '#2b2f45', '#6c5ce7', '#14b8a6', '#f4f1ea'] },
-  { name: 'Ocean', colors: ['#eaf2f4', '#0f4c5c', '#5fa8d3', '#bee9e8', '#f26a4b'] },
-  { name: 'Citrus', colors: ['#fbf7ec', '#f2c14e', '#e4572e', '#2e4a3b', '#a8c686'] },
+export const THEME_PRESETS: { name: string; back: BackPattern; colors: string[] }[] = [
+  { name: 'Editorial', back: 'arches', colors: ['#e7e4df', '#a3b586', '#e4bd7c', '#262523', '#ab9cd6'] },
+  { name: 'Midnight', back: 'orbits', colors: ['#121318', '#2b2f45', '#6c5ce7', '#14b8a6', '#f4f1ea'] },
+  { name: 'Ocean', back: 'waves', colors: ['#eaf2f4', '#0f4c5c', '#5fa8d3', '#bee9e8', '#f26a4b'] },
+  { name: 'Citrus', back: 'citrus', colors: ['#fbf7ec', '#f2c14e', '#e4572e', '#2e4a3b', '#a8c686'] },
 ];
 
 /** Minimum for any text (AA, normal size). */

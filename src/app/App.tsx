@@ -358,7 +358,8 @@ export function App(): React.JSX.Element {
             <button onClick={() => void saveProject(true)} disabled={!hasApi} title="Save into a new folder (Ctrl+Shift+S)">
               Save as…
             </button>
-            <span className="sep" />
+          </div>
+          <div className="history">
             <button className="icon" onClick={hist.undo} disabled={!hist.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
               <UndoIcon />
             </button>

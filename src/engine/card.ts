@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { createHoloMaterial } from './holo';
 import { createSticker, type Sticker } from './sticker';
 
 export interface CardOptions {
@@ -10,15 +9,14 @@ export interface CardOptions {
   depth: number;
   /** Texture for the front face (sRGB). */
   front: THREE.Texture;
-  /** Transparent overlay drawn over the holographic back (NoColorSpace). */
-  backOverlay: THREE.Texture;
+  /** Texture for the back face (sRGB). */
+  back: THREE.Texture;
   /** Optional peeling sticker laid on the front face. `rect` is in face pixels (top-left origin). */
   sticker?: { texture: THREE.Texture; rect: { x: number; y: number; w: number; h: number }; faceW: number; faceH: number };
 }
 
 export interface Card {
   group: THREE.Group;
-  holo: THREE.ShaderMaterial;
   sticker: Sticker | null;
 }
 
@@ -51,7 +49,7 @@ function faceGeometry(w: number, h: number, r: number): THREE.BufferGeometry {
 
 /**
  * A thick rounded card: dark extruded core (gives the edge-on thickness) with a
- * textured front face and a holographic back face sitting just outside it.
+ * textured front and back faces sitting just outside it.
  */
 export function createCard(opts: CardOptions): Card {
   const { width: w, height: h, radius: r, depth: d } = opts;
@@ -83,10 +81,9 @@ export function createCard(opts: CardOptions): Card {
   front.position.z = zFace;
   group.add(front);
 
-  const holo = createHoloMaterial(opts.backOverlay);
   const backGeo = faceGeometry(w, h, r);
   backGeo.rotateY(Math.PI); // UVs were computed pre-rotation so the overlay reads correctly from behind
-  const back = new THREE.Mesh(backGeo, holo);
+  const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ map: opts.back }));
   back.position.z = -zFace;
   group.add(back);
 
@@ -99,5 +96,5 @@ export function createCard(opts: CardOptions): Card {
     group.add(sticker.mesh);
   }
 
-  return { group, holo, sticker };
+  return { group, sticker };
 }

@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getCardType } from '../cards';
+import { BACK_H, BACK_W, drawBackArt } from '../engine/backs';
 import { FACE_H, FACE_W, makeFaceCanvas } from '../engine/faces';
 import { typeface, type Fonts } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
@@ -101,17 +102,18 @@ function openingThumb(spec: DeckSpec): string {
     ctx.save();
     ctx.translate(W / 2 + dx, 145);
     ctx.rotate(angle);
-    const g = ctx.createLinearGradient(-42, -56, 42, 56);
-    g.addColorStop(0, '#dfe9f7');
-    g.addColorStop(0.5, '#f1dbee');
-    g.addColorStop(1, '#dcf2e4');
     ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 4;
-    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.roundRect(-42, -56, 84, 112, 9);
+    ctx.fillStyle = spec.back.colors[0];
     ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.clip();
+    ctx.translate(-42, -56);
+    ctx.scale(84 / BACK_W, 112 / BACK_H);
+    drawBackArt(ctx, spec.back);
     ctx.restore();
   }
   return canvas.toDataURL();

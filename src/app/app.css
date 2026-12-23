@@ -41,14 +41,14 @@ h3 { margin: 0 0 10px; }
   grid-template-rows: 46px 1fr;
   grid-template-areas: 'top top top' 'left center right';
 }
-.topbar { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.topbar { grid-area: top; position: relative; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .topbar .title { display: flex; gap: 8px; align-items: baseline; min-width: 76px; }
 .topbar .title b { font-size: 15px; letter-spacing: 0.02em; color: var(--accent); }
 .topbar .title i { color: var(--accent); font-style: normal; font-size: 11px; }
 button.icon { display: grid; place-items: center; width: 32px; height: 28px; padding: 0; }
 .topbar .actions { display: flex; gap: 6px; align-items: center; }
-.topbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
-.topbar .status { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.topbar .history { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 6px; }
+.topbar .status { margin-left: auto; min-width: 0; max-width: calc(50% - 145px); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .topbar .status.error { color: var(--danger); }
 
 .left { grid-area: left; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }

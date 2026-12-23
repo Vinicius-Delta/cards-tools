@@ -83,3 +83,9 @@ Determinism after this pass: two exports give the same MP4 bytes and frame diges
 ## Editors
 
 The form is still generated from each card type's `fields`; layout hints (`section`, `hint`, `block`, `columns`, `segmented`, `showIf`, `emptyValue`) arrange it without changing what a card draws. Lists are one row per item with a drag handle (arrow keys work on it too). The split-flap board also shows Portuguese and other Latin accented capitals. Thumbnails (`src/app/thumbs.ts`) are drawn by the card modules themselves; the opening and closing ones are simplified 2D drawings.
+
+## Card backs
+
+Each theme preset has one back pattern (`src/engine/backs.ts`), the same on every card. It is saved as
+`theme.back`, stays when a color is edited and replaced the holographic backs, the per-card back
+label and the back pattern option.

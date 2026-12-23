@@ -187,41 +187,39 @@ function CardDesign({ project, card, index, edit }: CardProps): React.JSX.Elemen
           ))}
         </span>
       </div>
-      <Section title="Motion and card back">
-        <label className="row">
-          <span>Arrives by</span>
-          <select value={card.transition} onChange={(e) => mut((c) => (c.transition = e.target.value as ProjectCard['transition']))}>
-            <option value="swipe">swipe (slide in)</option>
-            <option value="flip">flip (turn over)</option>
-          </select>
-        </label>
-        {shownCards(project)[0]?.id === card.id ? (
-          <small className="hint">
-            {project.intro.hidden ? 'The opening is hidden, so the video starts with this card in place.' : 'The first card always flips in from the opening stack.'}
-          </small>
-        ) : null}
-        <label className="row">
-          <span>Hold (s)</span>
-          <input
-            type="number"
-            min={0}
-            step={0.1}
-            placeholder="auto"
-            value={card.hold ?? ''}
-            onChange={(e) => mut((c) => (c.hold = e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0)), 'hold')}
-          />
-        </label>
-        <small className="hint">Minimum rest after landing. The card's own animation always finishes.</small>
-        <Text label="Back label" value={card.back.label} onChange={(v) => mut((c) => (c.back.label = v), 'backlabel')} />
-        <label className="row">
-          <span>Back pattern</span>
-          <select value={card.back.pattern} onChange={(e) => mut((c) => (c.back.pattern = e.target.value as 'grid' | 'circles'))}>
-            <option value="grid">grid</option>
-            <option value="circles">circles</option>
-          </select>
-        </label>
-      </Section>
     </>
+  );
+}
+
+function CardMotion({ project, card, edit }: CardProps): React.JSX.Element {
+  const mut = editCard(edit, card.id);
+  return (
+    <Section title="Motion · this card only">
+      <label className="row">
+        <span>Arrives by</span>
+        <select value={card.transition} onChange={(e) => mut((c) => (c.transition = e.target.value as ProjectCard['transition']))}>
+          <option value="swipe">swipe (slide in)</option>
+          <option value="flip">flip (turn over)</option>
+        </select>
+      </label>
+      {shownCards(project)[0]?.id === card.id ? (
+        <small className="hint">
+          {project.intro.hidden ? 'The opening is hidden, so the video starts with this card in place.' : 'The first card always flips in from the opening stack.'}
+        </small>
+      ) : null}
+      <label className="row">
+        <span>Hold (s)</span>
+        <input
+          type="number"
+          min={0}
+          step={0.1}
+          placeholder="auto"
+          value={card.hold ?? ''}
+          onChange={(e) => mut((c) => (c.hold = e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0)), 'hold')}
+        />
+      </label>
+      <small className="hint">Minimum rest after landing. The card's own animation always finishes.</small>
+    </Section>
   );
 }
 
@@ -248,12 +246,13 @@ export function Design({ project, card, index, edit }: { project: Project; card:
         </div>
       </div>
       <h4 className="sec">Theme</h4>
-      <ThemePicker project={project} onPick={(colors) => edit((d) => applyColors(d, colors))} />
+      <ThemePicker project={project} onPick={(t) => edit((d) => applyColors(d, t.colors, t.back))} />
       <h4 className="sec">Colors</h4>
       <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
       <Section title="Fonts">
         <FontPicker fonts={project.fonts} onChange={(fonts) => edit((d) => (d.fonts = fonts))} />
       </Section>
+      {card ? <CardMotion key={card.id} project={project} card={card} index={index} edit={edit} /> : null}
     </div>
   );
 }

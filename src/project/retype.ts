@@ -167,8 +167,6 @@ export function retype(card: ProjectCard, toId: string): Retype {
       ...card,
       type: toId,
       data: sanitizeData(to, data),
-      // the back label follows the type unless the user wrote their own
-      back: { ...card.back, label: card.back.label === from.label ? to.label : card.back.label },
       carried: carried.body || carried.list ? carried : undefined,
     },
     hidden,

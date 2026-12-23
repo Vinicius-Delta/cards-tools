@@ -2,6 +2,7 @@ import { CARD_TYPES, getCardType } from '../cards';
 import type { Field } from '../cards/types';
 import type { CardSpec, Caption, DeckSpec, FaceTheme, Format, TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
+import { BACK_PATTERNS, type BackPattern } from '../engine/backs';
 import { isHex } from './color';
 import { deriveTheme, THEME_PRESETS } from './theme';
 
@@ -13,7 +14,6 @@ export interface ProjectCard {
   data: Record<string, unknown>;
   /** Key into `theme.palettes`. */
   palette: string;
-  back: { label: string; pattern: 'grid' | 'circles' };
   /** Overrides the type's default caption (kicker + line under the stage). */
   caption?: Caption;
   transition: TransitionKind;
@@ -34,15 +34,17 @@ export interface ProjectTheme {
   palettes: Record<string, FaceTheme>;
   /** The five main colors; `background` and `palettes` are derived from them. */
   colors: string[];
+  /** Pattern on the card backs; comes with the preset and stays when its colors are edited. */
+  back: BackPattern;
 }
 
 /** Switches the project to five main colors. Cards keep their position in the list of color sets. */
-export function applyColors(p: Project, colors: string[]): void {
+export function applyColors(p: Project, colors: string[], back: BackPattern = p.theme.back): void {
   const before = Object.keys(p.theme.palettes);
   const { background, palettes } = deriveTheme(colors);
   const after = Object.keys(palettes);
   for (const c of p.cards) if (!(c.palette in palettes)) c.palette = after[Math.max(0, before.indexOf(c.palette)) % after.length];
-  p.theme = { background, palettes, colors: [...colors] };
+  p.theme = { background, palettes, colors: [...colors], back };
 }
 
 export interface Project {
@@ -59,15 +61,15 @@ export interface Project {
 
 export const ASSET_PREFIX = 'assets/';
 
-const EDITORIAL = THEME_PRESETS[0].colors;
+const { colors: EDITORIAL, back: EDITORIAL_BACK } = THEME_PRESETS[0];
 
-const themeOf = (colors: string[]): ProjectTheme => {
+const themeOf = (colors: string[], back: BackPattern): ProjectTheme => {
   const { background, palettes } = deriveTheme(colors);
-  return { background, palettes, colors: [...colors] };
+  return { background, palettes, colors: [...colors], back };
 };
 
 /** The default theme: warm paper page with the reference deck's card colours. */
-export const EDITORIAL_THEME: ProjectTheme = themeOf(EDITORIAL);
+export const EDITORIAL_THEME: ProjectTheme = themeOf(EDITORIAL, EDITORIAL_BACK);
 
 /**
  * Five base colors for a project saved with hand-made color sets (there is no editor for those any
@@ -118,7 +120,6 @@ export function newCard(project: Project, typeId: string): ProjectCard {
     type: typeId,
     data: structuredClone(type.defaults) as Record<string, unknown>,
     palette: palettes[n % palettes.length],
-    back: { label: type.label, pattern: n % 2 ? 'circles' : 'grid' },
     transition: n % 2 ? 'swipe' : 'flip',
   };
 }
@@ -178,7 +179,6 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
     type: c.type,
     data,
     theme: p.theme.palettes[c.palette] ?? Object.values(p.theme.palettes)[0] ?? EDITORIAL_THEME.palettes['color 1'],
-    back: c.back,
     caption: c.caption,
     transition: c.transition,
     hold: c.hold,
@@ -194,6 +194,7 @@ export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefi
     background: p.theme.background,
     shell: deriveTheme(p.theme.colors).shell,
     fonts: p.fonts,
+    back: { pattern: p.theme.back, colors: p.theme.colors },
     header: p.header,
     intro: p.intro,
     outro: p.outro,
@@ -261,10 +262,6 @@ export function parseProject(json: unknown): Project {
       type: c.type,
       data: sanitizeData(type, isObj(c.data) ? c.data : {}),
       palette: typeof c.palette === 'string' ? c.palette : '',
-      back: {
-        label: isObj(c.back) && typeof c.back.label === 'string' ? c.back.label : type.label,
-        pattern: isObj(c.back) && c.back.pattern === 'circles' ? 'circles' : 'grid',
-      },
       caption:
         isObj(c.caption) && typeof c.caption.kicker === 'string' && typeof c.caption.line === 'string'
           ? { kicker: c.caption.kicker, line: c.caption.line }
@@ -277,11 +274,14 @@ export function parseProject(json: unknown): Project {
   });
   // the five colors are the source of truth: what they derive replaces whatever was stored
   const saved = Array.isArray(theme.colors) && theme.colors.length === 5 && theme.colors.every(isHex) ? (theme.colors as string[]) : undefined;
+  // the back pattern as saved, else the one of the preset with these colors
+  const back =
+    BACK_PATTERNS.find((b) => b === theme.back) ?? THEME_PRESETS.find((t) => t.colors.join() === saved?.join().toLowerCase())?.back ?? base.theme.back;
   const out: Project = {
     version: 1,
     name: typeof json.name === 'string' ? json.name : base.name,
     format: json.format === '16:9' ? '16:9' : '9:16',
-    theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors },
+    theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },
     fonts: parseFonts(json.fonts),
     header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
     intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hidden: json.intro.hidden === true } : base.intro,

@@ -58,7 +58,7 @@ try {
   assert.equal(chips.data.title, 'The stack'); // wrong type -> the type's default
   assert.deepEqual(chips.data.chips, getCardType('chips').defaults.chips);
   assert.deepEqual(chips.data.slots, ['', 'ok']);
-  assert.deepEqual(chips.back, { label: 'Chips', pattern: 'grid' });
+  assert.ok(!('back' in chips), 'per-card backs from older projects are dropped');
   assert.equal(chips.hold, undefined);
   assert.equal(mock.data.device, 'phone');
   assert.deepEqual(mock.data.stat, { value: 58, suffix: 's', label: 'to first value' });
@@ -86,7 +86,6 @@ try {
     for (const via of ['statement', 'chips', 'device-mock', 'badge', 'board', 'cover']) {
       const back2 = retype(retype(card, via).card, card.type).card;
       for (const f of getCardType(card.type).fields) assert.deepEqual(back2.data[f.key], card.data[f.key], `${card.type} -> ${via}: ${f.key}`);
-      assert.equal(back2.back.label, card.back.label);
     }
   }
   // the paragraph and the list follow the card, and edits made on the way come back
@@ -196,6 +195,14 @@ try {
   assert.deepEqual(handMade.cards.map((c) => c.palette), ['color 2', 'color 1', 'color 1']);
   const oldDefault = parseProject({ version: 1, theme: { background: '#e7e4df', palettes: { paper: set('#f6f4f0'), sage: set('#a9b98c') } }, cards: [] });
   assert.deepEqual(oldDefault.theme.colors, THEME_PRESETS[0].colors);
+  // the back pattern comes with the theme, stays when a color is edited, and is shared by the deck
+  applyColors(themed, THEME_PRESETS[2].colors, THEME_PRESETS[2].back);
+  applyColors(themed, ['#000000', ...THEME_PRESETS[2].colors.slice(1)]);
+  assert.equal(themed.theme.back, 'waves');
+  assert.equal(parseProject(JSON.parse(JSON.stringify(themed))).theme.back, 'waves');
+  assert.deepEqual(toDeckSpec(themed).back, { pattern: 'waves', colors: themed.theme.colors });
+  assert.equal(parseProject({ version: 1, theme: { colors: THEME_PRESETS[1].colors }, cards: [] }).theme.back, 'orbits');
+  assert.equal(parseProject({ version: 1, cards: [] }).theme.back, 'arches');
 
   // fonts: saved, repaired, and handed to the engine
   assert.deepEqual(parseProject({ version: 1, cards: [] }).fonts, DEFAULT_FONTS);

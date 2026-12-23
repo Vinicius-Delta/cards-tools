@@ -48,11 +48,11 @@ function ThemeTile({ colors, font }: { colors: string[]; font: string }): React.
   );
 }
 
-export function ThemePicker({ project, onPick }: { project: Project; onPick: (colors: string[]) => void }): React.JSX.Element {
+export function ThemePicker({ project, onPick }: { project: Project; onPick: (preset: (typeof THEME_PRESETS)[number]) => void }): React.JSX.Element {
   const pop = usePopover();
   const [tip, setTip] = useState<{ name: string; x: number } | null>(null);
   const current = project.theme.colors.join().toLowerCase();
-  const name = THEME_PRESETS.find((p) => p.colors.join() === current)?.name ?? 'Custom';
+  const name = THEME_PRESETS.find((p) => p.colors.join() === current && p.back === project.theme.back)?.name ?? 'Custom';
   const show = (n: string) => (e: React.SyntheticEvent<HTMLElement>) => setTip({ name: n, x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2 });
   return (
     <>
@@ -82,7 +82,7 @@ export function ThemePicker({ project, onPick }: { project: Project; onPick: (co
               onClick={() => {
                 pop.close(true);
                 setTip(null);
-                onPick(p.colors);
+                onPick(p);
               }}
             >
               <ThemeTile colors={p.colors} font={project.fonts.title} />

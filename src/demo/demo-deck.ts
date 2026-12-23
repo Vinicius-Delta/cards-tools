@@ -7,10 +7,9 @@ const card = (
   type: string,
   data: ProjectCard['data'],
   palette: string,
-  back: ProjectCard['back'],
   caption: ProjectCard['caption'],
   transition: ProjectCard['transition'],
-): ProjectCard => ({ id, type, data: { ...(getCardType(type).defaults as object), ...data }, palette, back, caption, transition });
+): ProjectCard => ({ id, type, data: { ...(getCardType(type).defaults as object), ...data }, palette, caption, transition });
 
 /**
  * M2 demo deck: one card of every family (statement, chips, phone + browser device mocks, peel
@@ -29,7 +28,6 @@ export const DEMO_PROJECT: Project = {
       'd1', 'statement',
       { title: '2 of 5', body: 'of the screens in Orbit were designed straight in code.' },
       'color 1',
-      { label: 'The problem', pattern: 'grid' },
       { kicker: 'The problem', line: 'Handoff cost more than the design.' },
       'flip',
     ),
@@ -49,7 +47,6 @@ export const DEMO_PROJECT: Project = {
         slots: ['Figma', 'Notion', 'Zeplin', 'Jira'],
       },
       'color 2',
-      { label: 'The stack', pattern: 'circles' },
       { kicker: 'The stack', line: 'Four tools replaced eleven.' },
       'swipe',
     ),
@@ -61,7 +58,6 @@ export const DEMO_PROJECT: Project = {
         stat: { value: 58, suffix: 's', label: 'to first value' },
       },
       'color 3',
-      { label: 'The idea', pattern: 'grid' },
       { kicker: 'The idea', line: 'Work anywhere, sync later.' },
       'swipe',
     ),
@@ -74,7 +70,6 @@ export const DEMO_PROJECT: Project = {
         sub: 'Top 6% of the testers',
       },
       'color 4',
-      { label: 'The proof', pattern: 'circles' },
       { kicker: 'The proof', line: 'Retention beat the target.' },
       'flip',
     ),
@@ -90,7 +85,6 @@ export const DEMO_PROJECT: Project = {
         ],
       },
       'color 5',
-      { label: 'The timeline', pattern: 'grid' },
       { kicker: 'The timeline', line: 'Six weeks, start to beta.' },
       'swipe',
     ),
@@ -103,7 +97,6 @@ export const DEMO_PROJECT: Project = {
         stat: { value: 3, suffix: 'x', label: 'faster than the old flow' },
       },
       'color 1',
-      { label: 'The edge', pattern: 'circles' },
       { kicker: 'The edge', line: 'Small team, loud results.' },
       'flip',
     ),
@@ -117,7 +110,6 @@ export const DEMO_PROJECT: Project = {
         accent: '#d8668a',
       },
       'color 4',
-      { label: 'The result', pattern: 'grid' },
       { kicker: 'The result', line: 'You can try it today.' },
       'swipe',
     ),

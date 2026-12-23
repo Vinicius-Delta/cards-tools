@@ -1,3 +1,4 @@
+import type { CardBack } from './backs';
 import type { Fonts } from './fonts';
 
 export type Format = '9:16' | '16:9';
@@ -40,7 +41,6 @@ export interface CardSpec {
   /** Type-specific data; missing keys fall back to the type's defaults. */
   data: Record<string, unknown>;
   theme: FaceTheme;
-  back: { label: string; pattern: 'grid' | 'circles' };
   /** Overrides the type's default caption. */
   caption?: Caption;
   /** How this card arrives. The first card always flips in from the intro stack. */
@@ -75,6 +75,8 @@ export interface DeckSpec {
   shell?: ShellColors;
   /** Title and body fonts and text size; the default set when absent. */
   fonts?: Fonts;
+  /** The back shared by every card. */
+  back: CardBack;
   header: { brand: string; suffix: string };
   intro: Opening;
   cards: CardSpec[];

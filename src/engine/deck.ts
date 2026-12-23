@@ -64,6 +64,7 @@ export class DeckScene {
       return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), lastKey: NaN };
     });
 
+    const back = drawBack(spec.back, maxAniso);
     this.cards = spec.cards.map((c, i) => {
       const face = this.faces[i];
       let sticker: Parameters<typeof createCard>[0]['sticker'];
@@ -88,7 +89,7 @@ export class DeckScene {
         radius: 0.2,
         depth: 0.07,
         front: face.tex,
-        backOverlay: drawBack(c.back, maxAniso, `${spec.header.brand} ${spec.header.suffix}`.trim(), this.type),
+        back,
         sticker,
       });
       this.scene.add(card.group);
@@ -220,7 +221,6 @@ export class DeckScene {
       g.position.set(p.x, p.y, p.z);
       g.rotation.set(p.rx, p.ry, p.rz);
       g.scale.setScalar(p.s);
-      card.holo.uniforms.uTime.value = t;
 
       const lt = t - this.timeline.revealAt[i];
       this.drawFace(i, lt);
