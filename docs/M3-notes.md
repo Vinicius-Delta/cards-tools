@@ -125,3 +125,7 @@ The resting card is set to the right and takes about 60% of the frame (`CARD_SHA
 ## Holographic badge
 
 The badge and its sticker are drawn in one color per theme, with silver (`holo` in `THEME_PRESETS`, `src/project/theme.ts`). Each preset names which of its five colors the badge follows: edit that color and the badge takes it. Swiss is solid red.
+
+## PNG export
+
+Export tab, "Images (PNG)": "Video frame" saves the video's picture at rest for the opening, each card and the closing; "Card only" saves each card alone with see-through corners. The files go into a new folder inside the one picked, so nothing is overwritten.

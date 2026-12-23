@@ -57,6 +57,10 @@ export interface CardsApi {
   saveProject(o: SaveRequest): Promise<{ dir: string } | null>;
   /** Save dialog for the MP4; null if cancelled. */
   pickExportPath(suggested: string): Promise<string | null>;
+  /** Folder dialog for the PNGs; makes a new folder `name` inside the picked one. Null if cancelled. */
+  pickPngFolder(name: string): Promise<string | null>;
+  /** Writes a file into the folder `pickPngFolder` made. */
+  writePng(name: string, png: Uint8Array): Promise<void>;
   /** Writes a PNG into the --stills folder. */
   saveStill(name: string, png: Uint8Array): Promise<void>;
   quit(code: number, message: string): Promise<void>;

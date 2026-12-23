@@ -333,6 +333,8 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .exportbox small { display: block; font-size: 12px; }
 .exportbox button { width: 100%; margin-top: 10px; padding: 7px; }
 .exportbox.off { opacity: 0.55; border-style: dashed; }
+.exportbox .seg { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.exportbox .seg button { margin: 0; }
 
 input[aria-invalid='true'] { border-color: var(--danger); }
 

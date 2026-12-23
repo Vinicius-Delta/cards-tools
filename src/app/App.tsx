@@ -12,7 +12,7 @@ import { FieldContext } from './Fields';
 import { PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
 import { CardContent, Design, EndContent, ExportPanel, Tabs, type Tab } from './Inspector';
 import { DeckList, type Selection } from './Panels';
-import { Preview } from './preview';
+import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
 import { useHistory } from './history';
 
@@ -42,7 +42,7 @@ export function App(): React.JSX.Element {
   const [selection, setSelection] = useState<Selection>({ kind: 'intro' });
   const [tab, setTab] = useState<Tab>('content');
   const [status, setStatus] = useState<Status | null>(null);
-  const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'PNGs' } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   /** A hidden card that was just picked is shown as a still, until the video is played or scrubbed. */
   const [still, setStill] = useState(false);
@@ -325,11 +325,27 @@ export function App(): React.JSX.Element {
     const { width, height } = FORMAT_SIZE[project.format];
     const out = await window.api.pickExportPath(`${slug(project.name)}-${project.format.replace(':', 'x')}.mp4`);
     if (!out) return;
-    setExporting({ done: 0, total: 1 });
+    setExporting({ done: 0, total: 1, what: 'MP4' });
     try {
       await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
-      const res = await preview.exportMp4({ out, width, height, fps: 30 }, (done, total) => setExporting({ done, total }));
+      const res = await preview.exportMp4({ out, width, height, fps: 30 }, (done, total) => setExporting({ done, total, what: 'MP4' }));
       say(`Exported ${res.frames} frames to ${out}`);
+    } catch (err) {
+      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportPictures = async (kind: PngKind): Promise<void> => {
+    if (!hasApi || !preview) return;
+    const dir = await window.api.pickPngFolder(`${slug(project.name)}-${project.format.replace(':', 'x')}-png`);
+    if (!dir) return;
+    setExporting({ done: 0, total: 1, what: 'PNGs' });
+    try {
+      await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
+      const n = await preview.exportPngs(kind, FORMAT_SIZE[project.format], window.api.writePng, (done, total) => setExporting({ done, total, what: 'PNGs' }));
+      say(`Exported ${n} PNGs to ${dir}`);
     } catch (err) {
       say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
@@ -498,7 +514,7 @@ export function App(): React.JSX.Element {
           ) : null}
           {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} /> : null}
           {tab === 'export' && preview ? (
-            <ExportPanel project={project} preview={preview} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={() => void exportVideo()} />
+            <ExportPanel project={project} preview={preview} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={() => void exportVideo()} onExportPngs={(kind) => void exportPictures(kind)} />
           ) : null}
         </aside>
 
@@ -519,10 +535,10 @@ export function App(): React.JSX.Element {
         {exporting ? (
           <div className="modal">
             <div className="box">
-              <h3>Exporting MP4…</h3>
+              <h3>Exporting {exporting.what}…</h3>
               <progress value={exporting.done} max={exporting.total} />
               <p>
-                {exporting.done} / {exporting.total} frames
+                {exporting.done} / {exporting.total} {exporting.what === 'MP4' ? 'frames' : 'files'}
               </p>
             </div>
           </div>

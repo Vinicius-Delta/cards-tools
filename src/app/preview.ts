@@ -1,7 +1,29 @@
 import * as THREE from 'three';
+import { CARD_RADIUS, CARD_SHAPES } from '../engine/layout';
 import { DeckScene } from '../engine/deck';
 import { FORMAT_SIZE, type DeckSpec, type Format } from '../engine/types';
 import type { ExportOptions, ExportResult } from '../renderer/api';
+
+export type PngKind = 'frame' | 'card';
+
+export const pngOf = (c: HTMLCanvasElement): Promise<Uint8Array> =>
+  new Promise((resolve, reject) =>
+    c.toBlob((b) => (b ? void b.arrayBuffer().then((ab) => resolve(new Uint8Array(ab))) : reject(new Error('toBlob failed'))), 'image/png'),
+  );
+
+/** A copy of a card face with the corners of the card in the video, the outside see-through. */
+function rounded(face: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = face.width;
+  c.height = face.height;
+  const ctx = c.getContext('2d')!;
+  const world = CARD_SHAPES[face.width > face.height ? '16:9' : '9:16'].w;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, c.width, c.height, (CARD_RADIUS / world) * c.width);
+  ctx.clip();
+  ctx.drawImage(face, 0, 0);
+  return c;
+}
 
 /**
  * Owns the WebGL renderer and the current DeckScene, outside React. The UI calls `setDeck` whenever
@@ -246,6 +268,52 @@ export class Preview {
       }
       onProgress?.(frames, frames);
       return await window.api.exportEnd();
+    } finally {
+      this.busy = false;
+      release();
+      this.layout();
+    }
+  }
+
+  /**
+   * One PNG per part of the deck. `frame`: the video's picture at rest, opening and closing included,
+   * at `width` x `height`. `card`: each card alone at its own size, with see-through corners.
+   */
+  async exportPngs(
+    kind: PngKind,
+    { width, height }: { width: number; height: number },
+    write: (name: string, png: Uint8Array) => Promise<void>,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<number> {
+    const deck = this.deck;
+    if (!deck) throw new Error('Nothing to export');
+    this.pause();
+    let release!: () => void;
+    this.idle = new Promise<void>((r) => (release = r));
+    this.busy = true;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      deck.setSize(width, height);
+      const two = (n: number): string => String(n).padStart(2, '0');
+      const { opening, cards, closing } = deck.rest;
+      const scene = (t: number) => (): HTMLCanvasElement => {
+        this.renderAt(t);
+        return this.canvas;
+      };
+      const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawFace(i, deck.faceDuration(i)));
+      const files: [string, () => HTMLCanvasElement][] = cards.map((t, i) => [`${two(i + 1)}-card.png`, kind === 'frame' ? scene(t) : card(i)]);
+      if (kind === 'frame') {
+        if (opening !== null) files.unshift(['00-opening.png', scene(opening)]);
+        if (closing !== null) files.push([`${two(cards.length + 1)}-closing.png`, scene(closing)]);
+      }
+      for (const [i, [name, draw]] of files.entries()) {
+        onProgress?.(i, files.length);
+        // toBlob takes its copy at once, before the WebGL buffer is cleared
+        await write(name, await pngOf(draw()));
+      }
+      onProgress?.(files.length, files.length);
+      return files.length;
     } finally {
       this.busy = false;
       release();

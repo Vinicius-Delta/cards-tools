@@ -3,12 +3,7 @@ import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
 import { parseProject, toDeckSpec, type Project } from '../project/schema';
 import type { LaunchArgs } from '../renderer/api';
-import { Preview } from './preview';
-
-const blobOf = (c: HTMLCanvasElement): Promise<Uint8Array> =>
-  new Promise((resolve, reject) =>
-    c.toBlob((b) => (b ? void b.arrayBuffer().then((ab) => resolve(new Uint8Array(ab))) : reject(new Error('toBlob failed'))), 'image/png'),
-  );
+import { pngOf, Preview } from './preview';
 
 /** Command-line modes: `--export=<mp4>` and `--stills=<dir>`, for the demo or `--project=<dir>`. */
 export async function runHeadless(args: LaunchArgs): Promise<void> {
@@ -44,13 +39,13 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
     for (let i = 0; i < (info?.count ?? 0); i++) {
       for (const lt of args.faces) {
         const face = preview.faceAt(i, lt);
-        if (face) await window.api.saveStill(`face-${i}-${info!.typeOf(i)}-${tag(lt)}.png`, await blobOf(face));
+        if (face) await window.api.saveStill(`face-${i}-${info!.typeOf(i)}-${tag(lt)}.png`, await pngOf(face));
         n++;
       }
     }
     for (const t of args.times) {
       preview.renderAt(t);
-      await window.api.saveStill(`scene-${tag(t)}.png`, await blobOf(preview.renderer.domElement));
+      await window.api.saveStill(`scene-${tag(t)}.png`, await pngOf(preview.renderer.domElement));
       n++;
     }
     await window.api.quit(0, JSON.stringify({ stills: n, duration: preview.duration }));

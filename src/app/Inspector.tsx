@@ -1,5 +1,6 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { faceSize } from '../cards/kit';
 import { rendererFor, templateBlocks } from '../cards';
 import { FORMAT_SIZE, type Format } from '../engine/types';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
@@ -9,7 +10,7 @@ import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
-import type { Preview } from './preview';
+import type { PngKind, Preview } from './preview';
 import { ThemeColors, ThemePicker } from './ThemeColors';
 
 export type Tab = 'content' | 'design' | 'export';
@@ -233,17 +234,23 @@ export function ExportPanel({
   preview,
   canExport,
   onExport,
+  onExportPngs,
   edit,
 }: {
   project: Project;
   preview: Preview;
   canExport: boolean;
   onExport: () => void;
+  onExportPngs: (kind: PngKind) => void;
   edit: Edit;
 }): React.JSX.Element {
   useSyncExternalStore(preview.subscribe, () => preview.snapshot);
   const { width, height } = FORMAT_SIZE[project.format];
   const count = shownCards(project).length;
+  const [kind, setKind] = useState<PngKind>('frame');
+  const files = kind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  const face = faceSize(project.format);
+  const size = kind === 'card' ? `${face.w} × ${face.h}` : `${width} × ${height}`;
   return (
     <div className="inspector-body">
       <FormatPicker project={project} edit={edit} />
@@ -256,9 +263,21 @@ export function ExportPanel({
           Export MP4
         </button>
       </div>
-      <div className="exportbox off">
+      <div className="exportbox">
         <h4>Images (PNG)</h4>
-        <small>One per card, with opening and closing. Not available yet.</small>
+        <small>
+          {kind === 'frame' ? 'One per card, with opening and closing.' : 'One per card, with see-through corners.'} {files} {files === 1 ? 'file' : 'files'} · {size}
+        </small>
+        <div className="seg" role="group" aria-label="What each picture shows">
+          {(['frame', 'card'] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {k === 'frame' ? 'Video frame' : 'Card only'}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="primary" disabled={!canExport} title={canExport ? 'Save the pictures into a new folder' : 'Needs the desktop app and at least one card'} onClick={() => onExportPngs(kind)}>
+          Export PNGs
+        </button>
       </div>
       <div className="exportbox off">
         <h4>Web page (HTML)</h4>

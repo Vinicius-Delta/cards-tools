@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
   lastProject: () => ipcRenderer.invoke('project:last'),
   saveProject: (o: unknown) => ipcRenderer.invoke('project:save', o),
   pickExportPath: (suggested: string) => ipcRenderer.invoke('export:pick', suggested),
+  pickPngFolder: (name: string) => ipcRenderer.invoke('png:pick', name),
+  writePng: (name: string, png: Uint8Array) => ipcRenderer.invoke('png:write', name, png),
   saveStill: (name: string, png: Uint8Array) => ipcRenderer.invoke('still:save', name, png),
   quit: (code: number, message: string) => ipcRenderer.invoke('app:quit', code, message),
 });

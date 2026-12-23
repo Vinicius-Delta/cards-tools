@@ -1,6 +1,8 @@
 import type { Format } from './types';
 
 export const FOV = 20;
+/** Corner radius of a card, in world units. */
+export const CARD_RADIUS = 0.2;
 
 /** Card size in world units and how much of the frame the resting card may fill, per format. */
 export const CARD_SHAPES: Record<Format, { w: number; h: number; fillW: number; fillH: number; stageNX: number; stageNY: number }> = {

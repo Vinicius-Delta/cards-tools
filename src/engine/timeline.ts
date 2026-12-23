@@ -41,6 +41,8 @@ export interface Timeline {
   landing: number[];
   /** Time at which each card's hold ends (the next transition, or the pull-back, starts). */
   holdEnd: number[];
+  /** Moments at which each part of the video is complete and at rest, for still pictures of it. */
+  rest: { opening: number | null; cards: number[]; closing: number | null };
   poses(t: number): Pose[];
   shell(t: number): ShellState;
 }
@@ -312,5 +314,11 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   const revealAt = landing.map((l) => l - REVEAL_LEAD);
   const holdEnd = landing.map((_, c) => (c < N - 1 ? transStart[c + 1] : tp));
-  return { duration, revealAt, landing, holdEnd, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
+  // the opening with its headline in, each card just before it leaves, the finished grid
+  const rest = {
+    opening: opening ? Math.max(0.55, shuffleEnd - 0.55) : null,
+    cards: holdEnd.map((end) => end - 0.35),
+    closing: closing ? duration - 0.05 : null,
+  };
+  return { duration, revealAt, landing, holdEnd, rest, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
 }

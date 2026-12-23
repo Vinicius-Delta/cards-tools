@@ -5,7 +5,7 @@ import type { CardType, FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
 import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
-import { CARD_SHAPES, FOV, computeLayout, groundZ } from './layout';
+import { CARD_RADIUS, CARD_SHAPES, FOV, computeLayout, groundZ } from './layout';
 import { typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
@@ -93,7 +93,7 @@ export class DeckScene {
       const card = createCard({
         width: shape.w,
         height: shape.h,
-        radius: 0.2,
+        radius: CARD_RADIUS,
         depth: 0.07,
         front: face.tex,
         back,
@@ -151,6 +151,11 @@ export class DeckScene {
 
   get duration(): number {
     return this.timeline.duration;
+  }
+
+  /** When each part of the video is complete, for still pictures. */
+  get rest(): Timeline['rest'] {
+    return this.timeline.rest;
   }
 
   /** Global times for card i: landing, end of its reveal, and end of its hold. */

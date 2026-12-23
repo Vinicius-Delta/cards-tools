@@ -158,6 +158,30 @@ ipcMain.handle('export:pick', async (_e, suggested: string) => {
   return r.canceled || !r.filePath ? null : r.filePath;
 });
 
+// PNG export writes into a new folder inside the one the person picks, so nothing is overwritten.
+let pngDir: string | null = null;
+
+ipcMain.handle('png:pick', async (_e, name: string) => {
+  const r = await dialog.showOpenDialog({
+    title: 'Choose where to put the PNG folder',
+    defaultPath: app.getPath('pictures'),
+    buttonLabel: 'Export here',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const base = path.join(r.filePaths[0], path.basename(name));
+  let dir = base;
+  for (let n = 2; fs.existsSync(dir); n++) dir = `${base}-${n}`;
+  fs.mkdirSync(dir, { recursive: true });
+  pngDir = dir;
+  return dir;
+});
+
+ipcMain.handle('png:write', (_e, name: string, png: Uint8Array) => {
+  if (!pngDir) throw new Error('PNG export not started');
+  fs.writeFileSync(path.join(pngDir, path.basename(name)), Buffer.from(png.buffer, png.byteOffset, png.byteLength));
+});
+
 ipcMain.handle('still:save', (_e, name: string, png: Uint8Array) => {
   if (!stillsArg) throw new Error('not capturing stills');
   const dir = path.resolve(root, stillsArg);
