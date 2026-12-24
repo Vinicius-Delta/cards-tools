@@ -2,8 +2,9 @@
  * Numbers shown as something to look at: a field of 100 dots that light up (a proportion), two
  * towers of blocks (before and after), a month where the days something took fall away until the
  * days it takes now are left, a funnel of dots (two to five stages of the same people), or a receipt
- * of steps that closes up over the ones that went. Each is drawn in a 1000 wide space and scaled to
- * its area.
+ * of steps that closes up over the ones that went. Two more compare a before and a now: a race that
+ * takes as long as the numbers say, and a square that shrinks to its new area. Each is drawn in a
+ * 1000 wide space and scaled to its area.
  */
 import { contrast, fromOklch, mix, toOklch } from '../../project/color';
 import { clamp01, easeInOutCubic, easeOutCubic, ellipsize, roundRect, win, wrapLines } from '../kit';
@@ -509,11 +510,201 @@ function receipt(fc: FaceContext, d: any, t: number): void {
   if (cut && room) say(fc, `was ${before} steps`, x + w / 2, whole - 40, type.body(500, 44), theme.muted, 'center', win(t, 2.4, 0.3) * fold);
 }
 
+/** The longest a race runs: numbers above this keep their proportion but not their seconds. */
+const RACE_MAX = 5;
+const RACE_START = 0.5;
+
+interface Race {
+  before: number;
+  now: number;
+  unit: string;
+  label: string;
+}
+interface Shrink {
+  before: number;
+  after: number;
+  unit: string;
+  label: string;
+}
+
+/** Seconds the slower of the two takes to cross. */
+export const raceSeconds = (before: number, now: number): number => Math.min(RACE_MAX, Math.max(0, before, now));
+
+/** A value with its unit, written with as many decimals as `full` has. */
+const withUnit = (value: number, full: number, unit: string): string => `${fmt(value, decimalsOf(full))} ${unit}`.trim();
+
+/** The sentence under a race or a shrink, on up to two lines at the foot of the chart. */
+function legend(fc: FaceContext, text: string, alpha: number): void {
+  if (alpha <= 0 || !text) return;
+  const { ctx, theme, type } = fc;
+  const size = 42 * type.k;
+  ctx.save();
+  ctx.globalAlpha = clamp01(alpha);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = theme.muted;
+  ctx.font = type.body(500, size);
+  const two = wrapLines(ctx, text, W - 60).length > 1;
+  caption(fc, text, W / 2, two ? 752 : 776, W - 60, size);
+  ctx.restore();
+}
+
+function race(fc: FaceContext, d: any, t: number): void {
+  const { ctx, theme, type } = fc;
+  const { before, now, unit, label } = d.race as Race;
+  const slow = Math.max(0, before, now);
+  const full = raceSeconds(before, now);
+  const share = (v: number): number => (slow > 0 ? Math.max(0, v) / slow : 0);
+  const gray = mix(theme.top, theme.ink, 0.42);
+  const accent = accentOf(fc);
+  const x0 = 44;
+  const x1 = 940;
+  const a = easeOutCubic(win(t, 0.05, 0.35));
+  const lanes: [string, number, string, number][] = [
+    ['Before', Math.max(0, before), gray, 150],
+    ['Now', Math.max(0, now), accent, 430],
+  ];
+  for (const [name, value, color, y] of lanes) {
+    const p = clamp01((t - RACE_START) / Math.max(1e-6, share(value) * full));
+    const strong = name === 'Now' ? theme.ink : theme.muted;
+    ctx.font = type.body(500, 40 * type.k);
+    const taken = 10 + ctx.measureText(name).width + 40;
+    say(fc, name, 10, y, ctx.font, strong, 'left', a);
+    ctx.save();
+    sized(fc, withUnit(value, value, unit), x1 + 40 - taken, 108, (s) => type.display(400, s));
+    const font = ctx.font;
+    ctx.restore();
+    say(fc, withUnit(value * p, value, unit), x1 + 40, y + 4, font, strong, 'right', a);
+    const ty = y + 96;
+    ctx.save();
+    ctx.globalAlpha = a;
+    for (let x = x0; x <= x1; x += 40) dot(ctx, x, ty, 4.5, mix(theme.top, theme.ink, 0.2));
+    ctx.fillStyle = mix(theme.top, theme.ink, 0.3);
+    ctx.fillRect(x1 - 3, ty - 60, 6, 120);
+    const at = x0 + (x1 - x0) * p;
+    // a trail while it moves
+    if (p > 0 && p < 1) {
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 14;
+      ctx.globalAlpha = a * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(Math.max(x0, at - 110), ty);
+      ctx.lineTo(at, ty);
+      ctx.stroke();
+      ctx.globalAlpha = a;
+    }
+    dot(ctx, at, ty, 38, color);
+    ctx.restore();
+  }
+  // where the slower one was when the faster one arrived
+  const fast = Math.max(0, Math.min(before, now));
+  const k = easeOutCubic(win(t, RACE_START + share(fast) * full, 0.35));
+  if (k > 0 && fast < slow) {
+    const x = x0 + (x1 - x0) * share(fast);
+    const lane = before > now ? 246 : 526;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(x, lane, 38, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    const note = `here when ${before > now ? 'Now' : 'Before'} finished`;
+    ctx.font = type.body(500, 36 * type.k);
+    const half = ctx.measureText(note).width / 2;
+    say(fc, note, Math.max(10 + half, Math.min(W - half, x)), lane + 90, ctx.font, theme.muted, 'center', k);
+  }
+  legend(fc, label, easeOutCubic(win(t, RACE_START + full, 0.45)));
+}
+
+/** A square of the old size that shrinks (or grows) until its area stands for the new one. */
+function shrink(fc: FaceContext, d: any, t: number): void {
+  const { ctx, theme, type } = fc;
+  const { unit, label, ...values } = d.shrink as Shrink;
+  const before = Math.max(0, values.before);
+  const after = Math.max(0, values.after);
+  const max = Math.max(before, after);
+  if (!(max > 0)) return legend(fc, label, 1);
+  const S = 620;
+  const x0 = 190;
+  const base = 670;
+  const from = S * Math.sqrt(before / max);
+  // anything above zero stays visible
+  const to = after > 0 ? Math.max(24, S * Math.sqrt(after / max)) : 0;
+  const accent = accentOf(fc);
+  const p = easeInOutCubic(win(t, 1.0, 1.1));
+  const enter = easeOutCubic(win(t, 0.1, 0.5));
+  const side = from + (to - from) * p;
+  const square = (size: number): void => roundRect(ctx, x0, base - size, size, size, Math.min(36, size / 2));
+  ctx.save();
+  ctx.globalAlpha = enter;
+  ctx.fillStyle = accent;
+  square(side);
+  ctx.fill();
+  ctx.restore();
+  // the old size stays marked: around the square that shrank, inside the one that grew
+  if (p > 0 && before > 0 && before !== after) {
+    ctx.save();
+    ctx.globalAlpha = clamp01(p * 3);
+    ctx.strokeStyle = before > after ? mix(theme.top, theme.ink, 0.42) : theme.top;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([22, 16]);
+    square(from);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const fit = (text: string, maxW: number): string => {
+    ctx.save();
+    sized(fc, text, maxW, 136, (s) => type.display(400, s));
+    const font = ctx.font;
+    ctx.restore();
+    return font;
+  };
+  const old = withUnit(before, before, unit);
+  const next = withUnit(after, after, unit);
+  // the old value leaves with the old square; the new one arrives once the square has made room
+  if (from > 200) say(fc, old, x0 + from / 2, base - from / 2 + 50, fit(old, from - 60), theme.top, 'center', enter * (1 - clamp01((t - 1.0) / 0.3)));
+  const shown = easeOutCubic(win(t, 1.9, 0.35));
+  const beside = x0 + S - 26 - (x0 + to + 34);
+  const rise = (1 - shown) * 18;
+  // beside the new square while there is room, else inside it
+  if (beside >= 220) say(fc, next, x0 + to + 34, base - 30 + rise, fit(next, beside), theme.ink, 'left', shown);
+  else say(fc, next, x0 + to / 2, base - to / 2 + 50 + rise, fit(next, to - 60), theme.top, 'center', shown);
+  if (before !== after) {
+    const was = `was ${old}`;
+    const k = easeOutCubic(win(t, 2.0, 0.35));
+    const font = type.body(500, 40 * type.k);
+    // under the line of the outline, or above it when the new square reaches up there
+    if (before > after && to < S - 110) say(fc, was, x0 + S - 30, base - S + 72, font, theme.muted, 'right', k);
+    else say(fc, was, x0 + S, base - S - 18, font, theme.muted, 'right', k);
+  }
+  legend(fc, label, easeOutCubic(win(t, 2.4, 0.45)));
+}
+
 const isTowers = (d: Record<string, unknown>): boolean => d.chartView === 'towers';
 const isFunnel = (d: Record<string, unknown>): boolean => d.chartView === 'funnel';
 const isReceipt = (d: Record<string, unknown>): boolean => d.chartView === 'receipt';
 const isDays = (d: Record<string, unknown>): boolean => d.chartView === 'calendar';
-const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d) && !isFunnel(d) && !isReceipt(d);
+const isRace = (d: Record<string, unknown>): boolean => d.chartView === 'race';
+const isShrink = (d: Record<string, unknown>): boolean => d.chartView === 'shrink';
+const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d) && !isFunnel(d) && !isReceipt(d) && !isRace(d) && !isShrink(d);
+
+/** A before and a now, side by side, with their unit and the sentence that goes under the chart. */
+const pair = (key: string, label: string, second: { key: string; label: string }, showIf: (d: Record<string, unknown>) => boolean): Field => ({
+  key,
+  label,
+  kind: 'group',
+  columns: '1fr 1fr 1fr',
+  fields: [
+    { key: 'before', label: 'Before', kind: 'number', min: 0 },
+    { ...second, kind: 'number', min: 0 },
+    { key: 'unit', label: 'Unit', kind: 'text' },
+    { key: 'label', label: 'What it means', kind: 'multiline' },
+  ],
+  hint: 'Shows under the chart, up to 2 lines.',
+  showIf,
+});
 
 const funnelStages: Field = {
   key: 'funnelStages',
@@ -572,7 +763,7 @@ export const chart: LargeBlock = {
   label: 'Chart',
   large: true,
   fields: [
-    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt'], segmented: true },
+    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt', 'race', 'shrink'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt', 'Race', 'Shrink'], segmented: true },
     { key: 'dotsValue', label: 'Value', kind: 'number', min: 0, showIf: isDots },
     { key: 'dotsTotal', label: 'Out of', kind: 'number', min: 1, showIf: isDots },
     { key: 'dotsLabel', label: 'What it means', kind: 'text', showIf: isDots },
@@ -585,12 +776,17 @@ export const chart: LargeBlock = {
     funnelStages,
     { key: 'funnelResult', label: 'They…', kind: 'text', showIf: isFunnel, hint: `${MIN_STAGES} to ${MAX_STAGES} steps.` },
     receiptItems,
+    pair('race', 'Race', { key: 'now', label: 'Now' }, isRace),
+    pair('shrink', 'Shrink', { key: 'after', label: 'After' }, isShrink),
   ],
   defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week', daysBefore: 14, daysNow: 2, daysLabel: 'to ship a change',
     funnelStages: STAGES,
     funnelResult: 'pay',
+    race: { before: 4.8, now: 1.2, unit: 's', label: 'Buyers see the pay button before they think of leaving' },
+    shrink: { before: 84, after: 12, unit: 'MB', label: 'Seven times smaller, so it installs even on weak data' },
     receiptItems: stepsOf('Cart\n- Account\n- Email code\nAddress\n- Shipping\n- Coupon\nPayment\n- Review\n- Confirm').map(({ name, stays }) => ({ stays, name })) },
-  duration: () => 3,
+  // a race is watched to its end, and the sentence comes after it
+  duration: (d) => (isRace(d) ? Math.max(3, raceSeconds((d.race as Race).before, (d.race as Race).now) + 1.2) : 3),
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 520),
   draw(fc, d, _prep, t, box) {
     const { ctx } = fc;
@@ -599,7 +795,7 @@ export const chart: LargeBlock = {
     ctx.translate(box.x + (box.w - W * s) / 2, box.y + Math.max(0, box.h - H * s) / 2);
     ctx.scale(s, s);
     ctx.textBaseline = 'alphabetic';
-    const view = isTowers(d) ? towers : isDays(d) ? calendar : isFunnel(d) ? funnel : isReceipt(d) ? receipt : dots;
+    const view = isTowers(d) ? towers : isDays(d) ? calendar : isFunnel(d) ? funnel : isReceipt(d) ? receipt : isRace(d) ? race : isShrink(d) ? shrink : dots;
     view(larger(fc), d, t);
     ctx.restore();
   },

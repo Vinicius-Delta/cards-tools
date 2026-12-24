@@ -139,7 +139,8 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
       return (
         <div className="columns" style={{ gridTemplateColumns: field.columns ?? '1fr' }}>
           {field.fields.map((f) => (
-            <label key={f.key}>
+            // a long text takes the whole width under the others
+            <label key={f.key} className={f.kind === 'multiline' ? 'wide' : undefined}>
               <span>{f.label}</span>
               <Input field={f} value={o[f.key]} onChange={(v) => onChange({ ...o, [f.key]: v }, `${path}.${f.key}`)} />
             </label>

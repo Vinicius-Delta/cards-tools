@@ -11,7 +11,7 @@ import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
-import { changeLabel, funnelRows, funnelShare, stepsOf } from '../src/cards/blocks/chart';
+import { changeLabel, chart, funnelRows, funnelShare, raceSeconds, stepsOf } from '../src/cards/blocks/chart';
 import { clockText, fitOf, parseTime, tenthsText, trimRange, trimRequest } from '../src/project/media';
 import { pageUrl, secondsFor, shownAddress } from '../src/project/site';
 import { readingTime } from '../src/cards/blocks/reading';
@@ -371,6 +371,10 @@ assert.deepEqual(
 const charted = parseProject({ version: 2, cards: [{ type: 'chart', data: { chartView: 'pie', towerBefore: 'x', towerAfter: 9 } }] }).cards[0];
 assert.deepEqual(charted.blocks, ['title', 'chart']);
 assert.deepEqual([charted.data.chartView, charted.data.towerBefore, charted.data.towerAfter], ['dots', 12, 9]);
+// a race lasts as long as its slower number, up to five seconds, and the card waits for it
+assert.deepEqual([raceSeconds(4.8, 1.2), raceSeconds(1, 2.5), raceSeconds(900, 40), raceSeconds(0, 0)], [4.8, 2.5, 5, 0]);
+const racing = { ...chart.defaults, chartView: 'race', race: { before: 4.8, now: 1.2, unit: 's', label: '' } };
+assert.deepEqual([chart.duration(racing), chart.duration({ ...racing, chartView: 'shrink' })], [6, 3]);
 
 // ---- web pages in the device block ---------------------------------------------------------
 assert.deepEqual(
