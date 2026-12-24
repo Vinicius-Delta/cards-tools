@@ -1,5 +1,5 @@
 import { clamp01, easeInOutCubic, easeOutCubic, roundRect, win } from '../kit';
-import { drawFramed, framingOf } from '../framing';
+import { drawFramed, framingOf, type Side } from '../framing';
 import { frameOf, loadPicture, type Picture } from '../picture';
 import { IMAGE_CORNER } from './image';
 import type { LargeBlock } from './types';
@@ -56,10 +56,11 @@ export const compare: LargeBlock = {
     const y = Math.round(box.y + (box.h - LABELS - h) / 2);
     const area = { x, y, w, h };
     const a = easeOutCubic(win(t, 0.15, 0.8));
-    const p = fc.split ?? splitAt(t, d.compareEnd);
+    // the image editor shows one screen at a time, whole
+    const solo = d.compareShow as Side | undefined;
+    const p = solo ? (solo === 'Before' ? 1 : 0) : (fc.split ?? splitAt(t, d.compareEnd));
     const cut = x + w * p;
     const radius = Math.min(IMAGE_CORNER, h / 8);
-    const framing = framingOf(d.compareFrame);
 
     ctx.save();
     ctx.globalAlpha = clamp01(a * 2);
@@ -83,7 +84,7 @@ export const compare: LargeBlock = {
       ctx.beginPath();
       ctx.rect(from, y, to - from, h);
       ctx.clip();
-      if (picture) drawFramed(ctx, picture, area, framing);
+      if (picture) drawFramed(ctx, picture, area, framingOf(d[done ? 'compareAfterFrame' : 'compareBeforeFrame']));
       else drawSample(ctx, x, y, w, h, done);
       ctx.restore();
     };
@@ -91,7 +92,7 @@ export const compare: LargeBlock = {
     side(after, true, cut, x + w);
     // the divider and its handle; gone once it reaches an edge
     // in the viewer's hand it stays in sight, to be taken back
-    const show = fc.split === undefined ? clamp01(Math.min(p, 1 - p) * 12) : 1;
+    const show = solo ? 0 : fc.split === undefined ? clamp01(Math.min(p, 1 - p) * 12) : 1;
     if (show > 0.05) divider(ctx, cut, y, h, Math.min(40, w / 8), show);
     ctx.restore();
 

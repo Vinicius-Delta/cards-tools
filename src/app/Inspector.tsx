@@ -8,8 +8,8 @@ import { applyColors, shownCards, type Project, type ProjectCard } from '../proj
 import { BlockEditor } from './BlockEditor';
 import { countedFields, cutNow, safeLength } from './limits';
 import { FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
-import { isUnframed } from '../cards/framing';
-import { ImageEditor } from './ImageEditor';
+import { isUnframed, type Side } from '../cards/framing';
+import { ImageEditor, type Target } from './ImageEditor';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
@@ -140,10 +140,14 @@ export function CardContent({
   const auto = video ? VIDEO_LEAD : rest;
   const fields = useContext(FieldContext);
   // the image editor, and the button it was opened from
-  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null; compare: boolean } | null>(null);
-  const openEditor = useCallback((from: DOMRect, compare = false) => setEditing({ card: card.id, from, back: document.activeElement, compare }), [card.id]);
-  // the picture the editor is on
-  const edited = String((editing?.compare ? data.compareBefore || data.compareAfter : data.image) || '');
+  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null; side?: Side } | null>(null);
+  const openEditor = useCallback((from: DOMRect, side?: Side) => setEditing({ card: card.id, from, back: document.activeElement, side }), [card.id]);
+  // the pictures the editor is on: the card's own, or whichever screens its before and after has
+  const targets: Target[] = editing?.side
+    ? (['Before', 'After'] as const).filter((side) => data[`compare${side}`]).map((side) => ({ side, asset: String(data[`compare${side}`]) }))
+    : data.image
+      ? [{ asset: String(data.image) }]
+      : [];
   const closeEditor = (): void => {
     const back = editing?.back;
     setEditing(null);
@@ -184,21 +188,24 @@ export function CardContent({
         </TileThemeContext.Provider>
       )}
       </ImageEditContext.Provider>
-      {editing?.card === card.id && edited && (
+      {editing?.card === card.id && targets.length > 0 && (
         <ImageEditor
           project={project}
           cardId={card.id}
-          asset={edited}
-          second={editing.compare && edited === data.compareBefore ? String(data.compareAfter ?? '') || undefined : undefined}
-          frameKey={editing.compare ? 'compareFrame' : 'imageFrame'}
+          targets={targets}
+          start={Math.max(0, targets.findIndex((t) => t.side === editing.side))}
           urlOf={fields.urlOf}
           origin={editing.from}
           onCancel={closeEditor}
-          onDone={(f) => {
-            const key = editing.compare ? 'compareFrame' : 'imageFrame';
+          onDone={(frames) => {
             mut((c) => {
-              if (isUnframed(f)) delete c.data[key];
-              else c.data[key] = { ...f, of: edited };
+              targets.forEach(({ side, asset }, i) => {
+                const key = side ? `compare${side}Frame` : 'imageFrame';
+                // a screen keeps its entry even when unframed, or the other's could be taken for it
+                if (!side && isUnframed(frames[i])) delete c.data[key];
+                else c.data[key] = { ...frames[i], of: asset };
+              });
+              if (editing.side) delete c.data.compareFrame;
             });
             closeEditor();
           }}

@@ -2,6 +2,7 @@ import { CLOSING_HOLD } from '../engine/timeline';
 import { ALL_BLOCK_FIELDS, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
 import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
+import { sideFraming } from '../cards/framing';
 import type { Field } from '../cards/types';
 import { TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
@@ -196,9 +197,12 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
   // a framing is only for the picture it was made on: another file starts over
   const frame = c.data.imageFrame as { of?: unknown } | undefined;
   if (frame && frame.of !== c.data.image) delete data.imageFrame;
-  // the one of a before and after is for both screens, so swapping them keeps it
-  const pair = c.data.compareFrame as { of?: unknown } | undefined;
-  if (pair && pair.of !== c.data.compareBefore && pair.of !== c.data.compareAfter) delete data.compareFrame;
+  for (const side of ['Before', 'After'] as const) {
+    const own = sideFraming(c.data, side);
+    if (own) data[`compare${side}Frame`] = own;
+    else delete data[`compare${side}Frame`];
+  }
+  delete data.compareFrame;
   return {
     type: c.type,
     blocks: c.blocks,

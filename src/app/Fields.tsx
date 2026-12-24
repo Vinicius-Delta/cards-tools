@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import type { Side } from '../cards/framing';
 import type { Field } from '../cards/types';
 import { isHex } from '../project/color';
 import { clockText, isVideoName, type MediaInfo } from '../project/media';
@@ -22,8 +23,8 @@ export const FieldContext = createContext<FieldContextValue>({ urlOf: () => unde
 /** The small player of a card's video, for the trim strip to show a moment in it. */
 const PreviewContext = createContext<React.RefObject<HTMLVideoElement | null>>({ current: null });
 
-/** Opens the image editor from the button at `from`, where the card's picture can be framed. */
-export const ImageEditContext = createContext<((from: DOMRect, compare?: boolean) => void) | undefined>(undefined);
+/** Opens the image editor from the button at `from`, on the card's picture or one side of its before and after. */
+export const ImageEditContext = createContext<((from: DOMRect, side?: Side) => void) | undefined>(undefined);
 
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
@@ -366,8 +367,7 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
   );
 }
 
-/** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
-/** The two screens of a before and after, their labels, where it ends and the framing of both. */
+/** The two screens of a before and after, their labels and where it ends. */
 function CompareField({ data, onChange }: { data: Record<string, unknown>; onChange: (key: string, value: unknown, coalesceKey?: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
   const editImage = useContext(ImageEditContext);
@@ -385,7 +385,7 @@ function CompareField({ data, onChange }: { data: Record<string, unknown>; onCha
     onChange('compareBefore', after, step);
     onChange('compareAfter', before, step);
   };
-  const slot = (key: string, name: string, value: string): React.JSX.Element => {
+  const slot = (key: string, name: Side, value: string): React.JSX.Element => {
     const url = value ? ctx.urlOf(value) : undefined;
     const label = str(data[`${key}Label`]).trim();
     return (
@@ -400,9 +400,16 @@ function CompareField({ data, onChange }: { data: Record<string, unknown>; onCha
                     ✕
                   </button>
                 </div>
-                <button type="button" onClick={choose}>
-                  Replace…
-                </button>
+                <div className="acts">
+                  {editImage && (
+                    <button type="button" aria-label={`Edit ${name} picture`} onClick={(e) => editImage(e.currentTarget.getBoundingClientRect(), name)}>
+                      Edit…
+                    </button>
+                  )}
+                  <button type="button" aria-label={`Replace ${name} picture`} onClick={choose}>
+                    Replace…
+                  </button>
+                </div>
               </>
             )
           : undefined}
@@ -434,18 +441,11 @@ function CompareField({ data, onChange }: { data: Record<string, unknown>; onCha
         <span>Ends on</span>
         <Segmented label="Ends on" options={['half', 'after']} labels={['Half and half', 'After']} value={str(data.compareEnd) || 'half'} onChange={(v) => onChange('compareEnd', v)} />
       </div>
-      {(before || after) && editImage && (
-        <>
-          <button type="button" onClick={(e) => editImage(e.currentTarget.getBoundingClientRect(), true)}>
-            Edit framing…
-          </button>
-          <small className="hint">Framing applies to both, so the screens stay aligned.</small>
-        </>
-      )}
     </div>
   );
 }
 
+/** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
 function ImageField({ value, video, framed, onChange }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
   const editImage = useContext(ImageEditContext);

@@ -37,6 +37,23 @@ export function framingOf(raw: unknown): Framing {
   return { fit: f.fit === true, zoom: within(f.zoom, 1, MAX_ZOOM, 1), x: within(f.x, 0, 1, 0.5), y: within(f.y, 0, 1, 0.5) };
 }
 
+/** The two screens of a before and after; each is framed on its own, in `compare<Side>Frame`. */
+export type Side = 'Before' | 'After';
+
+/**
+ * The framing saved for the picture now on a side, if any. It goes with its picture, so swapping the
+ * two keeps each framing; `compareFrame` is the single one older projects saved for both.
+ */
+export function sideFraming(data: Record<string, unknown>, side: Side): SavedFraming | undefined {
+  const picture = data[`compare${side}`];
+  if (!picture) return undefined;
+  const made = (key: string): SavedFraming | undefined => data[key] as SavedFraming | undefined;
+  const own = [side, side === 'Before' ? 'After' : 'Before'].map((s) => made(`compare${s}Frame`)).find((f) => f?.of === picture);
+  if (own) return own;
+  const both = made('compareFrame');
+  return both && (both.of === data.compareBefore || both.of === data.compareAfter) ? both : undefined;
+}
+
 export const isUnframed = (f: Framing): boolean => !f.fit && Math.abs(f.zoom - 1) < 0.001 && Math.abs(f.x - 0.5) < 0.001 && Math.abs(f.y - 0.5) < 0.001;
 
 /** Where the whole picture lands, so that the framed part of it covers or sits inside `box`. */
