@@ -1,11 +1,13 @@
 /**
  * Numbers shown as something to look at: a field of 100 dots that light up (a proportion), two
- * towers of blocks (before and after), or a month where the days something took fall away until
- * the days it takes now are left. Each is drawn in a 1000 wide space and scaled to its area.
+ * towers of blocks (before and after), a month where the days something took fall away until the
+ * days it takes now are left, a funnel of dots (three stages of the same people), or a receipt of
+ * steps that closes up over the ones that went. Each is drawn in a 1000 wide space and scaled to
+ * its area.
  */
 import { contrast, fromOklch, mix, toOklch } from '../../project/color';
-import { clamp01, easeInOutCubic, easeOutCubic, ellipsize, roundRect, win } from '../kit';
-import type { FaceContext } from '../types';
+import { clamp01, easeInOutCubic, easeOutCubic, ellipsize, roundRect, win, wrapLines } from '../kit';
+import type { FaceContext, Field } from '../types';
 import type { LargeBlock } from './types';
 
 const W = 1000;
@@ -216,16 +218,251 @@ function calendar(fc: FaceContext, d: any, t: number): void {
   ctx.globalAlpha = 1;
 }
 
+const dot = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void => {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
+  ctx.fill();
+};
+
+function say(fc: FaceContext, text: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign, alpha = 1): void {
+  if (alpha <= 0) return;
+  const { ctx } = fc;
+  ctx.save();
+  ctx.globalAlpha *= clamp01(alpha);
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.font = font;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+/** Dots across the widest level of the funnel. */
+const FUNNEL_WIDE = 8;
+
+/** The share of the first stage that reaches the last, as words: "12%". */
+export function funnelShare(first: number, last: number): string {
+  if (!(first > 0) || last < 0) return '';
+  const pct = (last / first) * 100;
+  return pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
+}
+
+/** How many dots wide each row of the funnel is: three level stretches joined by two drops. */
+export function funnelRows(first: number, middle: number, last: number): number[] {
+  // whatever reaches a stage shows at least one dot, and no stage is wider than the first
+  const wide = (v: number): number => (first > 0 && v > 0 ? Math.max(1, Math.min(FUNNEL_WIDE, Math.round((v / first) * FUNNEL_WIDE))) : 0);
+  const [a, b, c] = [first > 0 ? FUNNEL_WIDE : 0, wide(middle), wide(last)];
+  const between = (x: number, y: number, k: number): number => Math.round(x + (y - x) * k);
+  return [a, a, a, between(a, b, 1 / 3), between(a, b, 2 / 3), b, b, between(b, c, 0.5), c, c];
+}
+
+function funnel(fc: FaceContext, d: any, t: number): void {
+  const { ctx, theme, type } = fc;
+  const stages = [d.funnelFirst, d.funnelMiddle, d.funnelLast].map((s) => ({ value: Math.max(0, s.value), label: String(s.label) }));
+  const [first, middle, last] = stages;
+  const rows = funnelRows(first.value, middle.value, last.value);
+  const accent = accentOf(fc);
+  const gray = mix(theme.top, theme.ink, 0.36);
+  const step = 60;
+  const cx = 340;
+  const y0 = 50;
+  rows.forEach((n, r) => {
+    const color = r >= 8 ? accent : gray;
+    const left = cx - ((n - 1) * step) / 2;
+    for (let i = 0; i < n; i++) {
+      const p = win(t, 0.2 + r * 0.15 + (((i * 3) % 5) / 5) * 0.1, 0.35);
+      if (p <= 0) continue;
+      ctx.globalAlpha = clamp01(p * 2);
+      dot(ctx, left + i * step, y0 + r * step - (1 - land(p)) * 70, 23, color);
+      ctx.globalAlpha = 1;
+    }
+  });
+  // the ones who stop drift out of the funnel at each drop
+  [[3, 0.7, first.value - middle.value], [7, 1.35, middle.value - last.value]].forEach(([r, start, lost]) => {
+    const p = win(t, start, 0.7);
+    if (p <= 0 || p >= 1 || lost <= 0) return;
+    for (const side of [-1, 1])
+      for (let k = 0; k < 2; k++) {
+        ctx.globalAlpha = 1 - p;
+        dot(ctx, cx + side * ((rows[r] * step) / 2 + 34 + easeOutCubic(p) * (60 + k * 40)), y0 + (r + k - 0.5) * step + p * p * 80, 15, gray);
+        ctx.globalAlpha = 1;
+      }
+  });
+  const x = 700;
+  [1, 5.3, 8.4].forEach((row, i) => {
+    const { value, label } = stages[i];
+    const a = easeOutCubic(win(t, [0.35, 1.1, 1.75][i], 0.3));
+    const y = y0 + row * step;
+    const num = fmt(value, decimalsOf(value));
+    ctx.save();
+    sized(fc, num, W - x, 76, (s) => type.display(400, s));
+    const font = ctx.font;
+    ctx.restore();
+    say(fc, num, x, y + 8, font, theme.ink, 'left', a);
+    // a long name takes a second line
+    ctx.font = type.body(i === 2 ? 600 : 500, 36 * type.k);
+    const lines = wrapLines(ctx, label, W - x);
+    const second = lines.length > 2 ? `${lines[1]} ${lines.slice(2).join(' ')}` : lines[1];
+    [lines[0], second].forEach((text, n) => {
+      if (text) say(fc, ellipsize(ctx, text, W - x), x, y + 58 + n * 42 * type.k, ctx.font, i === 2 ? theme.ink : theme.muted, 'left', a);
+    });
+  });
+  const share = funnelShare(first.value, last.value);
+  if (!share) return;
+  const k = easeOutCubic(win(t, 2.2, 0.45));
+  const line = `${share} ${d.funnelResult}`.trim();
+  sized(fc, line, W, 150, (s) => type.display(400, s));
+  say(fc, line, cx, 790 + (1 - k) * 30, ctx.font, theme.ink, 'center', k);
+}
+
+/** Up to this many steps fit on the receipt at a size that reads. */
+const MAX_STEPS = 12;
+
+export interface Step {
+  name: string;
+  /** Still part of the flow. */
+  stays: boolean;
+}
+
+/** One step a line; a line that starts with a dash is a step that went away. */
+export function stepsOf(text: string): Step[] {
+  return String(text)
+    .split('\n')
+    .map((line) => {
+      const gone = /^\s*[-–—]/.test(line);
+      return { name: line.replace(/^\s*[-–—]?\s*/, '').trim(), stays: !gone };
+    })
+    .filter((s) => s.name)
+    .slice(0, MAX_STEPS);
+}
+
+/** The steps as a receipt: the ones that went are crossed out and the paper closes up. */
+function receipt(fc: FaceContext, d: any, t: number): void {
+  const { ctx, theme, type } = fc;
+  const steps = stepsOf(d.receiptSteps);
+  if (!steps.length) return;
+  const before = steps.length;
+  const after = steps.filter((s) => s.stays).length;
+  const cut = before - after;
+  const accent = accentOf(fc);
+  const x = 140;
+  const w = 720;
+  const top = 20;
+  const head = 36;
+  const foot = 128;
+  // the rows share the height there is, and the ones that stay grow into what the others leave
+  const space = H - top - head - foot - 18;
+  const row = Math.min(92, space / before);
+  const grown = cut ? Math.max(row, Math.min(116, space / Math.max(1, after))) : row;
+  const base = Math.min(54, row * 0.68);
+  const big = cut ? Math.min(66, grown * 0.6) : base;
+  const strike = win(t, 1.25, 0.5);
+  const fold = cut ? easeInOutCubic(win(t, 1.85, 0.7)) : 0;
+  const heightOf = (s: Step): number => (s.stays ? row + (grown - row) * fold : row * (1 - fold));
+  const bottom = top + head + steps.reduce((sum, s) => sum + heightOf(s), 0) + foot;
+  const paper = (end: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + w, top);
+    ctx.lineTo(x + w, end);
+    for (let i = 20; i >= 0; i--) ctx.lineTo(x + (w / 20) * i, end + (i % 2 ? 18 : 0));
+    ctx.closePath();
+  };
+  const whole = top + head + before * row + foot;
+  // whether enough paper goes for its old outline, and the words in it, to be seen
+  const room = whole - (top + head + after * grown + foot) > 100;
+  // where the paper used to end
+  if (fold > 0 && room) {
+    ctx.save();
+    ctx.globalAlpha = fold;
+    ctx.strokeStyle = mix(theme.top, theme.ink, 0.3);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 12]);
+    paper(whole);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.18)';
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetY = 12;
+  ctx.fillStyle = toOklch(theme.top).l < 0.5 ? mix(theme.top, theme.ink, 0.09) : mix(theme.top, '#ffffff', 0.75);
+  paper(bottom);
+  ctx.fill();
+  ctx.restore();
+  let y = top + head;
+  let kept = 0;
+  steps.forEach((s, i) => {
+    const h = heightOf(s);
+    if (s.stays) kept++;
+    const alpha = easeOutCubic(win(t, 0.15 + (i * 0.9) / before, 0.25)) * (s.stays ? 1 : clamp01(1 - fold * 1.8));
+    const size = s.stays ? base + (big - base) * fold : base;
+    const line = y + h / 2 + size * 0.35;
+    y += h;
+    if (alpha <= 0.01) return;
+    const left = x + 140;
+    say(fc, String(s.stays && fold > 0.5 ? kept : i + 1), x + 74, line, type.body(600, size), s.stays && fold > 0 ? accent : theme.muted, 'center', alpha);
+    // a long name is set smaller before any of it is cut
+    const font = (px: number): string => type.body(s.stays ? 600 : 500, px);
+    ctx.font = font(size);
+    const over = ctx.measureText(s.name).width / (w - 180);
+    if (over > 1) ctx.font = font(Math.max(size * 0.72, size / over));
+    const name = ellipsize(ctx, s.name, w - 180);
+    const length = ctx.measureText(name).width;
+    say(fc, name, left, line, ctx.font, !s.stays && strike > 0 ? theme.muted : theme.ink, 'left', alpha);
+    if (!s.stays && strike > 0) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = theme.muted;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(left - 8, line - size * 0.3);
+      ctx.lineTo(left - 8 + (length + 16) * strike, line - size * 0.3);
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+  ctx.save();
+  ctx.strokeStyle = mix(theme.top, theme.ink, 0.25);
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 10]);
+  ctx.beginPath();
+  ctx.moveTo(x + 44, y + 24);
+  ctx.lineTo(x + w - 44, y + 24);
+  ctx.stroke();
+  ctx.restore();
+  const shown = easeOutCubic(win(t, 1.0, 0.3));
+  // the old length is written where the paper was, or beside the label when there is no room there
+  say(fc, 'Steps', x + 48, y + 100, type.body(500, 46), theme.muted, 'left', shown);
+  if (cut && !room) say(fc, `was ${before}`, x + 210, y + 100, type.body(500, 40), theme.muted, 'left', win(t, 2.4, 0.3) * fold);
+  say(fc, String(Math.round(before - cut * fold)), x + w - 56, y + 104, type.display(400, 92), theme.ink, 'right', shown);
+  if (cut && room) say(fc, `was ${before} steps`, x + w / 2, whole - 40, type.body(500, 44), theme.muted, 'center', win(t, 2.4, 0.3) * fold);
+}
+
 const isTowers = (d: Record<string, unknown>): boolean => d.chartView === 'towers';
+const isFunnel = (d: Record<string, unknown>): boolean => d.chartView === 'funnel';
+const isReceipt = (d: Record<string, unknown>): boolean => d.chartView === 'receipt';
 const isDays = (d: Record<string, unknown>): boolean => d.chartView === 'calendar';
-const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d);
+const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d) && !isFunnel(d) && !isReceipt(d);
+
+const stage = (key: string, label: string): Field => ({
+  key,
+  label,
+  kind: 'group',
+  columns: '96px 1fr',
+  fields: [
+    { key: 'value', label, kind: 'number', min: 0 },
+    { key: 'label', label: 'Who they are', kind: 'text' },
+  ],
+  showIf: isFunnel,
+});
 
 export const chart: LargeBlock = {
   kind: 'chart',
   label: 'Chart',
   large: true,
   fields: [
-    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar'], optionLabels: ['Dots', 'Towers', 'Calendar'], segmented: true },
+    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt'], segmented: true },
     { key: 'dotsValue', label: 'Value', kind: 'number', min: 0, showIf: isDots },
     { key: 'dotsTotal', label: 'Out of', kind: 'number', min: 1, showIf: isDots },
     { key: 'dotsLabel', label: 'What it means', kind: 'text', showIf: isDots },
@@ -235,8 +472,18 @@ export const chart: LargeBlock = {
     { key: 'daysBefore', label: 'Days before', kind: 'number', min: 0, max: MONTH, showIf: isDays },
     { key: 'daysNow', label: 'Days now', kind: 'number', min: 0, max: MONTH, showIf: isDays, hint: `Up to ${MONTH} days fit.` },
     { key: 'daysLabel', label: 'What it means', kind: 'text', showIf: isDays },
+    stage('funnelFirst', 'First stage'),
+    stage('funnelMiddle', 'Second'),
+    stage('funnelLast', 'Last'),
+    { key: 'funnelResult', label: 'They…', kind: 'text', showIf: isFunnel, hint: 'Ends the big line, after the share that got through: "12% pay".' },
+    { key: 'receiptSteps', label: 'Steps before', kind: 'multiline', showIf: isReceipt, hint: `One step per line. Start the ones that went away with -. Up to ${MAX_STEPS}.` },
   ],
-  defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week', daysBefore: 14, daysNow: 2, daysLabel: 'to ship a change' },
+  defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week', daysBefore: 14, daysNow: 2, daysLabel: 'to ship a change',
+    funnelFirst: { value: 1000, label: 'visited' },
+    funnelMiddle: { value: 400, label: 'signed up' },
+    funnelLast: { value: 120, label: 'paid' },
+    funnelResult: 'pay',
+    receiptSteps: 'Cart\n- Account\n- Email code\nAddress\n- Shipping\n- Coupon\nPayment\n- Review\n- Confirm' },
   duration: () => 3,
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 520),
   draw(fc, d, _prep, t, box) {
@@ -248,6 +495,8 @@ export const chart: LargeBlock = {
     ctx.textBaseline = 'alphabetic';
     if (isTowers(d)) towers(fc, d, t);
     else if (isDays(d)) calendar(fc, d, t);
+    else if (isFunnel(d)) funnel(fc, d, t);
+    else if (isReceipt(d)) receipt(fc, d, t);
     else dots(fc, d, t);
     ctx.restore();
   },

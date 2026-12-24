@@ -11,7 +11,7 @@ import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
-import { changeLabel } from '../src/cards/blocks/chart';
+import { changeLabel, funnelRows, funnelShare, stepsOf } from '../src/cards/blocks/chart';
 import { clockText, fitOf } from '../src/project/media';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
@@ -329,6 +329,18 @@ fs.writeFileSync(path.join(videoDir, 'assets', 'demo-1234abcd.mp4'), 'x');
 const withVideo = readProject(videoDir);
 assert.deepEqual([Object.keys(withVideo.assets), withVideo.videos], [['assets/a.png'], ['assets/demo-1234abcd.mp4']]);
 fs.rmSync(videoDir, { recursive: true, force: true });
+
+// ---- funnel and receipt -----------------------------------------------------------------------
+assert.deepEqual(funnelRows(1000, 400, 120), [8, 8, 8, 6, 5, 3, 3, 2, 1, 1]);
+assert.deepEqual(funnelRows(100, 250, 0), [8, 8, 8, 8, 8, 8, 8, 4, 0, 0]);
+assert.deepEqual([funnelShare(1000, 120), funnelShare(10000, 3), funnelShare(0, 3), funnelShare(50, 0)], ['12%', '<1%', '', '0%']);
+assert.deepEqual(stepsOf('Cart\n- Account\n\n  – Coupon\nPay'), [
+  { name: 'Cart', stays: true },
+  { name: 'Account', stays: false },
+  { name: 'Coupon', stays: false },
+  { name: 'Pay', stays: true },
+]);
+assert.equal(stepsOf(Array.from({ length: 20 }, (_, n) => `s${n}`).join('\n')).length, 12);
 
 // ---- chart block ---------------------------------------------------------------------------
 assert.deepEqual(

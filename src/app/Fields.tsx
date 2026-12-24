@@ -192,7 +192,8 @@ export function Segmented({
   onChange: (v: string) => void;
 }): React.JSX.Element {
   return (
-    <div className="seg" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+    // more than four do not fit side by side: they wrap in rows of three
+    <div className="seg" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length > 4 ? 3 : options.length}, 1fr)` }}>
       {options.map((o, i) => (
         <button key={o} type="button" aria-pressed={o === value} onClick={() => onChange(o)}>
           {labels?.[i] ?? o}

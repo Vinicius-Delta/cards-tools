@@ -132,10 +132,12 @@ Export tab, "Images (PNG)": "Video frame" saves the video's picture at rest for 
 
 ## Chart block
 
-`chart` is a large block with three views. Dots: a 10×10 field where the value's share of the total
+`chart` is a large block with five views. Dots: a 10×10 field where the value's share of the total
 lights up. Towers: before and after as stacks of blocks, one block being a round amount so the taller
 stack has at most 12; the change reads "4×", "+20%" or "−75%". Calendar: four weeks where the days
-it took fill in, then fall away to the days it takes now (up to 28).
+it took fill in, then fall away to the days it takes now (up to 28). Funnel: three stages of the
+same people as one funnel of dots, ending in the share that got through. Receipt: the steps a flow
+had, one per line ("- " marks the ones that went); they are struck and the paper closes up (up to 12).
 
 ## Video on the full image card
 
