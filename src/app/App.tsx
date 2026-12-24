@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FromImages } from './FromImages';
+import { NewMenu, TemplateGallery } from './NewFromTemplate';
+import { fromTemplate } from '../project/deck-templates';
 import { PasteText, type PasteMode } from './PasteText';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
@@ -289,16 +291,18 @@ export function App(): React.JSX.Element {
     preview?.pause();
   };
 
-  const newProject = async (): Promise<void> => {
+  const startProject = async (p: Project, said: string): Promise<void> => {
     if (!(await leave())) return;
     assets.clear();
-    loadProject(blankProject(), null);
+    loadProject(p, null);
     // on the opening card, once its headline is in
     focusCard.current = OPENING;
     setTab('content');
     preview?.seek(OPENING_AT);
-    say('New project');
+    say(said);
   };
+  const newProject = (): Promise<void> => startProject(blankProject(), 'New project');
+  const [templates, setTemplates] = useState(false);
 
   const openProject = async (at: string | null = null): Promise<void> => {
     if (!hasApi || (at === null && !(await leave()))) return;
@@ -590,7 +594,7 @@ export function App(): React.JSX.Element {
             {dirty ? <i title="Unsaved changes">●</i> : null}
           </div>
           <div className="actions">
-            <button onClick={() => void newProject()}>New</button>
+            <NewMenu onBlank={() => void newProject()} onTemplates={() => setTemplates(true)} />
             <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project (Ctrl+O)' : 'Needs the desktop app'}>
               Open…
             </button>
@@ -695,6 +699,15 @@ export function App(): React.JSX.Element {
         </div>
         {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createMany} /> : null}
         {fromImages ? <FromImages project={project} onClose={() => setFromImages(false)} onCreate={createMany} /> : null}
+        {templates ? (
+          <TemplateGallery
+            onCancel={() => setTemplates(false)}
+            onCreate={(t) => {
+              setTemplates(false);
+              void startProject(fromTemplate(t), `New project from the ${t.name} template`);
+            }}
+          />
+        ) : null}
         {pending ? (
           <RetypeDialog
             change={pending}

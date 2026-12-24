@@ -1,6 +1,7 @@
-/** What a new project or a new chart comes with and would go out as it is. */
+/** What a new project, a template or a new chart comes with and would go out as it is. */
 import { BLOCKS } from '../cards/blocks';
 import { templateBlocks } from '../cards';
+import { DECK_TEMPLATES, type SampleCard } from '../project/deck-templates';
 import { blankProject, shownCards, type Project, type ProjectCard } from '../project/schema';
 import type { Selection } from './Panels';
 
@@ -33,12 +34,27 @@ const numbers = (v: unknown): unknown => {
   return { before, now, after };
 };
 
+const SAMPLES: SampleCard[] = DECK_TEMPLATES.flatMap((t) => t.cards);
+
 function hasExampleData(card: ProjectCard): boolean {
   if (!(card.blocks ?? templateBlocks(card.type))?.includes('chart')) return false;
-  const usual = BLOCKS.chart.defaults;
-  const data = { ...usual, ...card.data };
+  const data: Record<string, unknown> = { ...BLOCKS.chart.defaults, ...card.data };
   const keys = CHART_DATA[String(data.chartView)] ?? CHART_DATA.dots;
-  return keys.every((k) => written(numbers(data[k])) === written(numbers(usual[k])));
+  // the numbers a new chart has, or those a template's chart of this view has
+  const usual = [BLOCKS.chart.defaults, ...SAMPLES.filter((s) => s.type === 'chart' && s.data.chartView === data.chartView).map((s) => ({ ...BLOCKS.chart.defaults, ...s.data }))] as Record<string, unknown>[];
+  return usual.some((u) => keys.every((k) => written(numbers(data[k])) === written(numbers(u[k]))));
+}
+
+/** Headings such as "Next" or "Timeline" are fine to keep: what a template wrote under them is not. */
+const HEADINGS = ['title', 'name', 'listStyle'];
+
+function hasSampleText(card: ProjectCard): boolean {
+  return SAMPLES.some(
+    (s) =>
+      s.type === card.type &&
+      s.type !== 'chart' &&
+      Object.entries(s.data).some(([k, v]) => !HEADINGS.includes(k) && v !== '' && written(card.data[k]) === written(v)),
+  );
 }
 
 /**
@@ -48,20 +64,26 @@ function hasExampleData(card: ProjectCard): boolean {
 export function examplesLeft(p: Project, ends: boolean, cards?: number[]): Example[] {
   const blank = blankProject();
   const found: Example[] = [];
-  const check = (where: Example['where'], label: string, value: string, example: string): void => {
-    if (value.trim() === example) found.push({ where, text: `${label}: “${example}”` });
+  const check = (where: Example['where'], label: string, value: string, ...examples: string[]): void => {
+    if (examples.includes(value.trim())) found.push({ where, text: `${label}: “${value.trim()}”` });
   };
+  const openings = [blank.intro.headline, ...DECK_TEMPLATES.map((t) => t.opening)];
   check('brand', 'Header name', p.header.brand, blank.header.brand);
-  if (ends && !p.intro.hidden) check({ kind: 'intro' }, 'Opening', p.intro.headline, blank.intro.headline);
+  if (ends && !p.intro.hidden) check({ kind: 'intro' }, 'Opening', p.intro.headline, ...openings);
   // the charts share a line, however many there are
   const charts = shownCards(p).flatMap((c, i) => ((!cards || cards.includes(i)) && hasExampleData(c) ? [{ id: c.id, number: i + 1 }] : []));
   if (charts.length) {
     const at = charts.map((c) => c.number).join(', ');
     found.push({ where: { kind: 'card', id: charts[0].id }, text: charts.length === 1 ? `Card ${at}: chart with example data` : `Charts with example data: cards ${at}` });
   }
+  const sampled = shownCards(p).flatMap((c, i) => ((!cards || cards.includes(i)) && hasSampleText(c) ? [{ id: c.id, number: i + 1 }] : []));
+  if (sampled.length) {
+    const at = sampled.map((c) => c.number).join(', ');
+    found.push({ where: { kind: 'card', id: sampled[0].id }, text: sampled.length === 1 ? `Card ${at}: template example text` : `Template example text: cards ${at}` });
+  }
   if (ends && !p.outro.hidden) {
-    check({ kind: 'outro' }, 'Closing', p.outro.headline, blank.outro.headline);
-    check({ kind: 'outro' }, 'Closing line', p.outro.lead, blank.outro.lead);
+    check({ kind: 'outro' }, 'Closing', p.outro.headline, ...openings);
+    check({ kind: 'outro' }, 'Closing line', p.outro.lead, blank.outro.lead, ...DECK_TEMPLATES.map((t) => t.closing));
     check({ kind: 'outro' }, 'Closing link', p.outro.url, blank.outro.url);
   }
   return found;
