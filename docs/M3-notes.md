@@ -155,6 +155,11 @@ lays the video over the app's frames and mixes in the sound.
 - Fixed things other than a top header (chat bubbles, small banners) are left out of the picture. A page that scrolls inside its own box instead of the window gives one screen.
 - The phone is drawn whole, under a status bar, so the end of the page is in view.
 
+## How long a card stays
+
+- A card made of blocks stays for the sum of the blocks' times plus 0.6 s after landing (at least 1.2 s). The blocks still animate together; the extra time is the card at rest.
+- A GIF longer than that sum (up to 8 s) still sets the time. Full image, cover and video cards are as before. Hold only lengthens.
+
 ## Trimming a video
 
 - A strip under the video sets the part that plays (`src/app/TrimField.tsx`): two handles, typed In and Out, Reset. The file is not changed.

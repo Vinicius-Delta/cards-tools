@@ -320,7 +320,8 @@ const slot = longer.videos[1]!;
 assert.equal(longer.videos.filter(Boolean).length, 1);
 assert.ok(slot.grow > longer.landing[1] && Math.abs(slot.end - slot.start - 60) < 1e-9, 'the video plays after the card lands');
 assert.ok(longer.holdEnd[1] > slot.back && longer.rest.cards[1] > slot.back, 'the card rests again after its video');
-assert.ok(longer.duration > before.duration + 60, 'the deck grows by the video');
+// lead, grow, the video, back and tail, in place of the card's own rest
+assert.equal((longer.duration - before.duration).toFixed(2), (1.5 + 1.2 + 60 + 0.45 - (before.holdEnd[1] - before.landing[1])).toFixed(2), 'the deck grows by the video');
 const clip = { ...newCard(DEMO_PROJECT, 'full-image'), data: { title: 'Demo', body: '', image: 'assets/demo-1234abcd.mp4' } };
 assert.ok(retype(clip, 'statement').hidden.includes('Video'), 'a type change that drops the video says so');
 assert.ok(usedAssets({ ...DEMO_PROJECT, cards: [clip] }).has('assets/demo-1234abcd.mp4'));
@@ -376,6 +377,12 @@ assert.deepEqual(trimRequest({ ...cut, image: 'media://asset/demo-1.mp4' }), { f
 assert.deepEqual(trimRequest({ ...cut, image: 'assets/other-2.mp4' }), { from: 0, to: 0 }, 'another file starts whole');
 const older = parseProject({ version: 2, cards: [{ type: 'full-image', data: { image: 'assets/demo-1.mp4' } }] }).cards[0];
 assert.deepEqual([older.data.videoIn, older.data.videoOut, older.data.videoFor], [0, 0, '']);
+
+// ---- a card stays for the sum of its blocks ------------------------------------------------
+const three = resolveTimelineSpec(toDeckSpec(parseProject({ version: 2, cards: [{ type: 'statement', blocks: ['title', 'stat', 'chart'], data: {} }] })));
+assert.equal(three.cards[0].duration.toFixed(2), '5.20');
+const stays = buildTimeline(three, computeLayout(9 / 16, '9:16'));
+assert.equal((stays.holdEnd[0] - stays.landing[0]).toFixed(2), '5.80');
 
 console.log('project io + schema + retype + timeline + theme: ok');
 } finally {

@@ -142,7 +142,9 @@ export function composeType(id: string, label: string, blocks: BlockKind[], defa
     label,
     fields: [...blocks.flatMap((k) => BLOCKS[k].fields), ...captionFields],
     defaults,
-    duration: (d) => Math.max(0.6, ...blocks.map((k) => BLOCKS[k].duration(d))),
+    // The blocks animate together, but each has something to be read: the card stays for the sum of
+    // their times, and rests once the slowest is done.
+    duration: (d) => Math.max(0.6, blocks.reduce((sum, k) => sum + BLOCKS[k].duration(d), 0)),
     async prepare(d, theme) {
       const out: Prepared = {};
       await Promise.all(blocks.map(async (k) => (out[k] = await BLOCKS[k].prepare?.(d, { theme }))));
