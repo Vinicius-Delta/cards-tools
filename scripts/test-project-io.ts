@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readProject, writeProject } from '../electron/project-io';
+import { readProjectFile, workDirFor, writeProjectFile } from '../electron/project-file';
+import { writeZip } from '../electron/zip';
 import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
@@ -44,6 +46,42 @@ try {
   assert.equal(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'), json, 'failed writes keep the old file');
 
   // schema: blank project is valid and builds a deck; asset references are found and mapped
+  // one-file projects: pictures and videos go in, videos come back as files in the work folder
+  const file = path.join(dir, 'deck.cards');
+  const video = path.join(dir, 'clip.mp4');
+  fs.writeFileSync(video, Buffer.alloc(3 << 20, 7));
+  await writeProjectFile(file, json, { 'assets/shot-1.png': bytes }, [{ name: 'assets/clip.mp4', path: video }]);
+  const work = workDirFor(path.join(dir, 'work'), file);
+  const one = await readProjectFile(file, work);
+  assert.equal(one.dir, file);
+  assert.equal(one.json, json);
+  assert.deepEqual([...one.assets['assets/shot-1.png']], [...bytes]);
+  assert.deepEqual(one.videos, ['assets/clip.mp4']);
+  assert.ok(fs.readFileSync(path.join(work, 'assets/clip.mp4')).equals(fs.readFileSync(video)));
+  // saved again over itself, from the unpacked video
+  await writeProjectFile(file, json, {}, [{ name: 'assets/clip.mp4', path: path.join(work, 'assets/clip.mp4') }]);
+  assert.deepEqual((await readProjectFile(file, work)).assets, {});
+  assert.ok(!fs.existsSync(`${file}.tmp`));
+  assert.throws(() => writeProjectFile(file, json, { 'assets/../x.png': bytes }, []), /Bad asset name/);
+  assert.throws(() => writeProjectFile(file, json, { 'assets/..': bytes }, []), /Bad asset name/);
+  await assert.rejects(writeProjectFile(file, json, {}, [{ name: 'assets/gone.mp4', path: path.join(dir, 'gone.mp4') }]));
+  assert.equal((await readProjectFile(file, work)).json, json, 'a failed save keeps the old file');
+  // entries that would land outside assets/ are left alone
+  await writeZip(file, [
+    { name: 'project.json', data: Buffer.from(json) },
+    { name: '../evil.mp4', data: Buffer.from('x') },
+    { name: 'assets/../../evil.mp4', data: Buffer.from('x') },
+  ]);
+  assert.deepEqual((await readProjectFile(file, work)).videos, []);
+  assert.ok(!fs.existsSync(path.join(work, '..', 'evil.mp4')) && !fs.existsSync(path.join(dir, 'evil.mp4')));
+  // damage is noticed
+  const raw = fs.readFileSync(file);
+  raw[60] ^= 1;
+  fs.writeFileSync(file, raw);
+  await assert.rejects(readProjectFile(file, work), /damaged/);
+  fs.writeFileSync(file, 'not a project');
+  await assert.rejects(readProjectFile(file, work), /Not a project file|cut short/);
+
   const blank = blankProject();
   assert.doesNotThrow(() => toDeckSpec(blank));
   const withImg = structuredClone(DEMO_PROJECT);

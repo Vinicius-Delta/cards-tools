@@ -13,3 +13,15 @@ const common = {
 await build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist-electron/main.cjs' });
 await build({ ...common, entryPoints: ['electron/preload.ts'], outfile: 'dist-electron/preload.cjs' });
 await build({ ...common, entryPoints: ['electron/capture-preload.ts'], outfile: 'dist-electron/capture-preload.cjs' });
+// the script of the exported web page: it runs in a browser, on its own
+await build({
+  entryPoints: ['src/player/main.ts'],
+  outfile: 'dist-electron/player.js',
+  bundle: true,
+  platform: 'browser',
+  format: 'iife',
+  target: 'es2022',
+  minify: true,
+  legalComments: 'inline',
+  logLevel: 'info',
+});

@@ -6,8 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import { FORMAT_SIZE, type Format } from '../src/engine/types';
+import { isProjectFile, PROJECT_EXT, readProjectFile, workDirFor, writeProjectFile } from './project-file';
 import { readProject, writeProject } from './project-io';
 import { recordPage } from './capture';
+import { fontFaces, pageHtml } from './page';
+import type { PageData } from '../src/player/data';
 import { addMedia, copyMedia, mediaAssumedMatrix, mediaFile, mediaHasSound, openMedia, registerMediaScheme, serveMedia } from './media';
 
 interface ExportOptions {
@@ -18,6 +21,8 @@ interface ExportOptions {
   videos: { asset: string; from: number; start: number; duration: number; fit: boolean }[];
   /** Length of the whole video. */
   seconds: number;
+  /** Write a GIF instead of an MP4; `alpha` when the frames have see-through parts. */
+  gif?: { alpha: boolean };
 }
 
 function argValue(name: string): string | undefined {
@@ -49,6 +54,7 @@ let outPath = '';
 let bytesWritten = 0;
 let lastFrame: Buffer | null = null;
 let lastHash = '';
+let isGif = false;
 /** Saves in progress: the app waits for them before closing, since a video copy takes a while. */
 let saving = 0;
 let quitWanted = false;
@@ -107,7 +113,12 @@ ipcMain.handle('app:args', () => ({
   project: projectArg,
 }));
 
-// ---- projects: a folder with project.json and assets/ -----------------------------------------
+// ---- projects: one .cards file, or (as saved before) a folder with project.json and assets/ -----
+/** Where the videos of project files are unpacked to and played from. */
+const workRoot = (): string => path.join(app.getPath('userData'), 'projects');
+/** A project that is still there: its file, or a folder with a project.json. */
+const isProject = (p: string): boolean => fs.existsSync(isProjectFile(p) ? p : path.join(p, 'project.json'));
+
 const stateFile = (): string => path.join(app.getPath('userData'), 'state.json');
 
 function rememberProject(dir: string): void {
@@ -121,15 +132,21 @@ function rememberProject(dir: string): void {
 ipcMain.handle('project:open', async (_e, dir: string | null) => {
   let target = dir;
   if (!target) {
-    const r = await dialog.showOpenDialog({ title: 'Open project folder', properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog({
+      title: 'Open project (a .cards file, or project.json inside a project folder)',
+      properties: ['openFile'],
+      filters: [{ name: 'cards project', extensions: [PROJECT_EXT, 'json'] }],
+    });
     if (r.canceled || !r.filePaths[0]) return null;
     target = r.filePaths[0];
   }
   target = path.resolve(root, target);
-  if (!fs.existsSync(path.join(target, 'project.json'))) throw new Error(`No project.json in ${target}`);
+  if (path.basename(target) === 'project.json') target = path.dirname(target);
+  if (!isProject(target)) throw new Error(`No project in ${target}`);
+  const work = isProjectFile(target) ? workDirFor(workRoot(), target) : target;
+  const { videos, ...project } = isProjectFile(target) ? await readProjectFile(target, work) : readProject(target);
   rememberProject(target);
-  const { videos, ...project } = readProject(target);
-  const media = (await Promise.all(videos.map((name) => openMedia(target, name)))).filter((m) => m !== null);
+  const media = (await Promise.all(videos.map((name) => openMedia(work, name)))).filter((m) => m !== null);
   return { ...project, media };
 });
 
@@ -143,7 +160,7 @@ ipcMain.handle('site:record', (e, address: string, device: string) => {
 ipcMain.handle('project:last', () => {
   try {
     const dir = (JSON.parse(fs.readFileSync(stateFile(), 'utf8')) as { lastProject?: string }).lastProject;
-    return dir && fs.existsSync(path.join(dir, 'project.json')) ? dir : null;
+    return dir && isProject(dir) ? dir : null;
   } catch {
     return null;
   }
@@ -155,17 +172,27 @@ ipcMain.handle(
     let dir = o.saveAs ? null : o.dir;
     if (!dir) {
       const r = await dialog.showSaveDialog({
-        title: 'Save project (creates a folder)',
-        defaultPath: path.join(app.getPath('documents'), o.name.replace(/[^\w .-]+/g, '') || 'project'),
-        buttonLabel: 'Create project folder',
+        title: 'Save project',
+        defaultPath: path.join(app.getPath('documents'), `${o.name.replace(/[^\w .-]+/g, '') || 'project'}.${PROJECT_EXT}`),
+        filters: [{ name: 'cards project', extensions: [PROJECT_EXT] }],
       });
       if (r.canceled || !r.filePath) return null;
-      dir = r.filePath;
+      dir = isProjectFile(r.filePath) ? r.filePath : `${r.filePath}.${PROJECT_EXT}`;
     }
     saving++;
     try {
-      await copyMedia(dir, o.media);
-      writeProject(dir, o.json, o.assets);
+      if (isProjectFile(dir)) {
+        const work = workDirFor(workRoot(), dir);
+        await copyMedia(work, o.media);
+        const videos = o.media.flatMap((name) => {
+          const file = mediaFile(name);
+          return file && fs.existsSync(file) ? [{ name, path: file }] : [];
+        });
+        await writeProjectFile(dir, o.json, o.assets, videos);
+      } else {
+        await copyMedia(dir, o.media);
+        writeProject(dir, o.json, o.assets);
+      }
       rememberProject(dir);
     } finally {
       saving--;
@@ -175,13 +202,49 @@ ipcMain.handle(
   },
 );
 
+const EXPORTS: Record<string, { title: string; name: string; folder: 'videos' | 'pictures' | 'documents' }> = {
+  mp4: { title: 'Export MP4', name: 'MP4 video', folder: 'videos' },
+  gif: { title: 'Export GIF', name: 'GIF', folder: 'pictures' },
+  html: { title: 'Export web page', name: 'Web page', folder: 'documents' },
+};
+
 ipcMain.handle('export:pick', async (_e, suggested: string) => {
+  const ext = path.extname(suggested).slice(1);
+  const kind = EXPORTS[ext] ?? EXPORTS.mp4;
   const r = await dialog.showSaveDialog({
-    title: 'Export MP4',
-    defaultPath: path.join(app.getPath('videos'), suggested),
-    filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
+    title: kind.title,
+    defaultPath: path.join(app.getPath(kind.folder), suggested),
+    filters: [{ name: kind.name, extensions: [ext] }],
   });
-  return r.canceled || !r.filePath ? null : r.filePath;
+  if (r.canceled || !r.filePath) return null;
+  return r.filePath.toLowerCase().endsWith(`.${ext}`) ? r.filePath : `${r.filePath}.${ext}`;
+});
+
+/** Writes the exported web page: the page's script and the app's fonts, with the deck and its assets inside. */
+ipcMain.handle('html:save', async (_e, o: { out: string; title: string; spec: PageData['spec']; images: Record<string, Uint8Array>; videos: string[] }) => {
+  const out = path.resolve(root, o.out);
+  const fonts = o.spec.fonts;
+  const families = [fonts?.title ?? 'Figtree', fonts?.body ?? 'Figtree', 'Gelasio', 'Cascadia Mono'];
+  const assets = [
+    ...Object.entries(o.images).map(([name, b]) => ({ name, bytes: Buffer.from(b.buffer, b.byteOffset, b.byteLength) })),
+    ...o.videos.map((name) => {
+      const file = mediaFile(name);
+      if (!file || !fs.existsSync(file)) throw new Error(`Video not found: ${name}`);
+      return { name, bytes: fs.readFileSync(file) };
+    }),
+  ];
+  const built = (f: string): string => fs.readFileSync(path.join(root, 'dist-electron', f), 'utf8');
+  const html = pageHtml({
+    title: o.title,
+    spec: o.spec,
+    assets,
+    script: built('player.js'),
+    style: `${fontFaces(path.join(root, 'dist', 'assets'), [...new Set(families)])}\n${built('player.css')}`,
+  });
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(`${out}.tmp`, html);
+  fs.renameSync(`${out}.tmp`, out);
+  return { bytes: Buffer.byteLength(html) };
 });
 
 // PNG export writes into a new folder inside the one the person picks, so nothing is overwritten.
@@ -217,7 +280,7 @@ ipcMain.handle('still:save', (_e, name: string, png: Uint8Array) => {
 });
 
 /** ffmpeg arguments that lay the videos over the frames from the app, and mix in their sound. */
-function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; args: string[] } {
+function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph: string[]; picture: string; args: string[] } {
   const { width: W, height: H, fps } = o;
   const videos = o.videos.map((v) => {
     const file = mediaFile(v.asset);
@@ -247,8 +310,8 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; args: 
     // half a frame short, so that the frame after the last one is the app's again
     graph.push(`[base${i}][v${k}]overlay=enable='between(t,${v.start},${v.start + Math.floor(v.duration * fps) / fps - 0.5 / fps})':eof_action=repeat[base${k}]`);
   });
-  const heard = videos.flatMap((v, i) => (mediaHasSound(v.asset) ? [{ ...v, k: i + 1 }] : []));
-  const maps = ['-map', `[base${videos.length}]`];
+  const heard = o.gif ? [] : videos.flatMap((v, i) => (mediaHasSound(v.asset) ? [{ ...v, k: i + 1 }] : []));
+  const maps = [];
   if (heard.length) {
     graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${o.seconds}[silence]`);
     for (const v of heard) {
@@ -259,7 +322,16 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; args: 
     maps.push('-map', '[sound]', '-c:a', 'aac', '-b:a', '192k');
   }
   // only the part that plays is read from each file
-  return { inputs: videos.flatMap((v) => ['-ss', String(v.from), '-t', String(v.duration), '-i', v.file]), args: ['-filter_complex', graph.join(';'), ...maps] };
+  return { inputs: videos.flatMap((v) => ['-ss', String(v.from), '-t', String(v.duration), '-i', v.file]), graph, picture: `[base${videos.length}]`, args: maps };
+}
+
+/** The last step of a GIF: one palette for the whole loop, then the frames drawn with it. */
+function gifSteps(from: string, alpha: boolean): string[] {
+  return [
+    `${from}split[all][use]`,
+    `[all]palettegen=stats_mode=full${alpha ? ':reserve_transparent=1' : ''}[palette]`,
+    `[use][palette]paletteuse=dither=bayer:bayer_scale=4${alpha ? ':alpha_threshold=128' : ':diff_mode=rectangle'}[gif]`,
+  ];
 }
 
 ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
@@ -274,15 +346,25 @@ ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
   // GL readPixels is bottom-up; tag the conversion as BT.709 limited range.
   const frames = 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p';
   const videos = o.videos.length ? videoArgs(o, frames) : null;
-  const args = [
-    '-y', '-loglevel', 'error',
-    '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${o.width}x${o.height}`, '-framerate', String(o.fps), '-i', '-',
-    ...(videos ? [...videos.inputs, ...videos.args] : ['-vf', frames]),
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '16',
-    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-movflags', '+faststart',
-    outPath,
-  ];
+  const input = ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${o.width}x${o.height}`, '-framerate', String(o.fps), '-i', '-'];
+  let args: string[];
+  if (o.gif) {
+    // with videos the frames go through the same steps as for MP4, then back to the page's colors
+    const graph = videos
+      ? [...videos.graph, `${videos.picture}scale=in_color_matrix=bt709:in_range=tv,format=rgb24[flat]`, ...gifSteps('[flat]', false)]
+      : ['[0:v]vflip[flat]', ...gifSteps('[flat]', o.gif.alpha)];
+    args = [...input, ...(videos?.inputs ?? []), '-filter_complex', graph.join(';'), '-map', '[gif]', ...(o.gif.alpha ? ['-gifflags', '-offsetting-transdiff'] : []), '-loop', '0', '-f', 'gif', outPath];
+  } else {
+    args = [
+      ...input,
+      ...(videos ? [...videos.inputs, '-filter_complex', videos.graph.join(';'), '-map', videos.picture, ...videos.args] : ['-vf', frames]),
+      '-c:v', 'libx264', '-preset', 'slow', '-crf', '16',
+      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+      '-movflags', '+faststart',
+      outPath,
+    ];
+  }
+  isGif = !!o.gif;
   const proc = spawn(ffmpegPath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
   proc.stdout.resume();
   proc.stderr.on('data', (d: Buffer) => (ffError += d.toString()));
@@ -299,8 +381,8 @@ async function writeFrame(buf: Buffer, hash: string): Promise<void> {
 }
 
 ipcMain.handle('export:frame', async (_e, data: Uint8Array) => {
-  // a copy: the bytes may be written again, and must stay as they are until ffmpeg has taken them
-  lastFrame = Buffer.from(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+  // the bytes arrive as this process's own copy, so they stay as they are until ffmpeg has taken them
+  lastFrame = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   lastHash = crypto.createHash('sha256').update(lastFrame).digest('hex');
   await writeFrame(lastFrame, lastHash);
 });
@@ -317,7 +399,7 @@ ipcMain.handle('export:end', async () => {
   if (code !== 0) throw new Error(`ffmpeg exited with ${code}: ${ffError}`);
   const digest = crypto.createHash('sha256').update(frameHashes.join('')).digest('hex');
   const result = { frames: frameHashes.length, digest, bytes: fs.statSync(outPath).size };
-  fs.writeFileSync(`${outPath}.frames.json`, JSON.stringify({ ...result, hashes: frameHashes }, null, 1));
+  if (!isGif) fs.writeFileSync(`${outPath}.frames.json`, JSON.stringify({ ...result, hashes: frameHashes }, null, 1));
   ff = null;
   return result;
 });

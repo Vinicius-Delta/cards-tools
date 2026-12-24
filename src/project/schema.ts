@@ -1,3 +1,4 @@
+import { CLOSING_HOLD } from '../engine/timeline';
 import { ALL_BLOCK_FIELDS, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
 import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
@@ -144,7 +145,7 @@ export function blankProject(): Project {
     fonts: { ...DEFAULT_FONTS },
     header: { brand: 'my.project', suffix: String(new Date().getFullYear()) },
     intro: { kicker: 'Case study', headline: 'My project, in a few cards.' },
-    outro: { headline: 'My project, in a few cards.', lead: 'See the whole project', url: 'example.com', hold: 2.6 },
+    outro: { headline: 'My project, in a few cards.', lead: 'See the whole project', url: 'example.com', hold: CLOSING_HOLD },
     cards: [],
   };
   p.cards.push(

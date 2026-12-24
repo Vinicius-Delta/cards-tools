@@ -6,6 +6,16 @@ export interface ExportOptions {
   width: number;
   height: number;
   fps: number;
+  /** Write a GIF instead of an MP4; `alpha` when the frames have see-through parts. */
+  gif?: { alpha: boolean };
+}
+
+/** A web page of the deck: the deck with assets named `asset:…`, and what those names hold. */
+export interface PageRequest {
+  title: string;
+  spec: import('../engine/types').DeckSpec;
+  images: Record<string, Uint8Array>;
+  videos: string[];
 }
 
 /** A video that takes the whole screen from `start` seconds of the output, for `duration` seconds. */
@@ -43,15 +53,15 @@ export interface OpenedProject {
 }
 
 export interface SaveRequest {
-  /** Folder the project was opened from / last saved to; null if never saved. */
+  /** File (.cards) or folder the project was opened from / last saved to; null if never saved. */
   dir: string | null;
-  /** Ask for a new folder even if `dir` is set. */
+  /** Ask for a new file even if `dir` is set. */
   saveAs: boolean;
   name: string;
   json: string;
-  /** Assets not on disk yet, keyed `assets/<file>`. */
+  /** Keyed `assets/<file>`: for a folder, those not on disk yet; for a file, all the project uses. */
   assets: Record<string, Uint8Array>;
-  /** Videos the project refers to, copied into its folder if they are not there. */
+  /** Videos the project refers to, copied into the project. */
   media: string[];
 }
 
@@ -75,12 +85,14 @@ export interface CardsApi {
   /** Opens the "Record page" window; null if it was closed without a recording. */
   recordPage(address: string, device: SiteDevice): Promise<SiteCapture | null>;
   exportEnd(): Promise<ExportResult>;
-  /** Opens a project folder (a dialog when `dir` is null); null if cancelled. */
+  /** Writes the web page to `out`; returns its size. */
+  savePage(o: PageRequest & { out: string }): Promise<{ bytes: number }>;
+  /** Opens a project file or folder (a dialog when `dir` is null); null if cancelled. */
   openProject(dir: string | null): Promise<OpenedProject | null>;
   lastProject(): Promise<string | null>;
-  /** Writes project.json + new assets; returns the folder, or null if the dialog was cancelled. */
+  /** Saves the project; returns its file or folder, or null if the dialog was cancelled. */
   saveProject(o: SaveRequest): Promise<{ dir: string } | null>;
-  /** Save dialog for the MP4; null if cancelled. */
+  /** Save dialog for an MP4, GIF or web page, by the name's ending; null if cancelled. */
   pickExportPath(suggested: string): Promise<string | null>;
   /** Folder dialog for the PNGs; makes a new folder `name` inside the picked one. Null if cancelled. */
   pickPngFolder(name: string): Promise<string | null>;

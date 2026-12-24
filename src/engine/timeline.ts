@@ -8,6 +8,9 @@ const SHUFFLE_START = 0.7;
 const SHUFFLE_STEP = 0.75;
 const SHUFFLE_STEPS = 4;
 const INTRO_EXIT_GAP = 0.25;
+/** How long the closing rests unless told otherwise, and by when its words are all in. */
+export const CLOSING_HOLD = 2.6;
+const CLOSING_WORDS = 1.5;
 const D_FLIP = 1.1;
 const D_SWIPE = 0.9;
 const D_DEAL = 0.85;
@@ -46,6 +49,18 @@ export interface VideoSlot {
   back: number;
 }
 
+/** One stretch of the video: the opening, a card (its arrival and rest) or the closing. */
+export interface Part {
+  start: number;
+  end: number;
+  /** Its length when nothing is set. */
+  auto: number;
+  /** The shortest it can be set to, so that the animation is never cut. */
+  least: number;
+  /** Seconds taken by moving in: what a set length holds beyond this is rest. */
+  lead: number;
+}
+
 export interface Timeline {
   duration: number;
   /** Time at which each card's own content starts revealing (its local time 0). */
@@ -58,6 +73,8 @@ export interface Timeline {
   rest: { opening: number | null; cards: number[]; closing: number | null };
   /** Per card: when its video has the screen; null for a card without one. */
   videos: (VideoSlot | null)[];
+  /** The video cut where each part takes over; their lengths add up to the whole. */
+  parts: { opening: Part | null; cards: Part[]; closing: Part | null };
   poses(t: number): Pose[];
   shell(t: number): ShellState;
 }
@@ -233,17 +250,21 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     }
   }
   const shuffleEnd = steps > 0 ? SHUFFLE_START + steps * SHUFFLE_STEP : SHUFFLE_START;
+  /** When the opening starts to leave. */
+  const introEnd = shuffleEnd + (opening ? Math.max(0, spec.intro.hold ?? 0) : 0);
 
   // ---- card transitions ----------------------------------------------------------------------
   const landing: number[] = [];
   const transStart: number[] = [];
-  let tCur = opening ? shuffleEnd + INTRO_EXIT_GAP : 0;
+  let tCur = opening ? introEnd + INTRO_EXIT_GAP : 0;
+  const arrive: number[] = [];
   for (let c = 0; c < N; c++) {
     const kind = c === 0 ? 'flip' : spec.cards[c].transition;
     const still = c === 0 && !opening; // no arrival: its reveal starts on the first frame
     const dur = still ? REVEAL_LEAD : { flip: D_FLIP, swipe: D_SWIPE, deal: D_DEAL, rise: D_RISE }[kind];
     const t0 = tCur;
     const t1 = t0 + dur;
+    arrive.push(dur);
     for (let j = 0; !still && j < N; j++) {
       const entry = j === c && c > 0 ? entryOf(kind) : null;
       if (entry) {
@@ -300,7 +321,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   };
 
   const shell = (t: number): ShellState => {
-    const introOut = opening ? 1 - win(t, shuffleEnd - 0.5, shuffleEnd - 0.1) : 0;
+    const introOut = opening ? 1 - win(t, introEnd - 0.5, introEnd - 0.1) : 0;
     const outroIn = (a: number, b: number): number => (closing ? win(t, a, b) : 0);
     const captions: ShellState['captions'] = [];
     for (let c = 0; c < N; c++) {
@@ -320,7 +341,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
         headlineAlpha: Math.min(win(t, 0.5, 0.9), introOut),
       },
       captions,
-      side: (opening ? easeInOutCubic(win(t, shuffleEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1),
+      side: (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1),
       outro: {
         headline: spec.outro.headline,
         headlineAlpha: outroIn(tp + 0.5, tp + 1.0),
@@ -335,7 +356,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const holdEnd = landing.map((_, c) => (c < N - 1 ? transStart[c + 1] : tp));
   // the opening with its headline in, each card just before it leaves, the finished grid
   const rest = {
-    opening: opening ? Math.max(0.55, shuffleEnd - 0.55) : null,
+    opening: opening ? Math.max(0.55, introEnd - 0.55) : null,
     cards: holdEnd.map((end) => end - 0.35),
     closing: closing ? duration - 0.05 : null,
   };
@@ -345,5 +366,17 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     const start = grow + VIDEO_GROW;
     return { grow, start, end: start + card.video, back: start + card.video + VIDEO_GROW };
   });
-  return { duration, revealAt, landing, holdEnd, rest, videos, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
+  const fixed = (start: number, end: number, auto: number, least: number, lead: number): Part => ({ start, end, auto, least, lead });
+  const openingAuto = shuffleEnd + INTRO_EXIT_GAP;
+  const gather = gridDone - tp;
+  const parts: Timeline['parts'] = {
+    opening: opening ? fixed(0, transStart[0], openingAuto, openingAuto, openingAuto) : null,
+    cards: transStart.map((start, c) => {
+      const { duration: reveal, video } = spec.cards[c];
+      const auto = arrive[c] + (video ? holdOf(c) : Math.max(MIN_HOLD, reveal - REVEAL_LEAD + REST_AFTER_REVEAL));
+      return fixed(start, holdEnd[c], auto, auto, arrive[c]);
+    }),
+    closing: closing ? fixed(tp, duration, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
+  };
+  return { duration, revealAt, landing, holdEnd, rest, videos, parts, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
 }

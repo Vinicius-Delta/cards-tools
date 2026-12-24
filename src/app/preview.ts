@@ -38,6 +38,7 @@ export class Preview {
   private playing = false;
   private stopAt: number | null = null;
   private dirty = true;
+  private shown = ''; // what is on the canvas, to leave it alone while playing through a still moment
   private last = performance.now();
   private gen = 0;
   private busy = false; // exporting: the preview loop must not touch the canvas
@@ -55,6 +56,7 @@ export class Preview {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // the deck says when a card has moved
     this.resizeObs = stage ? new ResizeObserver(() => this.layout()) : null;
     if (stage) this.resizeObs?.observe(stage);
     const loop = (now: number): void => {
@@ -226,6 +228,7 @@ export class Preview {
   private tick(now: number): void {
     if (this.busy) return;
     this.deck?.syncVideo(this.t, this.playing);
+    let moved = false;
     if (this.playing) {
       this.t += (now - this.last) / 1000;
       if (this.stopAt !== null && this.t >= this.stopAt) {
@@ -236,12 +239,13 @@ export class Preview {
         this.t = 0;
       }
       this.deck?.syncVideo(this.t, this.playing);
-      this.dirty = true;
+      moved = true;
       this.notify();
     }
     this.last = now;
-    if (this.dirty && this.deck) {
+    if (this.deck && (this.dirty || (moved && this.deck.signature(this.t) !== this.shown))) {
       this.renderAt(this.t);
+      this.shown = this.deck.signature(this.t);
       this.dirty = false;
     }
   }
@@ -271,15 +275,28 @@ export class Preview {
       await window.api.exportStart({ ...opts, seconds: frames / fps, videos: videos.map((v, i) => ({ ...v, start: covered[i].first / fps })) });
       const gl = this.renderer.getContext();
       const buf = new Uint8Array(width * height * 4);
+      let drawn = '';
+      // one frame may be on its way to ffmpeg while the next is drawn; its bytes are copied when sent
+      let sent: Promise<void> = Promise.resolve();
+      const send = async (next: () => Promise<void>): Promise<void> => {
+        await sent;
+        sent = next();
+        sent.catch(() => {}); // the error is thrown by the next await
+      };
       for (let i = 0; i < frames; i++) {
-        if (covered.some((c) => i > c.first && i < c.end - 1)) await window.api.exportRepeat();
+        const under = covered.some((c) => i > c.first && i < c.end - 1);
+        const signature = under ? drawn : this.deck.signature(i / fps);
+        // a frame equal to the one before is not drawn again, only sent again
+        if (signature === drawn) await send(() => window.api.exportRepeat());
         else {
           this.renderAt(i / fps);
           gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-          await window.api.exportFrame(buf);
+          await send(() => window.api.exportFrame(buf));
+          drawn = signature;
         }
         if (i % 15 === 0) onProgress?.(i, frames);
       }
+      await sent;
       onProgress?.(frames, frames);
       return await window.api.exportEnd();
     } finally {

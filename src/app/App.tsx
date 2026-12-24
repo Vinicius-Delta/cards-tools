@@ -244,7 +244,7 @@ export function App(): React.JSX.Element {
     setStill(false);
   };
 
-  /** Whether the project on screen may be replaced: one with a folder is saved first, not asked about. */
+  /** Whether the project on screen may be replaced: one already saved is saved first, not asked about. */
   const leave = async (): Promise<boolean> => !dirty || (dir ? saveProject(false, true) : window.confirm('Discard unsaved changes?'));
 
   const loadProject = (p: Project, at: string | null): void => {
@@ -286,9 +286,10 @@ export function App(): React.JSX.Element {
   const saveProject = async (saveAs = false, auto = false): Promise<boolean> => {
     if (!hasApi) return false;
     try {
-      if (saveAs) assets.markAllUnsaved();
       const p = projectRef.current;
-      const written = assets.unsaved(usedAssets(p));
+      // a folder project only gets the new pictures; a project file is written whole
+      const folder = !!dir && !saveAs && !dir.toLowerCase().endsWith('.cards');
+      const written = folder ? assets.unsaved(usedAssets(p)) : assets.all(usedAssets(p));
       const r = await window.api.saveProject({
         dir,
         saveAs,
@@ -312,7 +313,7 @@ export function App(): React.JSX.Element {
   };
 
   // ---- autosave -------------------------------------------------------------------------------
-  // A project that has a folder is written a moment after the last change. A new one is not: it has
+  // A project that has a file or folder is written a moment after the last change. A new one is not: it has
   // nowhere to go until the first Save.
   const autosave = useRef<() => void>(() => undefined);
   autosave.current = () => {
@@ -466,13 +467,13 @@ export function App(): React.JSX.Element {
           </div>
           <div className="actions">
             <button onClick={() => void newProject()}>New</button>
-            <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project folder (Ctrl+O)' : 'Needs the desktop app'}>
+            <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project (Ctrl+O)' : 'Needs the desktop app'}>
               Open…
             </button>
             <button onClick={() => void saveProject(false)} disabled={!hasApi} title={hasApi ? 'Save (Ctrl+S)' : 'Needs the desktop app'}>
               Save
             </button>
-            <button onClick={() => void saveProject(true)} disabled={!hasApi} title="Save into a new folder (Ctrl+Shift+S)">
+            <button onClick={() => void saveProject(true)} disabled={!hasApi} title="Save as a new file (Ctrl+Shift+S)">
               Save as…
             </button>
           </div>

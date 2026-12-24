@@ -15,8 +15,16 @@ import { buildTimeline, type Timeline } from './timeline';
 import type { DeckSpec } from './types';
 
 const DEFAULT_BG = '#e7e4df';
+/** Room left around a card drawn by itself, for a sticker curling off it (world units). */
+export const CARD_ROOM = 0.12;
 /** A card stays long enough to show one loop of its animated picture, up to this many seconds. */
 const LONGEST_LOOP = 8;
+
+function samePixels(a: Uint32Array, b: Uint32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 const luminance = (hex: string): number => {
   const n = parseInt(hex.slice(1), 16);
@@ -38,6 +46,10 @@ interface Face {
   /** Shade and words over the video, drawn when first needed. */
   veil: Veil | null;
   lastKey: string;
+  /** Counts the times the picture on the face came out different. */
+  version: number;
+  /** The face's pixels, kept only while its content is coming in, to tell a redraw that changed nothing. */
+  pixels: Uint32Array | null;
 }
 
 /** A video's turn on the screen, for whoever writes the file. */
@@ -62,6 +74,7 @@ export class DeckScene {
   private readonly faces: Face[];
   private readonly overlay = new Overlay();
   private readonly cinema = new Cinema();
+  private readonly ground: THREE.Mesh;
   /** Where the resting card is on screen, in drawing-buffer pixels. */
   private stage: { card: Box; radius: number } = { card: { x: 0, y: 0, w: 1, h: 1 }, radius: 0 };
   /** Called when a video frame asked for has arrived and the picture should be drawn again. */
@@ -71,6 +84,9 @@ export class DeckScene {
   private width = 0;
   private height = 0;
   private ready = false;
+  /** What the shadow map and the page words were last drawn from: both are kept while nothing moves. */
+  private lastShadow = '';
+  private lastShell = '';
 
   constructor(
     private readonly spec: DeckSpec,
@@ -87,7 +103,7 @@ export class DeckScene {
       const type = rendererFor(c);
       const data = resolveData(c);
       const { canvas, ctx } = makeFaceCanvas(spec.format);
-      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '' };
+      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null };
     });
 
     const back = drawBack(spec.back, maxAniso, spec.format);
@@ -124,10 +140,10 @@ export class DeckScene {
       return card;
     });
 
-    const ground = new THREE.Mesh(
+    const ground = (this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(60, 80),
       new THREE.ShadowMaterial({ color: 0x3a312a, opacity: 0.22 }),
-    );
+    ));
     ground.position.z = groundZ(spec.cards.length);
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -181,10 +197,21 @@ export class DeckScene {
     return this.timeline.rest;
   }
 
+  /** The video cut into its parts, with each one's length. */
+  get parts(): Timeline['parts'] {
+    return this.timeline.parts;
+  }
+
   /** Global times for card i: landing, end of its reveal, and end of its hold. */
   cardTimes(i: number): { landing: number; revealed: number; holdEnd: number } {
     const tl = this.timeline;
     return { landing: tl.landing[i], revealed: tl.revealAt[i] + this.faces[i].duration, holdEnd: tl.holdEnd[i] };
+  }
+
+  /** The caption of the card on screen at `t`, if one shows. */
+  captionsAt(t: number): { kicker: string; line: string } | null {
+    const c = this.timeline.shell(t).captions.at(-1);
+    return c ? { kicker: c.kicker, line: c.line } : null;
   }
 
   /** Frees GPU resources; the scene cannot be used afterwards. */
@@ -236,6 +263,7 @@ export class DeckScene {
     this.camera.updateProjectionMatrix();
     this.retime();
     this.overlay.resize(w, h);
+    this.lastShell = '';
     this.cinema.resize(w, h);
     const px = h / layout.visH;
     this.stage = {
@@ -260,7 +288,8 @@ export class DeckScene {
 
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
     const { w, h } = faceSize(this.spec.format);
-    return { ctx, w, h, theme: this.spec.cards[i].theme, type: this.type, brand: this.spec.header.brand, index: i, total: this.spec.cards.length };
+    const { theme, number } = this.spec.cards[i];
+    return { ctx, w, h, theme, type: this.type, brand: this.spec.header.brand, index: number?.index ?? i, total: number?.total ?? this.spec.cards.length };
   }
 
   /**
@@ -272,15 +301,55 @@ export class DeckScene {
     const f = this.faces[i];
     const clock = Math.max(lt, 0);
     const at = Math.min(clock, f.duration);
-    const key = f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
+    const key = this.faceKey(f, lt);
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
       f.type.draw({ ...this.faceContext(i, ctx), clock }, f.data, f.prepared, at);
-      f.tex.needsUpdate = true;
       f.lastKey = key;
+      // Much of a card's time is for reading: the content is all there and redraws come out the
+      // same. Those are told apart, so the texture and the frame are not sent again.
+      const arriving = !f.animations.length && at < f.duration;
+      const pixels = arriving || f.pixels ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
+      if (!pixels || !f.pixels || !samePixels(pixels, f.pixels)) {
+        f.version++;
+        f.tex.needsUpdate = true;
+      }
+      f.pixels = arriving ? pixels : null;
     }
     return f.canvas;
+  }
+
+  /** What a face shows at local time `lt`: the point its content reveal is at, and its animations' frames. */
+  private faceKey(f: Face, lt: number): string {
+    const clock = Math.max(lt, 0);
+    const at = Math.min(clock, f.duration);
+    return f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
+  }
+
+  private peelAt(i: number, t: number): number | null {
+    const sp = this.faces[i].type.sticker;
+    return sp ? clamp01((t - this.timeline.revealAt[i] - sp.start) / sp.duration) : null;
+  }
+
+  /**
+   * Everything the picture at `t` is made of: two times with the same string give the same pixels,
+   * so the second one need not be drawn. While a video has the screen, every time differs.
+   * Brings the card faces up to `t` on the way.
+   */
+  signature(t: number): string {
+    const screening = this.timeline.videos.some((s) => s && t > s.grow && t < s.back);
+    return JSON.stringify([
+      this.width,
+      this.height,
+      this.timeline.poses(t),
+      this.faces.map((f, i) => {
+        this.drawFace(i, t - this.timeline.revealAt[i]);
+        return [f.version, this.peelAt(i, t)];
+      }),
+      this.timeline.shell(t),
+      screening ? t : null,
+    ]);
   }
 
   private fitsVideo(i: number): boolean {
@@ -340,6 +409,60 @@ export class DeckScene {
     });
   }
 
+  /** The shape of the picture `renderCard` draws (world units): the card and a little room around it. */
+  get cardFrame(): { w: number; h: number; room: number } {
+    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    return { w: shape.w + 2 * CARD_ROOM, h: shape.h + 2 * CARD_ROOM, room: CARD_ROOM };
+  }
+
+  /** What `renderCard` would draw: equal strings mean equal pictures. */
+  cardSignature(i: number, lt: number): string {
+    this.drawFace(i, lt);
+    const sp = this.faces[i].type.sticker;
+    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''}`;
+  }
+
+  /**
+   * Card i by itself, face on, on nothing, `lt` seconds after its content started to show: for a GIF
+   * of one card and for the web page. The canvas should have the shape of `cardFrame`.
+   */
+  renderCard(renderer: THREE.WebGLRenderer, i: number, lt: number): void {
+    this.drawFace(i, lt);
+    const card = this.cards[i];
+    const sp = this.faces[i].type.sticker;
+    if (card.sticker && sp) card.sticker.setPeel(clamp01((lt - sp.start) / sp.duration));
+    const { background } = this.scene;
+    const { aspect, position } = this.camera;
+    const at = position.clone();
+    const alpha = renderer.getClearAlpha();
+    this.scene.background = null;
+    this.ground.visible = false;
+    this.cards.forEach((c, j) => (c.group.visible = j === i));
+    card.group.position.set(0, 0, 0);
+    card.group.rotation.set(0, 0, 0);
+    card.group.scale.setScalar(1);
+    const frame = this.cardFrame;
+    this.camera.aspect = frame.w / frame.h;
+    // the face sits a little in front of the card's middle
+    this.camera.position.set(0, 0, frame.h / 2 / Math.tan((FOV * Math.PI) / 360) + 0.05);
+    this.camera.updateProjectionMatrix();
+    renderer.setClearAlpha(0);
+    renderer.render(this.scene, this.camera);
+    renderer.setClearAlpha(alpha);
+    this.scene.background = background;
+    this.ground.visible = true;
+    this.cards.forEach((c) => (c.group.visible = true));
+    this.camera.aspect = aspect;
+    this.camera.position.copy(at);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** The video on card i, if it has one, and how it takes the screen. */
+  videoOn(i: number): { url: string; from: number; duration: number; fit: boolean } | null {
+    const v = this.faces[i].video;
+    return v ? { url: String(this.faces[i].data.image), from: v.from, duration: v.duration, fit: this.fitsVideo(i) } : null;
+  }
+
   render(renderer: THREE.WebGLRenderer, t: number): void {
     const poses = this.timeline.poses(t);
     poses.forEach((p, i) => {
@@ -349,12 +472,20 @@ export class DeckScene {
       g.rotation.set(p.rx, p.ry, p.rz);
       g.scale.setScalar(p.s);
 
-      const lt = t - this.timeline.revealAt[i];
-      this.drawFace(i, lt);
-      const sp = this.faces[i].type.sticker;
-      if (card.sticker && sp) card.sticker.setPeel(clamp01((lt - sp.start) / sp.duration));
+      this.drawFace(i, t - this.timeline.revealAt[i]);
+      const peel = this.peelAt(i, t);
+      if (card.sticker && peel !== null) card.sticker.setPeel(peel);
     });
-    this.overlay.draw(this.timeline.shell(t));
+    // the soft shadow only changes when a card (or a sticker lifting off one) moves
+    const shadow = JSON.stringify([poses, this.faces.map((_, i) => this.peelAt(i, t))]);
+    renderer.shadowMap.needsUpdate = shadow !== this.lastShadow;
+    this.lastShadow = shadow;
+    const shell = this.timeline.shell(t);
+    const words = JSON.stringify(shell);
+    if (words !== this.lastShell) {
+      this.overlay.draw(shell);
+      this.lastShell = words;
+    }
     renderer.render(this.scene, this.camera);
     this.overlay.render(renderer);
     this.screen(renderer, t);

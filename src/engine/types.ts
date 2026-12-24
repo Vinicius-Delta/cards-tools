@@ -58,6 +58,8 @@ export interface CardSpec {
    * reveal always finishes (see `CardType.duration`).
    */
   hold?: number;
+  /** The number printed on the card, when the deck is only a piece of the video (a GIF of a few cards). */
+  number?: { index: number; total: number };
 }
 
 /** The fanned-stack opening with its text. `hidden` starts the video on the first card. */
@@ -65,6 +67,8 @@ export interface Opening {
   kicker: string;
   headline: string;
   hidden?: boolean;
+  /** Extra seconds the stack and its words stay before the first card. */
+  hold?: number;
 }
 
 /** The closing grid of all cards with its text. `hidden` ends the video on the last card. */

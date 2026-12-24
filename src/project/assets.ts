@@ -98,9 +98,11 @@ export class AssetStore {
     }
   }
 
-  /** Marks everything unsaved (used by "Save as" into a new folder). */
-  markAllUnsaved(): void {
-    for (const a of this.items.values()) a.saved = false;
+  /** The pictures named in `keep`, saved or not: a project file is written whole. */
+  all(keep: Set<string>): Record<string, Uint8Array> {
+    const out: Record<string, Uint8Array> = {};
+    for (const [name, a] of this.items) if (keep.has(name)) out[name] = a.bytes;
+    return out;
   }
 
   clear(): void {

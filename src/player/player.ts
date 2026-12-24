@@ -1,0 +1,236 @@
+/**
+ * The deck as a web page: one card at a time, moved through with the arrows or the ← → keys. The
+ * cards are drawn by the same code as the video. Framework-free: the exported HTML file and the
+ * app's preview of it both use this.
+ */
+import * as THREE from 'three';
+import { DeckScene } from '../engine/deck';
+import { fontStack } from '../engine/fonts';
+import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
+import { FORMAT_SIZE, type DeckSpec } from '../engine/types';
+import './player.css';
+
+/** How long the arrows stay after the mouse stops. */
+export const ARROWS_IDLE_MS = 2000;
+
+type Page = { kind: 'opening' } | { kind: 'card'; index: number } | { kind: 'closing' };
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent.appendChild(node);
+  return node;
+};
+
+const arrow = (dir: 'prev' | 'next', parent: HTMLElement): HTMLButtonElement => {
+  const b = el('button', `arrow ${dir}`, parent);
+  b.type = 'button';
+  b.setAttribute('aria-label', dir === 'prev' ? 'Previous' : 'Next');
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dir === 'prev' ? 'M15 4 7 12l8 8' : 'M9 4l8 8-8 8'}"/></svg>`;
+  return b;
+};
+
+export interface Player {
+  go(page: number): void;
+  destroy(): void;
+}
+
+/** Builds the page inside `root`. `keys` listens to the whole window, for a page of its own. */
+export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = true, start = 0 } = {}): Promise<Player> {
+  const format = spec.format ?? '9:16';
+  const page = document.createElement('div');
+  page.className = 'cards-player';
+  const shell = spec.shell ?? (isDark(spec.background) ? DARK_SHELL : LIGHT_SHELL);
+  page.style.setProperty('--bg', spec.background ?? '#e7e4df');
+  page.style.setProperty('--strong', shell.strong);
+  page.style.setProperty('--text', shell.text);
+  page.style.setProperty('--muted', shell.muted);
+  page.style.setProperty('--title', fontStack(spec.fonts?.title ?? 'Figtree'));
+  page.style.setProperty('--body', fontStack(spec.fonts?.body ?? 'Figtree'));
+
+  const header = el('header', 'head', page);
+  el('b', '', header).textContent = spec.header.brand.trim();
+  el('span', '', header).textContent = spec.header.suffix.trim();
+  const count = el('span', 'count', page);
+  count.setAttribute('aria-live', 'polite');
+  const stage = el('main', 'stage', page);
+  const holder = el('div', 'holder', stage);
+  const canvas = el('canvas', '', holder);
+  const video = el('video', '', holder);
+  video.playsInline = true;
+  video.controls = true;
+  const caption = el('footer', 'caption', page);
+  const kicker = el('small', '', caption);
+  const line = el('p', '', caption);
+  const prev = arrow('prev', page);
+  const next = arrow('next', page);
+  root.appendChild(page);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.VSMShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const deck = new DeckScene(spec, renderer.capabilities.getMaxAnisotropy());
+  try {
+    await deck.prepare();
+  } catch (err) {
+    deck.dispose();
+    renderer.dispose();
+    page.remove();
+    throw err;
+  }
+
+  const pages: Page[] = [
+    ...(spec.intro.hidden ? [] : [{ kind: 'opening' } as const]),
+    ...spec.cards.map((_, index) => ({ kind: 'card', index }) as const),
+    ...(spec.outro.hidden ? [] : [{ kind: 'closing' } as const]),
+  ];
+  let at = Math.min(Math.max(start, 0), pages.length - 1);
+  let since = performance.now();
+  let shown = '';
+  let raf = 0;
+  let videoShown = false;
+
+  const captionOf = (i: number): { kicker: string; line: string } => deck.captionsAt(deck.rest.cards[i]) ?? { kicker: '', line: '' };
+
+  /** Sizes the canvas for the current page: a card alone, or the whole frame for the two ends. */
+  const layout = (): void => {
+    const p = pages[at];
+    const u = Math.min(page.clientWidth / 1920, page.clientHeight / 1080);
+    const tall = page.clientHeight > page.clientWidth;
+    page.style.setProperty('--u', `${tall ? Math.min(page.clientWidth / 1080, page.clientHeight / 1920) * 1.5 : u}px`);
+    const size = p.kind === 'card' ? deck.cardFrame : { w: FORMAT_SIZE[format].width, h: FORMAT_SIZE[format].height };
+    const maxW = stage.clientWidth;
+    const maxH = stage.clientHeight;
+    const k = Math.min(maxW / size.w, maxH / size.h);
+    const w = Math.max(2, Math.floor(size.w * k));
+    const h = Math.max(2, Math.floor(size.h * k));
+    holder.style.width = `${w}px`;
+    holder.style.height = `${h}px`;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(w, h, false);
+    if (p.kind !== 'card') deck.setSize(renderer.domElement.width, renderer.domElement.height);
+    if (p.kind === 'card') {
+      const frame = deck.cardFrame;
+      video.style.inset = `${(frame.room / frame.h) * 100}% ${(frame.room / frame.w) * 100}%`;
+      video.style.width = `${(1 - (2 * frame.room) / frame.w) * 100}%`;
+      video.style.height = `${(1 - (2 * frame.room) / frame.h) * 100}%`;
+    }
+    shown = '';
+  };
+
+  const enter = (): void => {
+    const p = pages[at];
+    page.dataset.kind = p.kind;
+    prev.disabled = at === 0;
+    next.disabled = at === pages.length - 1;
+    count.textContent = p.kind === 'card' ? `${p.index + 1} / ${spec.cards.length}` : '';
+    const c = p.kind === 'card' ? captionOf(p.index) : { kicker: '', line: '' };
+    kicker.textContent = c.kicker;
+    line.textContent = c.line;
+    video.pause();
+    video.removeAttribute('src');
+    video.hidden = true;
+    videoShown = false;
+    layout();
+    holder.classList.remove('in');
+    void holder.offsetWidth; // so that the entrance plays again
+    holder.classList.add('in');
+    since = performance.now();
+  };
+
+  const showVideo = (i: number): void => {
+    const v = deck.videoOn(i);
+    videoShown = true;
+    if (!v) return;
+    video.src = v.url;
+    video.style.objectFit = v.fit ? 'contain' : 'cover';
+    video.hidden = false;
+    video.currentTime = v.from;
+    video.ontimeupdate = () => {
+      if (video.currentTime >= v.from + v.duration) video.pause();
+    };
+    // with sound if the browser allows it, which it does once the page has been clicked
+    void video.play().catch(() => {
+      video.muted = true;
+      void video.play().catch(() => undefined);
+    });
+  };
+
+  const draw = (now: number): void => {
+    raf = requestAnimationFrame(draw);
+    const p = pages[at];
+    const lt = (now - since) / 1000;
+    if (p.kind === 'card') {
+      const sig = deck.cardSignature(p.index, lt);
+      if (sig !== shown) {
+        deck.renderCard(renderer, p.index, lt);
+        shown = sig;
+      }
+      if (!videoShown && lt > deck.faceDuration(p.index) + 0.6) showVideo(p.index);
+      return;
+    }
+    const { opening, closing } = deck.parts;
+    const t = p.kind === 'opening' ? Math.min(lt, deck.rest.opening ?? opening!.end) : Math.min(closing!.start + lt, deck.duration - 0.05);
+    const sig = deck.signature(t);
+    if (sig !== shown) {
+      renderer.shadowMap.needsUpdate = true;
+      deck.render(renderer, t);
+      shown = sig;
+    }
+  };
+
+  const go = (to: number): void => {
+    const n = Math.min(Math.max(to, 0), pages.length - 1);
+    if (n === at) return;
+    page.dataset.from = n > at ? 'right' : 'left';
+    at = n;
+    enter();
+  };
+  prev.onclick = () => go(at - 1);
+  next.onclick = () => go(at + 1);
+
+  let idle = 0;
+  const wake = (): void => {
+    page.classList.remove('idle');
+    window.clearTimeout(idle);
+    idle = window.setTimeout(() => page.classList.add('idle'), ARROWS_IDLE_MS);
+  };
+  page.addEventListener('mousemove', wake);
+  page.addEventListener('touchstart', wake, { passive: true });
+  wake();
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.target instanceof HTMLVideoElement) return; // there the arrows move through the video
+    e.preventDefault();
+    go(at + (e.key === 'ArrowRight' ? 1 : -1));
+  };
+  if (keys) window.addEventListener('keydown', onKey);
+
+  const resize = new ResizeObserver(layout);
+  resize.observe(page);
+  enter();
+  raf = requestAnimationFrame(draw);
+
+  return {
+    go,
+    destroy: () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(idle);
+      window.removeEventListener('keydown', onKey);
+      resize.disconnect();
+      video.pause();
+      video.removeAttribute('src');
+      deck.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      page.remove();
+    },
+  };
+}
+
+function isDark(hex: string | undefined): boolean {
+  const n = parseInt((hex ?? '#e7e4df').slice(1), 16);
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.45;
+}
