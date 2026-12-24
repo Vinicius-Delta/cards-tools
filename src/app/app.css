@@ -169,9 +169,11 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 
 /* Content / Design / Export */
 .tabs { position: sticky; top: 0; z-index: 2; padding: 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.tabs [role='tablist'] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #101113; border: 1px solid #45464e; border-radius: 11px; }
-.tabs button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 8px; border: 0; border-radius: 8px; background: none; color: #b4b2ba; font-weight: 600; }
-.tabs button[aria-selected='true'], .tabs button[aria-selected='true']:hover { background: #55565e; color: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+.tabs [role='tablist'] { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #101113; border: 1px solid #45464e; border-radius: 11px; }
+.tabs button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 8px; border: 0; border-radius: 8px; background: none; color: #b4b2ba; font-weight: 600; }
+.tabs button[aria-selected='true'], .tabs button[aria-selected='true']:hover { background: none; color: #fff; }
+.tabs .thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 16px) / 3); border-radius: 8px; background: #55565e; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); pointer-events: none; transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .tabs .thumb { transition: none; } }
 
 .row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
 .row > span:first-child { color: var(--muted); }

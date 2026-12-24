@@ -1,5 +1,5 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
 import { VIDEO_LEAD } from '../engine/timeline';
 import type { Format } from '../engine/types';
@@ -31,8 +31,16 @@ const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
 const CAPTION_KEYS = ['kicker', 'line'];
 
 export function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }): React.JSX.Element {
+  const bar = useRef<HTMLDivElement>(null);
+  const was = useRef(tab);
+  // what the panel shows fades in on a change of tab only: picking another card does not
+  useLayoutEffect(() => {
+    if (was.current === tab) return;
+    was.current = tab;
+    for (let el = bar.current?.nextElementSibling; el; el = el.nextElementSibling) el.animate({ opacity: [0, 1] }, { duration: 180, easing: 'ease-out' });
+  }, [tab]);
   return (
-    <div className="tabs">
+    <div className="tabs" ref={bar}>
       <div
         role="tablist"
         aria-label="Panel"
@@ -44,6 +52,8 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }): Rea
           e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
         }}
       >
+        {/* the grey highlight, which slides to the tab picked */}
+        <span className="thumb" aria-hidden="true" style={{ transform: `translateX(calc(${TABS.findIndex((t) => t.id === tab)} * (100% + 4px)))` }} />
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" role="tab" data-tab={id} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => onTab(id)}>
             <Icon />
