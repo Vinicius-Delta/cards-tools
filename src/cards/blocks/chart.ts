@@ -1,15 +1,18 @@
 /**
- * Numbers shown as something to look at: a field of 100 dots that light up (a proportion), or two
- * towers of blocks (before and after). Each is drawn in a 1000 wide space and scaled to its area.
+ * Numbers shown as something to look at: a field of 100 dots that light up (a proportion), two
+ * towers of blocks (before and after), or a month where the days something took fall away until
+ * the days it takes now are left. Each is drawn in a 1000 wide space and scaled to its area.
  */
 import { contrast, fromOklch, mix, toOklch } from '../../project/color';
-import { clamp01, easeOutCubic, ellipsize, win } from '../kit';
+import { clamp01, easeInOutCubic, easeOutCubic, ellipsize, roundRect, win } from '../kit';
 import type { FaceContext } from '../types';
 import type { LargeBlock } from './types';
 
 const W = 1000;
 const H = 850;
 const MAX_TOWER = 12;
+/** Four weeks: what the calendar can show. */
+const MONTH = 28;
 
 /** The theme's own color, lightened or darkened until it stands clear of the card. */
 function accentOf({ theme }: FaceContext): string {
@@ -161,22 +164,79 @@ function towers(fc: FaceContext, d: any, t: number): void {
   ctx.globalAlpha = 1;
 }
 
+const wholeDays = (n: number): number => Math.max(0, Math.round(n));
+const days = (n: number): string => (n === 1 ? '1 day' : `${n} days`);
+
+function calendar(fc: FaceContext, d: any, t: number): void {
+  const { ctx, theme, type } = fc;
+  // the words say what was typed; the month only has room for so many squares
+  const typed = { before: wholeDays(d.daysBefore), now: wholeDays(d.daysNow) };
+  const before = Math.min(MONTH, typed.before);
+  const after = Math.min(MONTH, typed.now);
+  const taken = Math.max(before, after);
+  const accent = accentOf(fc);
+  const off = mix(theme.top, theme.ink, 0.1);
+  const used = mix(theme.top, theme.ink, 0.42);
+  const size = 108;
+  const gap = 16;
+  const x0 = W / 2 - (7 * size + 6 * gap) / 2;
+  const y0 = 256;
+  // first the days it took, one by one, then the change to the days it takes
+  const stagger = Math.min(0.065, 1 / Math.max(1, before));
+  const turn = easeInOutCubic(win(t, 1.6, 0.6));
+  for (let i = 0; i < MONTH; i++) {
+    const x = x0 + (i % 7) * (size + gap);
+    const y = y0 + Math.floor(i / 7) * (size + gap);
+    ctx.fillStyle = off;
+    roundRect(ctx, x, y, size, size, 24);
+    ctx.fill();
+    if (i >= taken) continue;
+    // a day the old way had fills in first; a day only the new way has arrives with the change
+    const p = i < before ? win(t, 0.25 + i * stagger, 0.25) : win(t, 1.6 + (i - before) * stagger, 0.25);
+    // the days that are no longer needed leave from the last one back
+    const leave = i < after ? 0 : clamp01(turn * 1.6 - ((before - 1 - i) / Math.max(1, before - after)) * 0.6);
+    const s = size * land(p) * (1 - leave);
+    if (p <= 0 || s <= 1) continue;
+    ctx.fillStyle = i < after && turn > 0 ? mix(used, accent, turn) : used;
+    roundRect(ctx, x + (size - s) / 2, y + (size - s) / 2, s, s, 24 * (s / size));
+    ctx.fill();
+  }
+  const shown = turn > 0 ? Math.round(typed.before + (typed.now - typed.before) * turn) : Math.round(typed.before * win(t, 0.25, before * stagger + 0.2));
+  ctx.textAlign = 'center';
+  ctx.fillStyle = theme.ink;
+  sized(fc, days(typed.now), W, 170, (s) => type.display(400, s));
+  ctx.fillText(days(shown), W / 2, 132);
+  ctx.fillStyle = theme.muted;
+  ctx.font = type.body(500, 38 * type.k);
+  ctx.fillText(ellipsize(ctx, d.daysLabel, W), W / 2, 222);
+  const k = easeOutCubic(win(t, 2.2, 0.4));
+  if (k <= 0 || typed.before === typed.now) return;
+  ctx.globalAlpha = k;
+  ctx.fillText(`it used to take ${typed.before}`, W / 2, 804);
+  ctx.globalAlpha = 1;
+}
+
 const isTowers = (d: Record<string, unknown>): boolean => d.chartView === 'towers';
+const isDays = (d: Record<string, unknown>): boolean => d.chartView === 'calendar';
+const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d);
 
 export const chart: LargeBlock = {
   kind: 'chart',
   label: 'Chart',
   large: true,
   fields: [
-    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers'], optionLabels: ['Dots', 'Towers'], segmented: true },
-    { key: 'dotsValue', label: 'Value', kind: 'number', min: 0, showIf: (d) => !isTowers(d) },
-    { key: 'dotsTotal', label: 'Out of', kind: 'number', min: 1, showIf: (d) => !isTowers(d) },
-    { key: 'dotsLabel', label: 'What it means', kind: 'text', showIf: (d) => !isTowers(d) },
+    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar'], optionLabels: ['Dots', 'Towers', 'Calendar'], segmented: true },
+    { key: 'dotsValue', label: 'Value', kind: 'number', min: 0, showIf: isDots },
+    { key: 'dotsTotal', label: 'Out of', kind: 'number', min: 1, showIf: isDots },
+    { key: 'dotsLabel', label: 'What it means', kind: 'text', showIf: isDots },
     { key: 'towerBefore', label: 'Before', kind: 'number', min: 0, showIf: isTowers },
     { key: 'towerAfter', label: 'After', kind: 'number', min: 0, showIf: isTowers },
     { key: 'towerUnit', label: 'Unit', kind: 'text', showIf: isTowers },
+    { key: 'daysBefore', label: 'Days before', kind: 'number', min: 0, max: MONTH, showIf: isDays },
+    { key: 'daysNow', label: 'Days now', kind: 'number', min: 0, max: MONTH, showIf: isDays, hint: `Up to ${MONTH} days fit.` },
+    { key: 'daysLabel', label: 'What it means', kind: 'text', showIf: isDays },
   ],
-  defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week' },
+  defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week', daysBefore: 14, daysNow: 2, daysLabel: 'to ship a change' },
   duration: () => 3,
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 520),
   draw(fc, d, _prep, t, box) {
@@ -187,6 +247,7 @@ export const chart: LargeBlock = {
     ctx.scale(s, s);
     ctx.textBaseline = 'alphabetic';
     if (isTowers(d)) towers(fc, d, t);
+    else if (isDays(d)) calendar(fc, d, t);
     else dots(fc, d, t);
     ctx.restore();
   },
