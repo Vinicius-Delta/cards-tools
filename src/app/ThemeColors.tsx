@@ -21,6 +21,19 @@ export function Swatch({ palette, letter }: { palette: FaceTheme | undefined; le
   );
 }
 
+/** The theme's color sets as swatches, to give one to a card. */
+export function CardColors({ project, chosen, onPick }: { project: Project; chosen: string; onPick: (palette: string) => void }): React.JSX.Element {
+  return (
+    <div className="bigswatches" role="group" aria-label="Card color">
+      {Object.entries(project.theme.palettes).map(([name, p]) => (
+        <button key={name} type="button" aria-pressed={chosen === name} aria-label={`Color ${letterOf(project, name)}`} onClick={() => onPick(name)}>
+          <Swatch palette={p} letter={letterOf(project, name)} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** "card 3", "cards 2 and 7", or nothing; numbered as in the video, hidden cards not counted. */
 function cardsUsing(project: Project, palette: string): string {
   const n = project.cards.filter((c) => !c.hidden).flatMap((c, i) => (c.palette === palette ? [String(i + 1)] : []));

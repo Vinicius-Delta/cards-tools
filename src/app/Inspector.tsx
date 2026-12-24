@@ -15,7 +15,7 @@ import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
 import type { Preview } from './preview';
-import { ThemeColors, ThemePicker } from './ThemeColors';
+import { CardColors, ThemeColors, ThemePicker } from './ThemeColors';
 import { TileThemeContext } from './ChartPicker';
 import { CardColorContext } from './MiddleColorField';
 
@@ -205,6 +205,9 @@ export function CardContent({
           />
         </label>
         <small className="hint">Rest after landing. The card always finishes its animation.</small>
+      </Section>
+      <Section title="Color">
+        <CardColors project={project} chosen={card.palette} onPick={(name) => mut((c) => (c.palette = name))} />
       </Section>
     </div>
   );

@@ -7,7 +7,7 @@ import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
 import type { Edit } from './Panels';
 import { retypedFace, TemplateGrid, useTemplatePics } from './TemplateGrid';
-import { letterOf, Swatch } from './ThemeColors';
+import { CardColors } from './ThemeColors';
 
 export interface MenuAt {
   cardId: string;
@@ -92,24 +92,16 @@ function Menu({ project, card, at, edit, onRetype, onClose }: Props & { card: Pr
       }}
     >
       <b>Color</b>
-      <div className="bigswatches" role="group" aria-label="Card color">
-        {Object.entries(project.theme.palettes).map(([name, p]) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={card.palette === name}
-            aria-label={`Color ${letterOf(project, name)}`}
-            onClick={() =>
-              edit((d) => {
-                const c = d.cards.find((x) => x.id === card.id);
-                if (c) c.palette = name;
-              })
-            }
-          >
-            <Swatch palette={p} letter={letterOf(project, name)} />
-          </button>
-        ))}
-      </div>
+      <CardColors
+        project={project}
+        chosen={card.palette}
+        onPick={(name) =>
+          edit((d) => {
+            const c = d.cards.find((x) => x.id === card.id);
+            if (c) c.palette = name;
+          })
+        }
+      />
       <b className="next">Change template</b>
       <TemplateGrid
         pics={pics}
