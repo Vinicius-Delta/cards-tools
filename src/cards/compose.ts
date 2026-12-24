@@ -51,9 +51,15 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
   const largeKind = blocks.find(isLarge) ?? null;
   const large = largeKind ? (BLOCKS[largeKind] as LargeBlock) : null;
   const split = landscape && !!large && largeKind !== 'board';
+  const about = {
+    split,
+    alone: blocks.length === 1 || blocks.every((k) => k === 'stat' || (k === 'title' && !String(d.title ?? '').trim())),
+    blocks: blocks.length,
+    large: !!large,
+  };
   const column: Column = split
-    ? { x: PAD, w: Math.round(fc.w * 0.5 - PAD * 1.5), bottom: fc.h - 120, split }
-    : { x: PAD, w: fc.w - PAD * 2, bottom: fc.h - 150, split };
+    ? { x: PAD, w: Math.round(fc.w * 0.5 - PAD * 1.5), bottom: fc.h - 120, ...about }
+    : { x: PAD, w: fc.w - PAD * 2, bottom: fc.h - 150, ...about };
   // large block in the column: what is above it may not take the whole card
   const reserve = Math.round(fc.h * (landscape ? 0.55 : 0.62));
 

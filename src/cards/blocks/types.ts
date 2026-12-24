@@ -16,6 +16,11 @@ export interface Column {
   bottom: number;
   /** Two columns (16:9 with a large block beside the text). */
   split: boolean;
+  /** Nothing else on the card shows anything. */
+  alone?: boolean;
+  /** How many blocks the card holds, and whether one of them is a large one. */
+  blocks?: number;
+  large?: boolean;
 }
 
 /** The area a large block draws in. */
