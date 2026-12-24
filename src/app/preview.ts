@@ -312,6 +312,9 @@ export class Preview {
       await sent;
       onProgress?.(frames, frames);
       return await window.api.exportEnd();
+    } catch (err) {
+      await window.api.exportAbort();
+      throw err;
     } finally {
       this.busy = false;
       release();

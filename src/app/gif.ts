@@ -88,6 +88,9 @@ export async function exportGif(plan: GifPlan, out: string, onProgress?: (done: 
     }
     onProgress?.(frames, frames);
     return await window.api.exportEnd();
+  } catch (err) {
+    await window.api.exportAbort();
+    throw err;
   } finally {
     deck.dispose();
     renderer.dispose();

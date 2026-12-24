@@ -193,8 +193,9 @@ ipcMain.handle(
         const work = workDirFor(workRoot(), dir);
         await copyMedia(work, o.media);
         const videos = o.media.flatMap((name) => {
-          const file = mediaFile(name);
-          return file && fs.existsSync(file) ? [{ name, path: file }] : [];
+          // one that could not be read still has its copy in the work folder, and stays in the file
+          const file = [mediaFile(name), path.join(work, name)].find((f) => f && fs.existsSync(f));
+          return file ? [{ name, path: file }] : [];
         });
         await writeProjectFile(dir, o.json, o.assets, videos);
       } else {
@@ -364,7 +365,7 @@ ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
     const graph = videos
       ? [...videos.graph, `${videos.picture}scale=in_color_matrix=bt709:in_range=tv,format=rgb24[flat]`, ...gifSteps('[flat]', false, true)]
       : ['[0:v]vflip[flat]', ...gifSteps('[flat]', o.gif.alpha, false)];
-    args = [...input, ...(videos?.inputs ?? []), '-filter_complex', graph.join(';'), '-map', '[gif]', '-fps_mode', 'vfr', ...(o.gif.alpha ? ['-gifflags', '-offsetting-transdiff'] : []), '-loop', '0', '-f', 'gif', outPath];
+    args = [...input, ...(videos?.inputs ?? []), '-filter_complex', graph.join(';'), '-map', '[gif]', '-fps_mode', 'vfr', ...(o.gif.alpha ? ['-gifflags', '-offsetting-transdiff'] : []), '-loop', '0', '-f', 'gif', partPath()];
   } else {
     args = [
       ...input,
@@ -372,7 +373,7 @@ ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '16',
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
       '-movflags', '+faststart',
-      outPath,
+      '-f', 'mp4', partPath(),
     ];
   }
   gifFps = o.gif ? o.fps : 0;
@@ -403,16 +404,42 @@ ipcMain.handle('export:repeat', async () => {
   await writeFrame(lastFrame, lastHash);
 });
 
+/** ffmpeg writes beside the chosen file, which is only replaced once the export is complete. */
+const partPath = (): string => `${outPath}.part`;
+
+/** Stops an export that did not finish, and removes what it had written. */
+function abortExport(): void {
+  if (!ff) return;
+  const proc = ff;
+  ff = null;
+  proc.stdin.destroy();
+  proc.kill('SIGKILL');
+  try {
+    fs.rmSync(partPath(), { force: true });
+  } catch {
+    /* still held by ffmpeg on Windows: removed by the abort that waits for it */
+  }
+}
+
+ipcMain.handle('export:abort', async () => {
+  if (!ff) return;
+  const done = ffExit;
+  abortExport();
+  await done;
+  fs.rmSync(partPath(), { force: true });
+});
+
 ipcMain.handle('export:end', async () => {
   if (!ff || !ffExit) throw new Error('export not started');
   ff.stdin.end();
   const code = await ffExit;
   if (code !== 0) throw new Error(`ffmpeg exited with ${code}: ${ffError}`);
   if (gifFps) {
-    const gif = fs.readFileSync(outPath);
+    const gif = fs.readFileSync(partPath());
     setGifLength(gif, Math.round((frameHashes.length * 100) / gifFps));
-    fs.writeFileSync(outPath, gif);
+    fs.writeFileSync(partPath(), gif);
   }
+  fs.renameSync(partPath(), outPath);
   const digest = crypto.createHash('sha256').update(frameHashes.join('')).digest('hex');
   const result = { frames: frameHashes.length, digest, bytes: fs.statSync(outPath).size };
   if (!gifFps) fs.writeFileSync(`${outPath}.frames.json`, JSON.stringify({ ...result, hashes: frameHashes }, null, 1));
@@ -432,6 +459,7 @@ void app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', (e) => {
+  abortExport(); // closing in the middle of an export
   if (!saving) return;
   e.preventDefault();
   quitWanted = true;

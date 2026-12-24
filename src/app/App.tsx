@@ -443,6 +443,11 @@ export function App(): React.JSX.Element {
   // ---- keyboard -------------------------------------------------------------------------------
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
+    if (exporting) {
+      // nothing is opened, undone or played under a running export
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+      return;
+    }
     if (pending) {
       // the dialog is modal: no shortcuts behind it
       if (e.key === 'Escape') setPending(null);
@@ -473,7 +478,7 @@ export function App(): React.JSX.Element {
     } else if (mod && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       hist.redo();
-    } else if (!typing && !onButton && !mod && e.key === ' ') {
+    } else if (!typing && !onButton && !mod && e.key === ' ' && !ownView) {
       e.preventDefault();
       release();
       preview?.toggle();
@@ -512,7 +517,7 @@ export function App(): React.JSX.Element {
   return (
     <FieldContext.Provider value={fieldCtx}>
       <div className={onExportScreen ? 'app exporting-view' : 'app'}>
-        <header className="topbar">
+        <header className="topbar" inert={!!exporting}>
           <div className="title">
             <b>cards</b>
             {dirty ? <i title="Unsaved changes">●</i> : null}
@@ -545,11 +550,11 @@ export function App(): React.JSX.Element {
           </button>
         </header>
 
-        <aside className="left" hidden={onExportScreen}>
+        <aside className="left" hidden={onExportScreen} inert={!!exporting}>
           <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onRetype={changeType} />
         </aside>
 
-        <main className="center">
+        <main className="center" inert={!!exporting}>
           <div className="stage" ref={stageRef} hidden={ownView}>
             <canvas ref={canvasRef} />
             {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
@@ -578,7 +583,7 @@ export function App(): React.JSX.Element {
           ) : null}
         </main>
 
-        <aside className="right">
+        <aside className="right" inert={!!exporting}>
           <Tabs tab={tab} onTab={setTab} />
           {tab === 'content' && shown.kind !== 'card' ? <EndContent project={project} edit={edit} end={shown.kind} /> : null}
           {tab === 'content' && selectedCard ? (

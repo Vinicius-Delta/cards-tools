@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   addMedia: (path: string) => ipcRenderer.invoke('media:add', path),
   recordPage: (address: string, device: string) => ipcRenderer.invoke('site:record', address, device),
   exportEnd: () => ipcRenderer.invoke('export:end'),
+  exportAbort: () => ipcRenderer.invoke('export:abort'),
   savePage: (o: unknown) => ipcRenderer.invoke('html:save', o),
   openProject: (dir: string | null) => ipcRenderer.invoke('project:open', dir),
   lastProject: () => ipcRenderer.invoke('project:last'),

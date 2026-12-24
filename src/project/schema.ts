@@ -248,6 +248,9 @@ function coerce(f: Field, v: unknown, def: unknown): unknown {
   }
 }
 
+/** A saved length in seconds, if it is one. */
+const seconds = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 function parseCarried(v: unknown): Carried | undefined {
@@ -323,8 +326,8 @@ export function parseProject(json: unknown): Project {
     theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },
     fonts: parseFonts(json.fonts),
     header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
-    intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hidden: json.intro.hidden === true } : base.intro,
-    outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hidden: json.outro.hidden === true } : base.outro,
+    intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hold: seconds(json.intro.hold), hidden: json.intro.hidden === true } : base.intro,
+    outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hold: seconds(json.outro.hold) ?? base.outro.hold, hidden: json.outro.hidden === true } : base.outro,
     cards,
   };
   // puts every card on one of the five derived sets, by its position among the old ones
