@@ -16,7 +16,9 @@ export const text: SmallBlock = {
     const baseline = flow.after === 'title' ? flow.y + 20 : flow.after === null ? 260 : flow.y + 90;
     const lineH = 68 * k;
     ctx.fillStyle = theme.muted;
-    const maxLines = Math.max(1, Math.floor((col.bottom - baseline) / lineH));
+    // the last line's letters end 20 under its baseline: that is all a line needs below it, and what
+    // the layout sets aside for the text when a picture or a board sits above it
+    const maxLines = Math.max(1, Math.floor((col.bottom - baseline - 20) / lineH + 1e-6) + 1);
     const body = fitText(ctx, d.body, { maxW: col.w, maxLines, size: 50 * k, minSize: 50 * k, font: (s) => fc.type.body(400, s) });
     if (body.cut && fc.report) fc.report.body = true;
     const a = easeOutCubic(win(t, 0.3, 0.5));
