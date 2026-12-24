@@ -1,8 +1,7 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useState, useSyncExternalStore } from 'react';
-import { faceSize } from '../cards/kit';
+import { useState } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
-import { FORMAT_SIZE, type Format } from '../engine/types';
+import type { Format } from '../engine/types';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
 import { Fields, LineInput, Section } from './Fields';
@@ -10,7 +9,6 @@ import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
-import type { PngKind, Preview } from './preview';
 import { ThemeColors, ThemePicker } from './ThemeColors';
 import { TileThemeContext } from './ChartPicker';
 import { CardColorContext } from './MiddleColorField';
@@ -191,7 +189,7 @@ const FORMATS: { id: Format; use: string }[] = [
 ];
 
 /** Video format, as two buttons in the shape of the video. In Design and at the top of Export. */
-function FormatPicker({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
+export function FormatPicker({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
   return (
     <div className="formats">
       <span>Format</span>
@@ -230,65 +228,6 @@ export function Design({ project, card, edit }: { project: Project; card: Projec
       <Section title="Motion">
         <MotionPicker project={project} card={card} onPick={(m) => edit((d) => (d.transition = m))} />
       </Section>
-    </div>
-  );
-}
-
-// ---- export ---------------------------------------------------------------------------------------
-export function ExportPanel({
-  project,
-  preview,
-  canExport,
-  onExport,
-  onExportPngs,
-  edit,
-}: {
-  project: Project;
-  preview: Preview;
-  canExport: boolean;
-  onExport: () => void;
-  onExportPngs: (kind: PngKind) => void;
-  edit: Edit;
-}): React.JSX.Element {
-  useSyncExternalStore(preview.subscribe, () => preview.snapshot);
-  const { width, height } = FORMAT_SIZE[project.format];
-  const count = shownCards(project).length;
-  const [kind, setKind] = useState<PngKind>('frame');
-  const files = kind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
-  const face = faceSize(project.format);
-  const size = kind === 'card' ? `${face.w} × ${face.h}` : `${width} × ${height}`;
-  return (
-    <div className="inspector-body">
-      <FormatPicker project={project} edit={edit} />
-      <div className="exportbox">
-        <h4>Video (MP4)</h4>
-        <small>
-          {project.format} · {width} × {height} · 30 fps{count ? ` · ${preview.duration.toFixed(1)} s` : ''}
-        </small>
-        <button type="button" className="primary" disabled={!canExport} title={canExport ? 'Render to MP4' : 'Needs the desktop app and at least one card'} onClick={onExport}>
-          Export MP4
-        </button>
-      </div>
-      <div className="exportbox">
-        <h4>Images (PNG)</h4>
-        <small>
-          {kind === 'frame' ? 'One per card, with opening and closing.' : 'One per card, with see-through corners.'} {files} {files === 1 ? 'file' : 'files'} · {size}
-        </small>
-        <div className="seg" role="group" aria-label="What each picture shows">
-          {(['frame', 'card'] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-              {k === 'frame' ? 'Video frame' : 'Card only'}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="primary" disabled={!canExport} title={canExport ? 'Save the pictures into a new folder' : 'Needs the desktop app and at least one card'} onClick={() => onExportPngs(kind)}>
-          Export PNGs
-        </button>
-      </div>
-      <div className="exportbox off">
-        <h4>Web page (HTML)</h4>
-        <small>A single file you can open in a browser. Not available yet.</small>
-      </div>
     </div>
   );
 }

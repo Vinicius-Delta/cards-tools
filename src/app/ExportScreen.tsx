@@ -1,0 +1,648 @@
+/**
+ * The export screen: how to export on the right, and in place of the card list and stage, what will
+ * come out. MP4 keeps the video preview, with each part's length under it; GIF picks a card or a
+ * few; PNG shows the pictures; HTML shows the page.
+ */
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { faceSize } from '../cards/kit';
+import * as THREE from 'three';
+import { DeckScene } from '../engine/deck';
+import { CLOSING_HOLD, type Part } from '../engine/timeline';
+import { FORMAT_SIZE, type DeckSpec } from '../engine/types';
+import { mountPlayer, type Player } from '../player/player';
+import { isVideoName } from '../project/media';
+import { shownCards, toDeckSpec, type Project, type ProjectCard } from '../project/schema';
+import { GIF_LIMIT, GIF_MAX_CARDS, gifSize, sequenceSpec, type GifPlan } from './gif';
+import { FormatPicker } from './Inspector';
+import { cardSummary, type Edit } from './Panels';
+import { Preview, type PngKind } from './preview';
+import { cardFace, faceThumb } from './thumbs';
+
+export type ExportAs = 'mp4' | 'gif' | 'png' | 'html';
+
+export interface ExportChoice {
+  as: ExportAs;
+  gifMode: 'one' | 'sequence';
+  /** The picked card ids; null until the person picks, which follows the selected card. */
+  one: string | null;
+  sequence: string[] | null;
+  pngKind: PngKind;
+}
+
+export const FIRST_CHOICE: ExportChoice = { as: 'mp4', gifMode: 'one', one: null, sequence: null, pngKind: 'frame' };
+
+type UrlOf = (asset: string) => string | undefined;
+
+const seconds = (s: number): string => `${s.toFixed(1)} s`;
+
+/** Positions (in the video) of the cards a GIF takes. */
+export function gifPicks(project: Project, choice: ExportChoice, selected: string | null, parts: Part[] | null): number[] {
+  const cards = shownCards(project);
+  if (!cards.length) return [];
+  const from = Math.max(0, cards.findIndex((c) => c.id === selected));
+  if (choice.gifMode === 'one') {
+    const at = cards.findIndex((c) => c.id === choice.one);
+    return [at >= 0 ? at : from];
+  }
+  if (choice.sequence) return cards.flatMap((c, i) => (choice.sequence!.includes(c.id) ? [i] : [])).slice(0, GIF_MAX_CARDS);
+  // to begin with: the selected card and what follows it, as far as the limit allows
+  const picks = [from];
+  let total = parts?.[from] ? parts[from].end - parts[from].start : 0;
+  for (let i = from + 1; i < cards.length && picks.length < GIF_MAX_CARDS && parts?.[i]; i++) {
+    total += parts[i].end - parts[i].start;
+    if (total > GIF_LIMIT) break;
+    picks.push(i);
+  }
+  return picks;
+}
+
+// ---- right panel ----------------------------------------------------------------------------------
+export function ExportPanel({
+  project,
+  preview,
+  choice,
+  onChoice,
+  gif,
+  canExport,
+  onExport,
+  edit,
+}: {
+  project: Project;
+  preview: Preview;
+  choice: ExportChoice;
+  onChoice: (c: ExportChoice) => void;
+  /** The GIF as it stands: its length in seconds, or null while it is being worked out. */
+  gif: { plan: GifPlan; length: number } | null;
+  canExport: boolean;
+  onExport: () => void;
+  edit: Edit;
+}): React.JSX.Element {
+  const duration = useSyncExternalStore(preview.subscribe, () => preview.duration);
+  const { width, height } = FORMAT_SIZE[project.format];
+  const count = shownCards(project).length;
+  const files = choice.pngKind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  const face = faceSize(project.format);
+  const png = choice.pngKind === 'card' ? `${face.w} × ${face.h}` : `${width} × ${height}`;
+  const options: { as: ExportAs; name: string; note: string }[] = [
+    { as: 'mp4', name: 'Video (MP4)', note: `${width} × ${height} · 30 fps${count ? ` · ${seconds(duration)}` : ''}` },
+    { as: 'gif', name: 'GIF', note: `Loops · up to ${GIF_LIMIT} s` },
+    { as: 'png', name: 'Images (PNG)', note: `${png} · ${files} ${files === 1 ? 'file' : 'files'}` },
+    { as: 'html', name: 'Web page (HTML)', note: 'One file · opens in a browser' },
+  ];
+  const over = choice.as === 'gif' && !!gif && gif.length > GIF_LIMIT + 0.001;
+  const label = choice.as === 'png' ? `Export ${files} ${files === 1 ? 'PNG' : 'PNGs'}` : `Export ${choice.as.toUpperCase()}`;
+  const ready = canExport && (choice.as !== 'gif' || (!!gif && !over));
+  return (
+    <div className="exportpanel">
+      <div className="inspector-body">
+        <FormatPicker project={project} edit={edit} />
+        <fieldset className="exportas">
+          <legend>Export as</legend>
+          {options.map((o) => (
+            <label key={o.as}>
+              <input type="radio" name="export-as" checked={choice.as === o.as} onChange={() => onChoice({ ...choice, as: o.as })} />
+              <span>
+                <b>{o.name}</b>
+                <small>{o.note}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {choice.as === 'gif' ? (
+          <div className="exportopt">
+            <span id="gif-what">What goes in</span>
+            <div className="seg" role="group" aria-labelledby="gif-what">
+              {(['one', 'sequence'] as const).map((m) => (
+                <button key={m} type="button" aria-pressed={choice.gifMode === m} onClick={() => onChoice({ ...choice, gifMode: m })}>
+                  {m === 'one' ? 'One card' : 'Sequence'}
+                </button>
+              ))}
+            </div>
+            <small>Loops forever. {GIF_LIMIT} s at most.</small>
+          </div>
+        ) : null}
+        {choice.as === 'png' ? (
+          <div className="exportopt">
+            <span id="png-what">Each picture shows</span>
+            <div className="seg" role="group" aria-labelledby="png-what">
+              {(['frame', 'card'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={choice.pngKind === k} onClick={() => onChoice({ ...choice, pngKind: k })}>
+                  {k === 'frame' ? 'Video frame' : 'Card only'}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <footer>
+        {over ? <p role="status">Over {GIF_LIMIT} s. {choice.gifMode === 'sequence' ? 'Uncheck a card to export' : 'Shorten the card to export'}</p> : null}
+        <button type="button" className="primary" disabled={!ready} title={canExport ? undefined : 'Needs the desktop app and at least one card'} onClick={onExport}>
+          {label}
+        </button>
+      </footer>
+    </div>
+  );
+}
+
+// ---- pictures of the video, for the strips and the PNG grid ---------------------------------------
+interface Shot {
+  name: string;
+  url: string;
+}
+
+const NONE: Shot[] = [];
+
+/** The video's pictures at rest (or the cards alone), drawn off screen a moment after edits stop. */
+function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Shot[] {
+  const [made, setMade] = useState<{ format: Project['format']; shots: Shot[] }>({ format: project.format, shots: [] });
+  const setShots = (shots: Shot[]): void => setMade({ format: project.format, shots });
+  const drawer = useRef<Preview | null>(null);
+  useEffect(() => {
+    const p = new Preview(document.createElement('canvas'), null);
+    drawer.current = p;
+    return () => {
+      drawer.current = null;
+      p.dispose();
+      p.renderer.forceContextLoss();
+    };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    const handle = window.setTimeout(() => {
+      const p = drawer.current;
+      if (!p || !shownCards(project).length) return setShots([]);
+      void (async () => {
+        const full = FORMAT_SIZE[project.format];
+        const k = longSide / Math.max(full.width, full.height);
+        p.setFormat(project.format);
+        await p.setDeck(toDeckSpec(project, urlOf));
+        if (!live) return;
+        const out: Shot[] = [];
+        await p.exportPngs(kind, { width: Math.round(full.width * k), height: Math.round(full.height * k) }, async (name, bytes) => {
+          out.push({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' })) });
+        });
+        if (live) setShots(out);
+        else out.forEach((s) => URL.revokeObjectURL(s.url));
+      })().catch(() => undefined); // the main preview reports what is wrong with the deck
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(handle);
+    };
+  }, [project, urlOf, kind, longSide]);
+  useEffect(() => () => made.shots.forEach((s) => URL.revokeObjectURL(s.url)), [made]);
+  // pictures of the other format are not stretched into this one while the new ones are drawn
+  return made.format === project.format ? made.shots : NONE;
+}
+
+// ---- MP4: how long each part is -------------------------------------------------------------------
+/** A length box: what is typed is taken on leaving it or on Enter. */
+function LengthInput({ label, value, disabled, onSet }: { label: string; value: number; disabled?: boolean; onSet: (v: number) => void }): React.JSX.Element {
+  const [text, setText] = useState<string | null>(null);
+  const commit = (): void => {
+    if (text === null) return;
+    const n = Number(text.replace(',', '.'));
+    if (text.trim() && Number.isFinite(n)) onSet(n);
+    setText(null);
+  };
+  return (
+    <span className="length">
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={label}
+        disabled={disabled}
+        value={text ?? value.toFixed(1)}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          else if (e.key === 'Escape') setText(null);
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            onSet(Math.round((value + (e.key === 'ArrowUp' ? 0.1 : -0.1)) * 10) / 10);
+            setText(null);
+          }
+        }}
+      />
+      s
+    </span>
+  );
+}
+
+interface Item {
+  key: string;
+  number: string;
+  name: string;
+  part: Part;
+  edited: boolean;
+  /** A card with a video lasts as long as the video does. */
+  video: boolean;
+  seek: number;
+}
+
+const DurationItem = memo(function DurationItem({
+  item,
+  shot,
+  active,
+  onSeek,
+  onSet,
+}: {
+  item: Item;
+  shot: string | undefined;
+  active: boolean;
+  onSeek: (t: number) => void;
+  onSet: (key: string, length: number | null) => void;
+}): React.JSX.Element {
+  const length = item.part.end - item.part.start;
+  return (
+    <li className={active ? 'on' : ''}>
+      <button type="button" className="shot" aria-label={`Show ${item.name}`} onClick={() => onSeek(item.seek)}>
+        {shot ? <img src={shot} alt="" /> : null}
+      </button>
+      <span className="name">
+        {item.number ? <i>{item.number}</i> : null}
+        {item.name}
+      </span>
+      <small>Duration</small>
+      <LengthInput label={`${item.name} duration in seconds`} value={length} disabled={item.video} onSet={(v) => onSet(item.key, v)} />
+      {item.video ? (
+        <small>video</small>
+      ) : item.edited ? (
+        <button type="button" className="auto" onClick={() => onSet(item.key, null)}>
+          ↺ Auto ({seconds(item.part.auto)})
+        </button>
+      ) : (
+        <small>auto</small>
+      )}
+    </li>
+  );
+});
+
+export function DurationStrip({ project, preview, urlOf, edit }: { project: Project; preview: Preview; urlOf: UrlOf; edit: Edit }): React.JSX.Element | null {
+  const shots = useShots(project, urlOf, 'frame', 360);
+  const playingAt = useSyncExternalStore(preview.subscribe, () => {
+    const p = preview.parts;
+    if (!p) return '';
+    const t = preview.time;
+    const all = [p.opening, ...p.cards, p.closing];
+    return `${preview.deckNumber} ${all.findIndex((x) => x && t >= x.start && t < x.end)}`;
+  });
+  const parts = preview.parts;
+  const rest = preview.rest;
+  const cards = shownCards(project);
+  const items: (Item | null)[] = useMemo(() => {
+    if (!parts || !rest || parts.cards.length !== cards.length) return [];
+    const videoCard = (c: ProjectCard): boolean => c.type === 'full-image' && isVideoName(c.data.image);
+    return [
+      parts.opening && { key: '@opening', number: '', name: 'Opening', part: parts.opening, edited: !!project.intro.hold, video: false, seek: rest.opening ?? 0 },
+      ...cards.map((c, i) => ({
+        key: c.id,
+        number: String(i + 1),
+        name: cardSummary(c),
+        part: parts.cards[i],
+        edited: parts.cards[i].end - parts.cards[i].start > parts.cards[i].auto + 0.05,
+        video: videoCard(c),
+        seek: rest.cards[i],
+      })),
+      parts.closing && { key: '@closing', number: '', name: 'Closing', part: parts.closing, edited: Math.abs(project.outro.hold - CLOSING_HOLD) > 0.001, video: false, seek: rest.closing ?? 0 },
+    ];
+    // playingAt changes with the deck, whose parts are read here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, playingAt.split(' ')[0]]);
+
+  const latest = useRef(items);
+  latest.current = items;
+  const actions = useMemo(
+    () => ({
+      seek: (t: number): void => {
+        preview.pause();
+        preview.seek(t);
+      },
+      /** `length` null goes back to automatic. */
+      set: (key: string, length: number | null): void => {
+        const item = latest.current.find((x) => x?.key === key);
+        if (!item) return;
+        const { part } = item;
+        const wanted = length === null ? part.auto : Math.max(part.least, length);
+        const automatic = length === null || Math.abs(wanted - part.auto) < 0.05;
+        edit((d) => {
+          if (key === '@opening') d.intro.hold = automatic ? undefined : wanted - part.auto;
+          else if (key === '@closing') d.outro.hold = automatic ? CLOSING_HOLD : Math.round((wanted - part.lead) * 100) / 100;
+          else {
+            const card = d.cards.find((c) => c.id === key);
+            // a card cannot be shorter than it takes to show its content
+            if (card) card.hold = automatic || wanted <= part.auto ? undefined : Math.round((wanted - part.lead) * 100) / 100;
+          }
+        }, `length:${key}`);
+      },
+    }),
+    [preview, edit],
+  );
+
+  if (!cards.length) return null;
+  const activeAt = Number(playingAt.split(' ')[1] ?? -1);
+  return (
+    <section className="xstrip" aria-label="Duration of each part">
+      <header>
+        <h4>Cards</h4>
+        <b>{seconds(preview.duration)} total</b>
+        <span>Auto follows animation and reading time. Never shorter than the animation.</span>
+      </header>
+      <ul className={project.format === '16:9' ? 'wide' : 'tall'}>
+        {items.map((item, k) => {
+          if (!item) return null;
+          // the pictures come in the same order, without the parts that are hidden
+          const shot = shots[items.slice(0, k).filter(Boolean).length];
+          return <DurationItem key={item.key} item={item} shot={shot?.url} active={k === activeAt} onSeek={actions.seek} onSet={actions.set} />;
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// ---- GIF ------------------------------------------------------------------------------------------
+/** The GIF playing: a few cards in the video's frame, or one card on a see-through ground. */
+function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[]) => void }): React.JSX.Element {
+  const holder = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const box = holder.current!;
+    const canvas = document.createElement('canvas');
+    box.appendChild(canvas);
+    let live = true;
+    let stop = (): void => undefined;
+    const failed = (e: unknown): void => setError(e instanceof Error ? e.message : String(e));
+    setError('');
+    if (plan.kind === 'sequence') {
+      const p = new Preview(canvas, box);
+      p.setFormat(plan.spec.format ?? '9:16');
+      p.layout();
+      void p
+        .setDeck(plan.spec)
+        .then(() => {
+          if (!live || !p.parts) return;
+          onParts(p.parts.cards);
+          p.play(0);
+        })
+        .catch(failed);
+      stop = () => {
+        p.dispose();
+        p.renderer.forceContextLoss();
+      };
+    } else {
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+      const deck = new DeckScene(plan.spec, renderer.capabilities.getMaxAnisotropy());
+      let raf = 0;
+      const size = gifSize(plan);
+      const fit = (): void => {
+        const k = Math.min(box.clientWidth / size.width, box.clientHeight / size.height);
+        canvas.style.width = `${Math.floor(size.width * k)}px`;
+        canvas.style.height = `${Math.floor(size.height * k)}px`;
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(Math.max(2, Math.floor(size.width * k)), Math.max(2, Math.floor(size.height * k)), false);
+        shown = '';
+      };
+      let shown = '';
+      const watch = new ResizeObserver(fit);
+      watch.observe(box);
+      fit();
+      void deck
+        .prepare()
+        .then(() => {
+          if (!live) return;
+          const start = performance.now();
+          const tick = (now: number): void => {
+            raf = requestAnimationFrame(tick);
+            const t = ((now - start) / 1000) % plan.seconds;
+            const sig = deck.cardSignature(plan.index, t);
+            if (sig === shown) return;
+            deck.renderCard(renderer, plan.index, t);
+            shown = sig;
+          };
+          raf = requestAnimationFrame(tick);
+        })
+        .catch(failed);
+      stop = () => {
+        cancelAnimationFrame(raf);
+        watch.disconnect();
+        deck.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+      };
+    }
+    return () => {
+      live = false;
+      stop();
+      canvas.remove();
+    };
+  }, [plan, onParts]);
+  return (
+    <div className={`gifstage ${plan.kind}`}>
+      <div className="holder" ref={holder} />
+      <span className="loop">Loop</span>
+      {error ? <p role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
+/** A card's face, small. */
+function CardThumb({ project, position, urlOf }: { project: Project; position: number; urlOf: UrlOf }): React.JSX.Element {
+  const [url, setUrl] = useState('');
+  const card = shownCards(project)[position];
+  const at = project.cards.indexOf(card);
+  useEffect(() => {
+    let live = true;
+    const handle = window.setTimeout(() => {
+      void faceThumb(cardFace(project, card.id, urlOf, at)).then((p) => live && setUrl(p.url));
+    }, 120);
+    return () => {
+      live = false;
+      window.clearTimeout(handle);
+    };
+  }, [project, card, at, urlOf]);
+  return url ? <img src={url} alt="" /> : <span className="blank" />;
+}
+
+export function GifView({
+  project,
+  preview,
+  urlOf,
+  selected,
+  choice,
+  onChoice,
+  onGif,
+}: {
+  project: Project;
+  preview: Preview;
+  urlOf: UrlOf;
+  selected: string | null;
+  choice: ExportChoice;
+  onChoice: (c: ExportChoice) => void;
+  onGif: (gif: { plan: GifPlan; length: number } | null) => void;
+}): React.JSX.Element {
+  const deckNumber = useSyncExternalStore(preview.subscribe, () => preview.deckNumber);
+  const cards = shownCards(project);
+  // the project as of a moment after the last edit, as for the main preview
+  const [settled, setSettled] = useState(project);
+  useEffect(() => {
+    const handle = window.setTimeout(() => setSettled(project), 200);
+    return () => window.clearTimeout(handle);
+  }, [project]);
+  const deckLengths = useMemo(() => (preview.parts && preview.parts.cards.length === cards.length ? preview.parts.cards : null), [deckNumber, cards.length, preview]);
+  const picks = useMemo(() => gifPicks(project, choice, selected, deckLengths), [project, choice, selected, deckLengths]);
+  const picked = picks.map((i) => cards[i]?.id).join(' ');
+
+  const [sequenceParts, setSequenceParts] = useState<Part[]>([]);
+  const plan = useMemo((): GifPlan | null => {
+    const shown = shownCards(settled);
+    const at = picked.split(' ').map((id) => shown.findIndex((c) => c.id === id)).filter((i) => i >= 0);
+    if (!at.length) return null;
+    const spec: DeckSpec = toDeckSpec(settled, urlOf);
+    const playsVideo = isVideoName(shown[at[0]].data.image) && shown[at[0]].type === 'full-image';
+    // a video needs the whole frame: by itself it is a sequence of one
+    if (choice.gifMode === 'one' && !playsVideo) {
+      const part = deckLengths?.[at[0]];
+      return part ? { kind: 'card', spec, index: at[0], seconds: Math.round((part.end - part.start) * 100) / 100 } : null;
+    }
+    return { kind: 'sequence', spec: sequenceSpec(spec, at) };
+  }, [settled, picked, choice.gifMode, deckLengths, urlOf]);
+
+  useEffect(() => setSequenceParts([]), [plan]);
+  const lengths = !plan ? [] : plan.kind === 'card' ? [plan.seconds] : sequenceParts.map((p) => p.end - p.start);
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const known = !!plan && lengths.length > 0;
+  useEffect(() => onGif(known ? { plan: plan!, length: total } : null), [plan, total, known, onGif]);
+  useEffect(() => () => onGif(null), [onGif]);
+
+  const toggle = (id: string): void => {
+    if (choice.gifMode === 'one') return onChoice({ ...choice, one: id });
+    const now = picks.map((i) => cards[i].id);
+    const next = now.includes(id) ? now.filter((x) => x !== id) : now.length < GIF_MAX_CARDS ? [...now, id] : now;
+    if (next.length) onChoice({ ...choice, sequence: next });
+  };
+  const over = total > GIF_LIMIT + 0.001;
+  const scale = Math.max(GIF_LIMIT, total);
+  const full = choice.gifMode === 'sequence' && picks.length >= GIF_MAX_CARDS;
+  return (
+    <>
+      {plan ? <GifScreen plan={plan} onParts={setSequenceParts} /> : <div className="gifstage" />}
+      <div className={`giflength${over ? ' over' : ''}`}>
+        <small>GIF length</small>
+        <p>
+          <b>{known ? seconds(total) : '…'}</b>
+          <span>{over ? `${seconds(total - GIF_LIMIT)} over the ${GIF_LIMIT} s limit` : `of ${GIF_LIMIT} s`}</span>
+        </p>
+        <div className="bar">
+          {lengths.map((s, k) => (
+            <span key={k} style={{ width: `${(s / scale) * 100}%` }}>
+              Card {(picks[k] ?? 0) + 1} · {seconds(s)}
+            </span>
+          ))}
+          <i style={over ? { left: `${(GIF_LIMIT / scale) * 100}%` } : undefined} aria-hidden="true">
+            {GIF_LIMIT} s limit
+          </i>
+        </div>
+      </div>
+      <section className="xstrip" aria-label="Cards in the GIF">
+        <header>
+          <h4>Cards</h4>
+          <b>{choice.gifMode === 'one' ? 'Pick one card' : `${picks.length} of ${GIF_MAX_CARDS} chosen`}</b>
+          {full ? <span>{GIF_MAX_CARDS} is the maximum. Uncheck one to pick another.</span> : null}
+        </header>
+        <ul className={project.format === '16:9' ? 'wide pick' : 'tall pick'}>
+          {cards.map((c, i) => {
+            const k = picks.indexOf(i);
+            const on = k >= 0;
+            const own = on && plan?.kind === 'sequence' ? lengths[k] : undefined;
+            const part = deckLengths?.[i];
+            return (
+              <li key={c.id} className={on ? 'on' : full ? 'off' : ''}>
+                <button type="button" role={choice.gifMode === 'one' ? 'radio' : 'checkbox'} aria-checked={on} aria-label={`Card ${i + 1}: ${cardSummary(c)}`} disabled={!on && full} onClick={() => toggle(c.id)}>
+                  <CardThumb project={project} position={i} urlOf={urlOf} />
+                  <em aria-hidden="true">{on ? (choice.gifMode === 'one' ? '✓' : k + 1) : ''}</em>
+                </button>
+                <span className="name">
+                  <i>{i + 1}</i>
+                  {cardSummary(c)}
+                </span>
+                <small>{own !== undefined ? seconds(own) : part ? seconds(part.end - part.start) : ''}</small>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+// ---- PNG ------------------------------------------------------------------------------------------
+export function PngView({ project, urlOf, kind }: { project: Project; urlOf: UrlOf; kind: PngKind }): React.JSX.Element {
+  const shots = useShots(project, urlOf, kind, 640);
+  const ends = kind === 'frame' && (!project.intro.hidden || !project.outro.hidden);
+  return (
+    <section className="pnggrid" aria-label="Pictures">
+      <header>
+        <b>
+          {shots.length} {shots.length === 1 ? 'picture' : 'pictures'}
+        </b>
+        <span>{kind === 'card' ? 'One per card, with see-through corners' : `One per card${ends ? ', with opening and closing' : ''}`}</span>
+      </header>
+      <ul className={`${project.format === '16:9' ? 'wide' : 'tall'} ${kind}`}>
+        {shots.map((s) => (
+          <li key={s.name}>
+            <img src={s.url} alt="" />
+            <small>{s.name}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ---- HTML -----------------------------------------------------------------------------------------
+export function HtmlView({ project, urlOf, selected, fileName }: { project: Project; urlOf: UrlOf; selected: string | null; fileName: string }): React.JSX.Element {
+  const holder = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState('');
+  const latest = useRef(selected);
+  latest.current = selected;
+  useEffect(() => {
+    let live = true;
+    let player: Player | null = null;
+    const box = document.createElement('div');
+    box.style.height = '100%';
+    const handle = window.setTimeout(() => {
+      if (!shownCards(project).length) return;
+      holder.current!.replaceChildren(box);
+      const spec = toDeckSpec(project, urlOf);
+      const at = shownCards(project).findIndex((c) => c.id === latest.current);
+      setError('');
+      void mountPlayer(box, spec, { keys: false, start: Math.max(0, at) + (project.intro.hidden ? 0 : 1) })
+        .then((p) => {
+          if (live) player = p;
+          else p.destroy();
+        })
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    }, 200);
+    return () => {
+      live = false;
+      window.clearTimeout(handle);
+      player?.destroy();
+      box.remove();
+    };
+  }, [project, urlOf]);
+  return (
+    <section className="htmlview" aria-label="Web page preview">
+      <div className="browser">
+        <header>
+          <i />
+          <i />
+          <i />
+          <span>{fileName}</span>
+        </header>
+        <div className="body" ref={holder} />
+      </div>
+      <p role={error ? 'alert' : undefined}>{error || 'In the file, the arrows show while the mouse moves; the ← → keys work too.'}</p>
+    </section>
+  );
+}

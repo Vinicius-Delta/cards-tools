@@ -23,7 +23,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, pa
 };
 
 const arrow = (dir: 'prev' | 'next', parent: HTMLElement): HTMLButtonElement => {
-  const b = el('button', `arrow ${dir}`, parent);
+  const b = el('button', `cp-arrow cp-${dir}`, parent);
   b.type = 'button';
   b.setAttribute('aria-label', dir === 'prev' ? 'Previous' : 'Next');
   b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dir === 'prev' ? 'M15 4 7 12l8 8' : 'M9 4l8 8-8 8'}"/></svg>`;
@@ -48,18 +48,18 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
   page.style.setProperty('--title', fontStack(spec.fonts?.title ?? 'Figtree'));
   page.style.setProperty('--body', fontStack(spec.fonts?.body ?? 'Figtree'));
 
-  const header = el('header', 'head', page);
+  const header = el('header', 'cp-head', page);
   el('b', '', header).textContent = spec.header.brand.trim();
   el('span', '', header).textContent = spec.header.suffix.trim();
-  const count = el('span', 'count', page);
+  const count = el('span', 'cp-count', page);
   count.setAttribute('aria-live', 'polite');
-  const stage = el('main', 'stage', page);
-  const holder = el('div', 'holder', stage);
+  const stage = el('main', 'cp-stage', page);
+  const holder = el('div', 'cp-holder', stage);
   const canvas = el('canvas', '', holder);
   const video = el('video', '', holder);
   video.playsInline = true;
   video.controls = true;
-  const caption = el('footer', 'caption', page);
+  const caption = el('footer', 'cp-caption', page);
   const kicker = el('small', '', caption);
   const line = el('p', '', caption);
   const prev = arrow('prev', page);
@@ -133,9 +133,9 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     video.hidden = true;
     videoShown = false;
     layout();
-    holder.classList.remove('in');
+    holder.classList.remove('cp-in');
     void holder.offsetWidth; // so that the entrance plays again
-    holder.classList.add('in');
+    holder.classList.add('cp-in');
     since = performance.now();
   };
 
@@ -192,9 +192,9 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
 
   let idle = 0;
   const wake = (): void => {
-    page.classList.remove('idle');
+    page.classList.remove('cp-idle');
     window.clearTimeout(idle);
-    idle = window.setTimeout(() => page.classList.add('idle'), ARROWS_IDLE_MS);
+    idle = window.setTimeout(() => page.classList.add('cp-idle'), ARROWS_IDLE_MS);
   };
   page.addEventListener('mousemove', wake);
   page.addEventListener('touchstart', wake, { passive: true });

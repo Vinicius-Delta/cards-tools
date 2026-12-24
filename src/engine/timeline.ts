@@ -354,9 +354,11 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   const revealAt = landing.map((l) => l - REVEAL_LEAD);
   const holdEnd = landing.map((_, c) => (c < N - 1 ? transStart[c + 1] : tp));
-  // the opening with its headline in, each card just before it leaves, the finished grid
+  // the opening with its headline in, each card just before it leaves, the finished grid. For the
+  // opening, a moment between two shuffle steps, so that no card is caught in the air.
+  const still = introEnd - 0.55;
   const rest = {
-    opening: opening ? Math.max(0.55, introEnd - 0.55) : null,
+    opening: !opening ? null : steps === 0 || still >= shuffleEnd ? Math.max(0.55, still) : shuffleEnd - SHUFFLE_STEP,
     cards: holdEnd.map((end) => end - 0.35),
     closing: closing ? duration - 0.05 : null,
   };

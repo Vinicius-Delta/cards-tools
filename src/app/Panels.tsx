@@ -12,7 +12,7 @@ export type Selection = { kind: 'intro' } | { kind: 'outro' } | { kind: 'card'; 
 export type Edit = (produce: (draft: Project) => void, coalesceKey?: string) => void;
 
 /** One-line description of a card for the list. */
-function cardSummary(c: ProjectCard): string {
+export function cardSummary(c: ProjectCard): string {
   const d = c.data;
   const pick = (k: string): string => (typeof d[k] === 'string' ? (d[k] as string) : '');
   return pick('title') || pick('name') || cardTypeName(c);

@@ -1,7 +1,10 @@
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
-import { parseProject, toDeckSpec, type Project } from '../project/schema';
+import { isVideoName } from '../project/media';
+import { parseProject, toDeckSpec, usedAssets, type Project } from '../project/schema';
+import { ASSET_REF } from '../player/data';
+import { exportGif, sequenceSpec, type GifPlan } from './gif';
 import type { LaunchArgs } from '../renderer/api';
 import { pngOf, Preview } from './preview';
 
@@ -21,6 +24,29 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       assets.loadVideos(opened.media);
     }
     const size = { width: args.width, height: args.height };
+    if (args.gif || args.html) {
+      const format = size.width > size.height ? '16:9' : '9:16';
+      const p = { ...project, format } as Project;
+      if (args.html) {
+        const spec = toDeckSpec(p, (a) => (assets.has(a) ? ASSET_REF + a : undefined));
+        const used = usedAssets(p);
+        const res = await window.api.savePage({ out: args.html, title: p.name, spec, images: assets.all(used), videos: [...used].filter((a) => isVideoName(a) && assets.has(a)) });
+        await window.api.quit(0, JSON.stringify(res));
+        return;
+      }
+      const spec = toDeckSpec(p, (a) => assets.urlOf(a));
+      const picks = (args.pick.length ? args.pick : [1]).map((n) => n - 1);
+      let plan: GifPlan = { kind: 'sequence', spec: sequenceSpec(spec, picks) };
+      if (picks.length === 1) {
+        preview.setFormat(format);
+        await preview.setDeck(spec);
+        const part = preview.parts!.cards[picks[0]];
+        plan = { kind: 'card', spec, index: picks[0], seconds: part.end - part.start };
+      }
+      const res = await exportGif(plan, args.gif!);
+      await window.api.quit(0, JSON.stringify(res));
+      return;
+    }
     // the cards take the shape of the frame that was asked for
     project = { ...project, format: size.width > size.height ? '16:9' : '9:16' };
     preview.setFormat(project.format);

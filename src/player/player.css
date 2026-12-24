@@ -13,27 +13,29 @@
   text-align: center;
   user-select: none;
 }
-.cards-player .head { position: absolute; left: calc(64 * var(--u)); top: calc(52 * var(--u)); font-size: calc(38 * var(--u)); white-space: nowrap; }
-.cards-player .head b { font-family: var(--title); color: var(--strong); margin-right: 0.3em; }
-.cards-player .head span { color: var(--muted); }
-.cards-player .count { position: absolute; right: calc(64 * var(--u)); top: calc(56 * var(--u)); font-size: calc(30 * var(--u)); color: var(--muted); font-variant-numeric: tabular-nums; }
-.cards-player .stage { grid-row: 2; display: flex; align-items: center; justify-content: center; margin: 0 calc(200 * var(--u)); min-height: 0; }
-.cards-player .holder { position: relative; }
-.cards-player .holder.in { animation: cards-in 320ms cubic-bezier(0.22, 1, 0.36, 1); }
-.cards-player[data-from='left'] .holder.in { animation-name: cards-back; }
+.cards-player .cp-head { position: absolute; left: calc(64 * var(--u)); top: calc(52 * var(--u)); font-size: calc(38 * var(--u)); white-space: nowrap; }
+.cards-player .cp-head b { font-family: var(--title); color: var(--strong); margin-right: 0.3em; }
+.cards-player .cp-head span { color: var(--muted); }
+.cards-player .cp-count { position: absolute; right: calc(64 * var(--u)); top: calc(56 * var(--u)); font-size: calc(30 * var(--u)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cards-player .cp-stage { grid-row: 2; display: flex; align-items: center; justify-content: center; margin: 0 calc(200 * var(--u)); min-height: 0; }
+.cards-player .cp-holder { position: relative; }
+.cards-player .cp-holder.cp-in { animation: cards-in 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.cards-player[data-from='left'] .cp-holder.cp-in { animation-name: cards-back; }
 @keyframes cards-in { from { opacity: 0; transform: translateX(3%); } }
 @keyframes cards-back { from { opacity: 0; transform: translateX(-3%); } }
 .cards-player canvas { display: block; width: 100%; height: 100%; }
+/* a card by itself has no ground to cast on: a soft shadow keeps it off the page as in the video */
+.cards-player[data-kind='card'] canvas { filter: drop-shadow(0 calc(18 * var(--u)) calc(30 * var(--u)) rgba(58, 49, 42, 0.2)); }
 .cards-player video { position: absolute; background: #000; border-radius: calc(36 * var(--u)); }
 .cards-player video[hidden] { display: none; }
-.cards-player .caption { grid-row: 3; align-self: center; padding: 0 calc(200 * var(--u)); }
-.cards-player .caption small { display: block; font-size: calc(28 * var(--u)); color: var(--muted); margin-bottom: calc(8 * var(--u)); }
-.cards-player .caption p { margin: 0; font-size: calc(40 * var(--u)); font-weight: 600; line-height: 1.25; }
+.cards-player .cp-caption { grid-row: 3; align-self: center; padding: 0 calc(200 * var(--u)); }
+.cards-player .cp-caption small { display: block; font-size: calc(28 * var(--u)); color: var(--muted); margin-bottom: calc(8 * var(--u)); }
+.cards-player .cp-caption p { margin: 0; font-size: calc(40 * var(--u)); font-weight: 600; line-height: 1.25; }
 /* the two ends are the video's own pictures, which carry their header and words */
 .cards-player[data-kind='opening'], .cards-player[data-kind='closing'] { grid-template-rows: 0 minmax(0, 1fr) 0; }
-.cards-player[data-kind='opening'] .stage, .cards-player[data-kind='closing'] .stage { margin: 0; }
-.cards-player[data-kind='opening'] :is(.head, .count, .caption), .cards-player[data-kind='closing'] :is(.head, .count, .caption) { display: none; }
-.cards-player .arrow {
+.cards-player[data-kind='opening'] .cp-stage, .cards-player[data-kind='closing'] .cp-stage { margin: 0; }
+.cards-player[data-kind='opening'] :is(.cp-head, .cp-count, .cp-caption), .cards-player[data-kind='closing'] :is(.cp-head, .cp-count, .cp-caption) { display: none; }
+.cards-player .cp-arrow {
   position: absolute;
   top: 50%;
   translate: 0 -50%;
@@ -49,15 +51,15 @@
   cursor: pointer;
   transition: opacity 260ms ease, scale 120ms ease;
 }
-.cards-player .arrow svg { width: 46%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cards-player .arrow.prev { left: calc(64 * var(--u)); }
-.cards-player .arrow.next { right: calc(64 * var(--u)); }
-.cards-player .arrow:active:not(:disabled) { scale: 0.95; }
-.cards-player .arrow:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
-.cards-player .arrow:disabled { visibility: hidden; }
-.cards-player.idle .arrow { opacity: 0; pointer-events: none; }
-.cards-player.idle .arrow:focus-visible { opacity: 1; }
+.cards-player .cp-arrow svg { width: 46%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cards-player .cp-arrow.cp-prev { left: calc(64 * var(--u)); }
+.cards-player .cp-arrow.cp-next { right: calc(64 * var(--u)); }
+.cards-player .cp-arrow:active:not(:disabled) { scale: 0.95; }
+.cards-player .cp-arrow:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.cards-player .cp-arrow:disabled { visibility: hidden; }
+.cards-player.cp-idle .cp-arrow { opacity: 0; pointer-events: none; }
+.cards-player.cp-idle .cp-arrow:focus-visible { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .cards-player .holder.in { animation: none; }
-  .cards-player .arrow { transition: none; }
+  .cards-player .cp-holder.cp-in { animation: none; }
+  .cards-player .cp-arrow { transition: none; }
 }

@@ -41,6 +41,7 @@ export class Preview {
   private shown = ''; // what is on the canvas, to leave it alone while playing through a still moment
   private last = performance.now();
   private gen = 0;
+  private built = 0; // counts the decks shown, so the UI can tell a new one
   private busy = false; // exporting: the preview loop must not touch the canvas
   private raf = 0;
   private readonly listeners = new Set<() => void>();
@@ -93,6 +94,17 @@ export class Preview {
   cardTimes(i: number): { landing: number; revealed: number; holdEnd: number } | null {
     return this.deck && i >= 0 && i < this.deck.cardCount ? this.deck.cardTimes(i) : null;
   }
+  get deckNumber(): number {
+    return this.built;
+  }
+  /** The video cut into opening, cards and closing; null while there is no deck. */
+  get parts(): DeckScene['parts'] | null {
+    return this.deck?.parts ?? null;
+  }
+  /** Where each part is complete and at rest. */
+  get rest(): DeckScene['rest'] | null {
+    return this.deck?.rest ?? null;
+  }
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -120,6 +132,7 @@ export class Preview {
     }
     const prev = this.deck;
     this.deck = next;
+    this.built++;
     next.onFrame = () => (this.dirty = true);
     this.applySize();
     prev?.dispose();

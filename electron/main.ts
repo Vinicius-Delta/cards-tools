@@ -9,6 +9,7 @@ import { FORMAT_SIZE, type Format } from '../src/engine/types';
 import { isProjectFile, PROJECT_EXT, readProjectFile, workDirFor, writeProjectFile } from './project-file';
 import { readProject, writeProject } from './project-io';
 import { recordPage } from './capture';
+import { setGifLength } from './gif-timing';
 import { fontFaces, pageHtml } from './page';
 import type { PageData } from '../src/player/data';
 import { addMedia, copyMedia, mediaAssumedMatrix, mediaFile, mediaHasSound, openMedia, registerMediaScheme, serveMedia } from './media';
@@ -31,6 +32,9 @@ function argValue(name: string): string | undefined {
 }
 
 const exportArg = argValue('export') ?? null;
+/** `--gif=<path> [--pick=2,3]` (one number: that card alone) and `--html=<path>`. */
+const gifArg = argValue('gif') ?? null;
+const htmlArg = argValue('html') ?? null;
 const argFormat: Format = argValue('format') === '16:9' ? '16:9' : '9:16';
 const [argW, argH] = argValue('size')
   ? argValue('size')!.split('x').map(Number)
@@ -54,7 +58,8 @@ let outPath = '';
 let bytesWritten = 0;
 let lastFrame: Buffer | null = null;
 let lastHash = '';
-let isGif = false;
+/** Frame rate of the GIF being written; 0 while writing an MP4. */
+let gifFps = 0;
 /** Saves in progress: the app waits for them before closing, since a video copy takes a while. */
 let saving = 0;
 let quitWanted = false;
@@ -68,7 +73,7 @@ function createWindow(): void {
     useContentSize: true,
     title: 'cards',
     autoHideMenuBar: true,
-    show: !exportArg && !stillsArg,
+    show: !exportArg && !stillsArg && !gifArg && !htmlArg,
     backgroundColor: '#1a1a1a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -104,6 +109,9 @@ function createWindow(): void {
 
 ipcMain.handle('app:args', () => ({
   export: exportArg,
+  gif: gifArg,
+  html: htmlArg,
+  pick: numList('pick'),
   width: argW,
   height: argH,
   fps: argFps,
@@ -325,12 +333,15 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph:
   return { inputs: videos.flatMap((v) => ['-ss', String(v.from), '-t', String(v.duration), '-i', v.file]), graph, picture: `[base${videos.length}]`, args: maps };
 }
 
-/** The last step of a GIF: one palette for the whole loop, then the frames drawn with it. */
-function gifSteps(from: string, alpha: boolean): string[] {
+/**
+ * The last steps of a GIF: repeated frames left out, one palette for the whole loop, then the frames
+ * drawn with it. Cards are flat color, which stays clean and small without dithering; video does not.
+ */
+function gifSteps(from: string, alpha: boolean, video: boolean): string[] {
   return [
-    `${from}split[all][use]`,
+    `${from}mpdecimate=max=0:hi=1:lo=1:frac=0,split[all][use]`,
     `[all]palettegen=stats_mode=full${alpha ? ':reserve_transparent=1' : ''}[palette]`,
-    `[use][palette]paletteuse=dither=bayer:bayer_scale=4${alpha ? ':alpha_threshold=128' : ':diff_mode=rectangle'}[gif]`,
+    `[use][palette]paletteuse=dither=${video ? 'bayer:bayer_scale=3' : 'none'}${alpha ? ':alpha_threshold=128' : ':diff_mode=rectangle'}[gif]`,
   ];
 }
 
@@ -351,9 +362,9 @@ ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
   if (o.gif) {
     // with videos the frames go through the same steps as for MP4, then back to the page's colors
     const graph = videos
-      ? [...videos.graph, `${videos.picture}scale=in_color_matrix=bt709:in_range=tv,format=rgb24[flat]`, ...gifSteps('[flat]', false)]
-      : ['[0:v]vflip[flat]', ...gifSteps('[flat]', o.gif.alpha)];
-    args = [...input, ...(videos?.inputs ?? []), '-filter_complex', graph.join(';'), '-map', '[gif]', ...(o.gif.alpha ? ['-gifflags', '-offsetting-transdiff'] : []), '-loop', '0', '-f', 'gif', outPath];
+      ? [...videos.graph, `${videos.picture}scale=in_color_matrix=bt709:in_range=tv,format=rgb24[flat]`, ...gifSteps('[flat]', false, true)]
+      : ['[0:v]vflip[flat]', ...gifSteps('[flat]', o.gif.alpha, false)];
+    args = [...input, ...(videos?.inputs ?? []), '-filter_complex', graph.join(';'), '-map', '[gif]', '-fps_mode', 'vfr', ...(o.gif.alpha ? ['-gifflags', '-offsetting-transdiff'] : []), '-loop', '0', '-f', 'gif', outPath];
   } else {
     args = [
       ...input,
@@ -364,7 +375,7 @@ ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
       outPath,
     ];
   }
-  isGif = !!o.gif;
+  gifFps = o.gif ? o.fps : 0;
   const proc = spawn(ffmpegPath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
   proc.stdout.resume();
   proc.stderr.on('data', (d: Buffer) => (ffError += d.toString()));
@@ -397,9 +408,14 @@ ipcMain.handle('export:end', async () => {
   ff.stdin.end();
   const code = await ffExit;
   if (code !== 0) throw new Error(`ffmpeg exited with ${code}: ${ffError}`);
+  if (gifFps) {
+    const gif = fs.readFileSync(outPath);
+    setGifLength(gif, Math.round((frameHashes.length * 100) / gifFps));
+    fs.writeFileSync(outPath, gif);
+  }
   const digest = crypto.createHash('sha256').update(frameHashes.join('')).digest('hex');
   const result = { frames: frameHashes.length, digest, bytes: fs.statSync(outPath).size };
-  if (!isGif) fs.writeFileSync(`${outPath}.frames.json`, JSON.stringify({ ...result, hashes: frameHashes }, null, 1));
+  if (!gifFps) fs.writeFileSync(`${outPath}.frames.json`, JSON.stringify({ ...result, hashes: frameHashes }, null, 1));
   ff = null;
   return result;
 });

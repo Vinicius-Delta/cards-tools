@@ -11,7 +11,10 @@ import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedA
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
 import { PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
-import { CardContent, Design, EndContent, ExportPanel, Tabs, type Tab } from './Inspector';
+import { CardContent, Design, EndContent, Tabs, type Tab } from './Inspector';
+import { DurationStrip, ExportPanel, FIRST_CHOICE, GifView, HtmlView, PngView, type ExportChoice } from './ExportScreen';
+import { exportGif, type GifPlan } from './gif';
+import { ASSET_REF } from '../player/data';
 import { DeckList, type Selection } from './Panels';
 import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
@@ -43,8 +46,10 @@ export function App(): React.JSX.Element {
   const [saved, setSaved] = useState<Project>(project);
   const [selection, setSelection] = useState<Selection>({ kind: 'intro' });
   const [tab, setTab] = useState<Tab>('content');
+  const [choice, setChoice] = useState<ExportChoice>(FIRST_CHOICE);
+  const [gif, setGif] = useState<{ plan: GifPlan; length: number } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
-  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'PNGs' } | null>(null);
+  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page' } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   /** A hidden card that was just picked is shown as a still, until the video is played or scrubbed. */
   const [still, setStill] = useState(false);
@@ -358,6 +363,53 @@ export function App(): React.JSX.Element {
     }
   };
 
+  const exportLoop = async (): Promise<void> => {
+    if (!hasApi || !gif) return;
+    const out = await window.api.pickExportPath(`${slug(project.name)}-${project.format.replace(':', 'x')}.gif`);
+    if (!out) return;
+    setExporting({ done: 0, total: 1, what: 'GIF' });
+    try {
+      const res = await exportGif(gif.plan, out, (done, total) => setExporting({ done, total, what: 'GIF' }));
+      say(`Exported a ${(res.bytes / 1e6).toFixed(1)} MB GIF to ${out}`);
+    } catch (err) {
+      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportPage = async (): Promise<void> => {
+    if (!hasApi) return;
+    const out = await window.api.pickExportPath(`${slug(project.name)}-${project.format.replace(':', 'x')}.html`);
+    if (!out) return;
+    setExporting({ done: 0, total: 1, what: 'web page' });
+    try {
+      const p = projectRef.current;
+      const spec = toDeckSpec(p, (a) => (assets.has(a) ? ASSET_REF + a : undefined));
+      const used = usedAssets(p);
+      const res = await window.api.savePage({ out, title: p.name, spec, images: assets.all(used), videos: [...used].filter((a) => isVideoName(a) && assets.has(a)) });
+      say(`Exported a ${(res.bytes / 1e6).toFixed(1)} MB web page to ${out}`);
+    } catch (err) {
+      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const onExport = (): void => {
+    if (choice.as === 'mp4') void exportVideo();
+    else if (choice.as === 'gif') void exportLoop();
+    else if (choice.as === 'png') void exportPictures(choice.pngKind);
+    else void exportPage();
+  };
+
+  const onExportScreen = tab === 'export';
+  /** The stage and its controls are for editing and for the MP4; the other exports show their own. */
+  const ownView = onExportScreen && choice.as !== 'mp4';
+  useEffect(() => {
+    if (ownView) preview?.pause();
+  }, [ownView, preview]);
+
   // Open the last project on start (desktop app only).
   useEffect(() => {
     if (!hasApi) return;
@@ -459,7 +511,7 @@ export function App(): React.JSX.Element {
 
   return (
     <FieldContext.Provider value={fieldCtx}>
-      <div className="app">
+      <div className={onExportScreen ? 'app exporting-view' : 'app'}>
         <header className="topbar">
           <div className="title">
             <b>cards</b>
@@ -493,12 +545,12 @@ export function App(): React.JSX.Element {
           </button>
         </header>
 
-        <aside className="left">
+        <aside className="left" hidden={onExportScreen}>
           <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onRetype={changeType} />
         </aside>
 
         <main className="center">
-          <div className="stage" ref={stageRef}>
+          <div className="stage" ref={stageRef} hidden={ownView}>
             <canvas ref={canvasRef} />
             {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
             {hiddenStill ? <HiddenStill project={project} position={selectedIndex} /> : null}
@@ -506,12 +558,23 @@ export function App(): React.JSX.Element {
               <div className="empty">Every card is hidden.<br />Turn one on with its eye on the left.</div>
             ) : null}
           </div>
-          {preview ? (
+          {preview && !ownView ? (
             <Transport
               preview={preview}
               selectedIndex={videoCards.findIndex((c) => c.id === selectedCard?.id)}
               onUserSeek={release}
             />
+          ) : null}
+          {preview && onExportScreen ? (
+            choice.as === 'mp4' ? (
+              <DurationStrip project={project} preview={preview} urlOf={fieldCtx.urlOf} edit={edit} />
+            ) : choice.as === 'gif' ? (
+              <GifView project={project} preview={preview} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} choice={choice} onChoice={setChoice} onGif={setGif} />
+            ) : choice.as === 'png' ? (
+              <PngView project={project} urlOf={fieldCtx.urlOf} kind={choice.pngKind} />
+            ) : (
+              <HtmlView project={project} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} fileName={`${slug(project.name)}-${project.format.replace(':', 'x')}.html`} />
+            )
           ) : null}
         </main>
 
@@ -532,7 +595,7 @@ export function App(): React.JSX.Element {
           ) : null}
           {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} /> : null}
           {tab === 'export' && preview ? (
-            <ExportPanel project={project} preview={preview} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={() => void exportVideo()} onExportPngs={(kind) => void exportPictures(kind)} />
+            <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} />
           ) : null}
         </aside>
 
@@ -554,10 +617,12 @@ export function App(): React.JSX.Element {
           <div className="modal">
             <div className="box">
               <h3>Exporting {exporting.what}…</h3>
-              <progress value={exporting.done} max={exporting.total} />
-              <p>
-                {exporting.done} / {exporting.total} {exporting.what === 'MP4' ? 'frames' : 'files'}
-              </p>
+              <progress value={exporting.what === 'web page' ? undefined : exporting.done} max={exporting.total} />
+              {exporting.what === 'web page' ? null : (
+                <p>
+                  {exporting.done} / {exporting.total} {exporting.what === 'PNGs' ? 'files' : 'frames'}
+                </p>
+              )}
             </div>
           </div>
         ) : null}

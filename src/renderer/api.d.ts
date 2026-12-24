@@ -31,6 +31,11 @@ export interface ExportVideo {
 export interface LaunchArgs {
   /** Output path when launched with --export=<path>; null in interactive mode. */
   export: string | null;
+  /** --gif=<path> and --html=<path>, the other headless exports. */
+  gif: string | null;
+  html: string | null;
+  /** Card numbers (from 1) for --gif; one alone exports that card by itself. */
+  pick: number[];
   width: number;
   height: number;
   fps: number;
