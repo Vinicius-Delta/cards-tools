@@ -1,4 +1,5 @@
 import { drawLines, easeOutCubic, fitText, win } from '../kit';
+import { readingTime } from './reading';
 import type { SmallBlock } from './types';
 
 export const text: SmallBlock = {
@@ -7,7 +8,7 @@ export const text: SmallBlock = {
   large: false,
   fields: [{ key: 'body', label: 'Body', kind: 'multiline' }],
   defaults: { body: 'One sentence that backs it up.' },
-  duration: () => 1.0,
+  duration: (d) => readingTime(d.body),
   draw(fc, d, t, flow, col) {
     const { ctx, theme } = fc;
     if (!d.body) return flow.y;

@@ -157,6 +157,7 @@ lays the video over the app's frames and mixes in the sound.
 
 ## How long a card stays
 
+- The headline and the paragraph count the time to read them: 0.3 s plus 0.15 s a word, at least 1.2 s each. Captions and checklists are as before.
 - A card made of blocks stays for the sum of the blocks' times plus 0.6 s after landing (at least 1.2 s). The blocks still animate together; the extra time is the card at rest.
 - A GIF longer than that sum (up to 8 s) still sets the time. Full image, cover and video cards are as before. Hold only lengthens.
 

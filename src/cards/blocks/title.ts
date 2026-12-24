@@ -1,4 +1,5 @@
 import { drawLines, easeOutCubic, fitText, win } from '../kit';
+import { readingTime } from './reading';
 import type { BlockKind, SmallBlock } from './types';
 
 /** Headline size, and the first-baseline offset and line height that go with it. */
@@ -24,7 +25,7 @@ export const title = (size: number, lines?: number): SmallBlock => ({
   large: false,
   fields: [{ key: 'title', label: 'Headline', kind: 'text' }],
   defaults: { title: 'Headline' },
-  duration: () => 0.5,
+  duration: (d) => readingTime(d.title),
   draw(fc, d, t, flow, col) {
     const { ctx, theme } = fc;
     if (!d.title) return flow.y;

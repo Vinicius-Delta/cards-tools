@@ -14,6 +14,7 @@ import { contrast, mix } from '../src/project/color';
 import { changeLabel, funnelRows, funnelShare, stepsOf } from '../src/cards/blocks/chart';
 import { clockText, fitOf, parseTime, tenthsText, trimRange, trimRequest } from '../src/project/media';
 import { pageUrl, secondsFor, shownAddress } from '../src/project/site';
+import { readingTime } from '../src/cards/blocks/reading';
 import { autoMiddle, middleColor, MIDDLE_PICKS } from '../src/project/middle';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
@@ -380,10 +381,27 @@ const older = parseProject({ version: 2, cards: [{ type: 'full-image', data: { i
 assert.deepEqual([older.data.videoIn, older.data.videoOut, older.data.videoFor], [0, 0, '']);
 
 // ---- a card stays for the sum of its blocks ------------------------------------------------
-const three = resolveTimelineSpec(toDeckSpec(parseProject({ version: 2, cards: [{ type: 'statement', blocks: ['title', 'stat', 'chart'], data: {} }] })));
-assert.equal(three.cards[0].duration.toFixed(2), '5.20');
-const stays = buildTimeline(three, computeLayout(9 / 16, '9:16'));
-assert.equal((stays.holdEnd[0] - stays.landing[0]).toFixed(2), '5.80');
+const stayOf = (blocks: string[], data: object): string => {
+  const spec = resolveTimelineSpec(toDeckSpec(parseProject({ version: 2, cards: [{ type: 'statement', blocks, data }] })));
+  const tl = buildTimeline(spec, computeLayout(9 / 16, '9:16'));
+  return (tl.holdEnd[0] - tl.landing[0]).toFixed(2);
+};
+// 1.2 to read a short headline, 1.7 for the number, 3 for the chart, and 0.6 of rest
+assert.equal(stayOf(['title', 'stat', 'chart'], { title: 'Onboarding got shorter' }), '6.50');
+// the short, medium and long cards of the approved mockup
+assert.equal(stayOf(['title'], { title: 'Funciona offline' }), '1.80');
+assert.equal(stayOf(['title', 'text'], { title: 'Salva antes de enviar', body: 'Cada mudança fica no aparelho e sobe quando a conexão volta.' }), '3.75');
+assert.equal(
+  stayOf(['title', 'text'], {
+    title: 'O que aprendemos com os testes',
+    body: 'As pessoas fechavam o app logo depois de editar e perdiam o trabalho. Agora cada alteração é salva na hora e um aviso discreto confirma quando tudo foi enviado.',
+  }),
+  '6.45',
+);
+assert.deepEqual(
+  ['', ' — ', 'One', 'People now reach the first useful screen without creating a team first'].map((t) => readingTime(t).toFixed(2)),
+  ['0.00', '0.00', '1.20', '2.10'],
+);
 
 // ---- the cover's middle color --------------------------------------------------------------
 for (const preset of THEME_PRESETS) {
