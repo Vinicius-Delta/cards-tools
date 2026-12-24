@@ -23,7 +23,7 @@ export const FieldContext = createContext<FieldContextValue>({ urlOf: () => unde
 const PreviewContext = createContext<React.RefObject<HTMLVideoElement | null>>({ current: null });
 
 /** Opens the image editor from the button at `from`, where the card's picture can be framed. */
-export const ImageEditContext = createContext<((from: DOMRect) => void) | undefined>(undefined);
+export const ImageEditContext = createContext<((from: DOMRect, compare?: boolean) => void) | undefined>(undefined);
 
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
@@ -71,7 +71,9 @@ export function Fields({
   const one = (f: Field, bare?: boolean): React.JSX.Element => (
     <div key={f.key} className={meters?.[f.key]?.cut ? 'fieldcut' : undefined}>
       {f.section ? <h4 className="sec">{f.section}</h4> : null}
-      {f.kind === 'image' && f.site ? (
+      {f.kind === 'image' && f.compare ? (
+        <CompareField data={data} onChange={onChange} />
+      ) : f.kind === 'image' && f.site ? (
         <SiteField data={data} onChange={onChange} />
       ) : f.kind === 'number' && f.trim ? (
         <TrimField data={data} onChange={onChange} preview={preview} />
@@ -365,6 +367,85 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
 }
 
 /** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
+/** The two screens of a before and after, their labels, where it ends and the framing of both. */
+function CompareField({ data, onChange }: { data: Record<string, unknown>; onChange: (key: string, value: unknown, coalesceKey?: string) => void }): React.JSX.Element {
+  const ctx = useContext(FieldContext);
+  const editImage = useContext(ImageEditContext);
+  const before = str(data.compareBefore);
+  const after = str(data.compareAfter);
+  // two files at once fill both, in order; either way it is one step to undo
+  const add = async (key: string, files: File[]): Promise<void> => {
+    const keys = files.length > 1 ? ['compareBefore', 'compareAfter'] : [key];
+    const names = await Promise.all(keys.map((_, i) => ctx.addImage(files[i]))).catch(() => null);
+    const step = `compare:${Date.now()}`;
+    names?.forEach((name, i) => onChange(keys[i], name, step));
+  };
+  const swap = (): void => {
+    const step = `compare:${Date.now()}`;
+    onChange('compareBefore', after, step);
+    onChange('compareAfter', before, step);
+  };
+  const slot = (key: string, name: string, value: string): React.JSX.Element => {
+    const url = value ? ctx.urlOf(value) : undefined;
+    const label = str(data[`${key}Label`]).trim();
+    return (
+      <DropZone title={name} hint={value && !url ? 'Missing file' : 'Drop a picture'} choose="Choose file…" multiple onFiles={(f) => void add(key, f)}>
+        {url
+          ? (choose) => (
+              <>
+                <div className="shot">
+                  <img src={url} alt={`${name} screen`} />
+                  {label && <b>{label}</b>}
+                  <button type="button" aria-label={`Remove ${name} picture`} title="Remove" onClick={() => onChange(key, '')}>
+                    ✕
+                  </button>
+                </div>
+                <button type="button" onClick={choose}>
+                  Replace…
+                </button>
+              </>
+            )
+          : undefined}
+      </DropZone>
+    );
+  };
+  return (
+    <div className="comparefield">
+      <div className="slots">
+        {slot('compareBefore', 'Before', before)}
+        {slot('compareAfter', 'After', after)}
+      </div>
+      {before || after ? (
+        <button type="button" onClick={swap}>
+          ↔ Swap before and after
+        </button>
+      ) : (
+        <small className="hint">Without them, the card shows sample pictures.</small>
+      )}
+      <div className="labels">
+        {(['Before', 'After'] as const).map((name) => (
+          <label className="row" key={name}>
+            <span>{name} label</span>
+            <input type="text" value={str(data[`compare${name}Label`])} onChange={(e) => onChange(`compare${name}Label`, e.target.value, `compare${name}Label`)} />
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <span>Ends on</span>
+        <Segmented label="Ends on" options={['half', 'after']} labels={['Half and half', 'After']} value={str(data.compareEnd) || 'half'} onChange={(v) => onChange('compareEnd', v)} />
+      </div>
+      {(before || after) && editImage && (
+        <>
+          <button type="button" onClick={(e) => editImage(e.currentTarget.getBoundingClientRect(), true)}>
+            Edit framing…
+          </button>
+          <small className="hint">Framing applies to both, so the screens stay aligned.</small>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ImageField({ value, video, framed, onChange }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
   const editImage = useContext(ImageEditContext);

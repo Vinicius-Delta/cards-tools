@@ -196,6 +196,9 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
   // a framing is only for the picture it was made on: another file starts over
   const frame = c.data.imageFrame as { of?: unknown } | undefined;
   if (frame && frame.of !== c.data.image) delete data.imageFrame;
+  // the one of a before and after is for both screens, so swapping them keeps it
+  const pair = c.data.compareFrame as { of?: unknown } | undefined;
+  if (pair && pair.of !== c.data.compareBefore && pair.of !== c.data.compareAfter) delete data.compareFrame;
   return {
     type: c.type,
     blocks: c.blocks,

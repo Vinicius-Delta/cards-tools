@@ -1,6 +1,6 @@
 import type { FaceContext, Field } from '../types';
 
-export type BlockKind = 'title' | 'text' | 'stat' | 'chips' | 'checklist' | 'image' | 'device' | 'badge' | 'board' | 'chart';
+export type BlockKind = 'title' | 'text' | 'stat' | 'chips' | 'checklist' | 'image' | 'compare' | 'device' | 'badge' | 'board' | 'chart';
 
 /** Where a small block starts: the bottom of what is above it, and what that was. */
 export interface Flow {

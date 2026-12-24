@@ -146,7 +146,7 @@ export function BlockEditor({
               </button>
             );
           })}
-          <small>Click or drag into the card. Only one of Image, Device, Badge or Board.</small>
+          <small>Click or drag into the card. Only one of Image, Before & after, Device, Badge or Board.</small>
         </Popover>
       ) : null}
     </>

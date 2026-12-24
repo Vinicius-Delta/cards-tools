@@ -130,8 +130,10 @@ export function CardContent({
   const auto = video ? VIDEO_LEAD : rest;
   const fields = useContext(FieldContext);
   // the image editor, and the button it was opened from
-  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null } | null>(null);
-  const openEditor = useCallback((from: DOMRect) => setEditing({ card: card.id, from, back: document.activeElement }), [card.id]);
+  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null; compare: boolean } | null>(null);
+  const openEditor = useCallback((from: DOMRect, compare = false) => setEditing({ card: card.id, from, back: document.activeElement, compare }), [card.id]);
+  // the picture the editor is on
+  const edited = String((editing?.compare ? data.compareBefore || data.compareAfter : data.image) || '');
   const closeEditor = (): void => {
     const back = editing?.back;
     setEditing(null);
@@ -172,18 +174,21 @@ export function CardContent({
         </TileThemeContext.Provider>
       )}
       </ImageEditContext.Provider>
-      {editing?.card === card.id && typeof data.image === 'string' && data.image && (
+      {editing?.card === card.id && edited && (
         <ImageEditor
           project={project}
           cardId={card.id}
-          asset={data.image}
+          asset={edited}
+          second={editing.compare && edited === data.compareBefore ? String(data.compareAfter ?? '') || undefined : undefined}
+          frameKey={editing.compare ? 'compareFrame' : 'imageFrame'}
           urlOf={fields.urlOf}
           origin={editing.from}
           onCancel={closeEditor}
           onDone={(f) => {
+            const key = editing.compare ? 'compareFrame' : 'imageFrame';
             mut((c) => {
-              if (isUnframed(f)) delete c.data.imageFrame;
-              else c.data.imageFrame = { ...f, of: c.data.image };
+              if (isUnframed(f)) delete c.data[key];
+              else c.data[key] = { ...f, of: edited };
             });
             closeEditor();
           }}

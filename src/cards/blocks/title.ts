@@ -17,7 +17,7 @@ const LONG_LINES = 6;
 /** The headline is bigger the less it shares the card with. */
 export function titleSize(blocks: BlockKind[], split: boolean): number {
   if (split) return 120;
-  if (blocks.includes('device') || blocks.includes('image')) return 104;
+  if (blocks.includes('device') || blocks.includes('image') || blocks.includes('compare')) return 104;
   if (blocks.includes('badge') || blocks.includes('board')) return 118;
   return blocks.some((b) => b === 'chips' || b === 'checklist' || b === 'stat') ? 128 : 150;
 }

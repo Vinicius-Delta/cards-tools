@@ -53,7 +53,8 @@ function hasSampleText(card: ProjectCard): boolean {
     (s) =>
       s.type === card.type &&
       s.type !== 'chart' &&
-      Object.entries(s.data).some(([k, v]) => !HEADINGS.includes(k) && v !== '' && written(card.data[k]) === written(v)),
+      // a before and after has no other words than its headline, so that one counts
+      Object.entries(s.data).some(([k, v]) => (!HEADINGS.includes(k) || !!s.blocks?.includes('compare')) && v !== '' && written(card.data[k]) === written(v)),
   );
 }
 
@@ -81,6 +82,9 @@ export function examplesLeft(p: Project, ends: boolean, cards?: number[]): Examp
     const at = sampled.map((c) => c.number).join(', ');
     found.push({ where: { kind: 'card', id: sampled[0].id }, text: sampled.length === 1 ? `Card ${at}: template example text` : `Template example text: cards ${at}` });
   }
+  // a before and after still on its stand-in screens
+  const screens = shownCards(p).flatMap((c, i) => ((!cards || cards.includes(i)) && c.blocks?.includes('compare') && !(c.data.compareBefore && c.data.compareAfter) ? [{ id: c.id, number: i + 1 }] : []));
+  for (const c of screens) found.push({ where: { kind: 'card', id: c.id }, text: `Card ${c.number}: before and after with sample pictures` });
   if (ends && !p.outro.hidden) {
     check({ kind: 'outro' }, 'Closing', p.outro.headline, ...openings);
     check({ kind: 'outro' }, 'Closing line', p.outro.lead, blank.outro.lead, ...DECK_TEMPLATES.map((t) => t.closing));

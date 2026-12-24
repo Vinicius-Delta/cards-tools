@@ -42,7 +42,7 @@ export type Field = FieldLayout &
     /** `theme`: one of the theme's five colors, or a hex ('' picks by itself). */
     | { key: string; label: string; kind: 'color'; theme?: boolean }
     /** `video`: a video file may go here too. `site`: it is recorded from a web page, not picked. */
-    | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean }
+    | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean; compare?: boolean }
     /** `emptyValue`: the stored number that an empty box stands for. */
     /** `trim`: the strip that sets which part of a video plays. */
     | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number; trim?: boolean }

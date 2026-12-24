@@ -1,5 +1,5 @@
 /**
- * "New from template": five outlines to fill in, each an opening, four cards and a closing, in its own
+ * "New from template": five outlines to fill in, each an opening, a few cards and a closing, in its own
  * theme. Every text is a stand-in; the export screen says when one is still there.
  */
 import type { BlockKind } from '../cards/blocks';
@@ -68,8 +68,7 @@ export const DECK_TEMPLATES: DeckTemplate[] = [
     opening: 'One redesign, before and after.',
     closing: 'See the new version',
     cards: [
-      { type: 'full-image', data: { title: 'Before', body: '7 steps to finish a purchase' } },
-      { type: 'full-image', data: { title: 'After', body: '3 steps to finish a purchase' } },
+      { type: 'statement', blocks: ['title', 'compare'], data: { title: 'Checkout, in one step' } },
       list('What changed', 'numbered', ['One page checkout', 'Clearer prices', 'Guest access']),
       chart('Less waiting', { chartView: 'race', race: { before: 48, now: 20, unit: 's', label: 'to finish a purchase' } }),
     ],

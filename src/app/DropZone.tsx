@@ -46,9 +46,12 @@ export function DropZone({
   hint,
   multiple,
   video,
+  choose: chooseLabel,
   onFiles,
   children,
 }: {
+  /** The picker button's words, when not the usual ones. */
+  choose?: string;
   title: string;
   hint: string;
   multiple?: boolean;
@@ -74,7 +77,7 @@ export function DropZone({
           <b>{over ? (multiple ? 'Release to add them' : 'Release to add it') : title}</b>
           <small>{hint}</small>
           <button type="button" onClick={choose}>
-            {multiple ? 'Choose files…' : 'Choose file…'}
+            {chooseLabel ?? (multiple ? 'Choose files…' : 'Choose file…')}
           </button>
         </>
       )}

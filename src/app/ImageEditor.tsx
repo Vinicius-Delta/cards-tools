@@ -30,6 +30,8 @@ export function ImageEditor({
   project,
   cardId,
   asset,
+  second,
+  frameKey = 'imageFrame',
   urlOf,
   origin,
   onCancel,
@@ -38,6 +40,9 @@ export function ImageEditor({
   project: Project;
   cardId: string;
   asset: string;
+  /** A before and after: the After screen, framed along with `asset`. */
+  second?: string;
+  frameKey?: 'imageFrame' | 'compareFrame';
   urlOf: (a: string) => string | undefined;
   /** The button that opened it: the window grows from there. */
   origin: DOMRect | null;
@@ -45,7 +50,11 @@ export function ImageEditor({
   onDone: (f: Framing) => void;
 }): React.JSX.Element {
   const position = project.cards.findIndex((c) => c.id === cardId);
-  const [frame, setFrame] = useState<Framing>(() => framingOf(project.cards[position].data.imageFrame));
+  const [frame, setFrame] = useState<Framing>(() => {
+    // a framing left from another picture is not this one's
+    const saved = project.cards[position].data[frameKey] as { of?: unknown } | undefined;
+    return saved && (saved.of === asset || saved.of === second) ? framingOf(saved) : UNFRAMED;
+  });
   const [words, setWords] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
@@ -64,9 +73,12 @@ export function ImageEditor({
       const input = cardFace(project, cardId, urlOf, position);
       const type = rendererFor(input);
       const data: Record<string, unknown> = { ...(type.defaults as Record<string, unknown>), ...input.data };
+      // both screens in sight while framing them
+      if (second) data.compareEnd = 'half';
       const url = urlOf(asset);
       if (!url) throw new Error('missing');
-      const [picture, prepared] = await Promise.all([loadPicture(url), type.prepare ? type.prepare(data, input.theme) : null]);
+      const otherUrl = second ? urlOf(second) : undefined;
+      const [picture, prepared, other] = await Promise.all([loadPicture(url), type.prepare ? type.prepare(data, input.theme) : null, otherUrl ? loadPicture(otherUrl) : null]);
       const still = frameOf(picture);
       const fs = faceSize(input.format);
       const face = document.createElement('canvas');
@@ -79,7 +91,7 @@ export function ImageEditor({
         ctx.imageSmoothingQuality = 'high';
         type.draw(
           { ctx, w: fs.w, h: fs.h, theme: input.theme, type: typeface(input.fonts), brand: input.brand, footer: input.footer, index: input.index, total: input.total, onPicture: (b) => (area = { ...b }) },
-          { ...data, imageFrame: f },
+          { ...data, [frameKey]: f },
           prepared,
           type.duration(data),
         );
@@ -100,6 +112,12 @@ export function ImageEditor({
             ctx.clip();
           }
           drawFramed(ctx, still, area, f);
+          if (other) {
+            ctx.beginPath();
+            ctx.rect(area.x + area.w / 2, area.y, area.w / 2, area.h);
+            ctx.clip();
+            drawFramed(ctx, frameOf(other), area, f);
+          }
           ctx.restore();
         }
         return area;
