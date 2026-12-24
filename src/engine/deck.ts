@@ -50,6 +50,8 @@ interface Face {
   version: number;
   /** The face's pixels, kept only while its content is coming in, to tell a redraw that changed nothing. */
   pixels: Uint32Array | null;
+  /** Set on a card with a before and after: where its frame is, and where the viewer holds the divider. */
+  compare: { area: { x: number; y: number; w: number; h: number } | null; split: number | null } | null;
 }
 
 /** A video's turn on the screen, for whoever writes the file. */
@@ -106,7 +108,7 @@ export class DeckScene {
       const type = rendererFor(c);
       const data = resolveData(c);
       const { canvas, ctx } = makeFaceCanvas(spec.format);
-      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null };
+      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
     });
 
     const back = drawBack(spec.back, maxAniso, spec.format);
@@ -314,7 +316,9 @@ export class DeckScene {
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
-      f.type.draw({ ...this.faceContext(i, ctx), clock }, f.data, f.prepared, at);
+      const c = f.compare;
+      const held = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
+      f.type.draw({ ...this.faceContext(i, ctx), ...held, clock }, f.data, f.prepared, at);
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
       // same. Those are told apart, so the texture and the frame are not sent again.
@@ -333,7 +337,8 @@ export class DeckScene {
   private faceKey(f: Face, lt: number): string {
     const clock = Math.max(lt, 0);
     const at = Math.min(clock, f.duration);
-    return f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
+    const key = f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
+    return f.compare?.split == null ? key : `${key}|${f.compare.split}`;
   }
 
   /** Card i's own time at `t`: seconds since its content started, counted afresh once a loop brought it back. */
@@ -470,6 +475,82 @@ export class DeckScene {
     this.camera.aspect = aspect;
     this.camera.position.copy(at);
     this.camera.updateProjectionMatrix();
+  }
+
+  // ---- before and after: the viewer takes the divider -------------------------------------------
+  /**
+   * The before and after under a point of the picture `render` drew (`x`, `y` from 0 to 1), and how
+   * far across its frame the point is. Null where there is none, or another card is in front.
+   */
+  compareAt(x: number, y: number): { card: number; split: number } | null {
+    if (!this.faces.some((f) => f.compare)) return null;
+    let near: { card: number; fx: number; fy: number; far: number } | null = null;
+    const { w, h } = faceSize(this.spec.format);
+    for (let i = 0; i < this.cards.length; i++) {
+      const at = this.pointOnFace(i, x, y);
+      if (at && at.fx >= 0 && at.fx <= w && at.fy >= 0 && at.fy <= h && (!near || at.far < near.far)) near = { card: i, ...at };
+    }
+    const found = near && this.across(near.card, near.fx, near.fy);
+    return near && found?.inside ? { card: near.card, split: found.split } : null;
+  }
+
+  /** While card i's divider is held: where the point puts it, also outside the frame. */
+  compareDrag(i: number, x: number, y: number): number | null {
+    const at = this.pointOnFace(i, x, y);
+    return at ? (this.across(i, at.fx, at.fy)?.split ?? null) : null;
+  }
+
+  /** The same for the picture `renderCard` draws of card i; `held` follows the pointer outside the frame. */
+  compareOnCard(i: number, x: number, y: number, held = false): number | null {
+    const size = faceSize(this.spec.format);
+    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    const frame = this.cardFrame;
+    const found = this.across(i, ((x * frame.w - frame.room) / shape.w) * size.w, ((y * frame.h - frame.room) / shape.h) * size.h);
+    return found && (held || found.inside) ? found.split : null;
+  }
+
+  /** Puts card i's divider where the viewer holds it. */
+  setSplit(i: number, split: number): void {
+    const c = this.faces[i]?.compare;
+    if (c) c.split = split;
+  }
+
+  /** The dividers move by themselves again. */
+  clearSplits(): boolean {
+    let held = false;
+    for (const f of this.faces) {
+      if (f.compare?.split == null) continue;
+      f.compare.split = null;
+      held = true;
+    }
+    return held;
+  }
+
+  private across(i: number, fx: number, fy: number): { split: number; inside: boolean } | null {
+    const area = this.faces[i]?.compare?.area;
+    if (!area) return null;
+    return { split: clamp01((fx - area.x) / area.w), inside: fx >= area.x && fx <= area.x + area.w && fy >= area.y && fy <= area.y + area.h };
+  }
+
+  /** Where the line of sight through a point of the picture meets card i's front, in face pixels. */
+  private pointOnFace(i: number, x: number, y: number): { fx: number; fy: number; far: number } | null {
+    const card = this.cards[i];
+    if (!card?.group.visible) return null;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
+    card.face.updateWorldMatrix(true, false);
+    const local = ray.ray.clone().applyMatrix4(card.face.matrixWorld.clone().invert());
+    // behind the eye, or seen from the back
+    if (local.direction.z >= 0) return null;
+    const k = -local.origin.z / local.direction.z;
+    const point = local.origin.clone().addScaledVector(local.direction, k);
+    const size = faceSize(this.spec.format);
+    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    return {
+      fx: (point.x / shape.w + 0.5) * size.w,
+      fy: (0.5 - point.y / shape.h) * size.h,
+      far: point.clone().applyMatrix4(card.face.matrixWorld).distanceTo(this.camera.position),
+    };
   }
 
   /** The video on card i, if it has one, and how it takes the screen. */

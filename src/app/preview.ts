@@ -79,6 +79,7 @@ export class Preview {
     this.renderer.shadowMap.autoUpdate = false; // the deck says when a card has moved
     this.resizeObs = stage ? new ResizeObserver(() => this.layout()) : null;
     if (stage) this.resizeObs?.observe(stage);
+    this.listenToDivider();
     const loop = (now: number): void => {
       this.tick(now);
       this.raf = requestAnimationFrame(loop);
@@ -183,7 +184,47 @@ export class Preview {
     this.layout();
   }
 
+  /** A before and after on screen: its divider can be taken and moved, until time is moved. */
+  private listenToDivider(): void {
+    const canvas = this.canvas;
+    let held: { card: number; pointer: number } | null = null;
+    const point = (e: PointerEvent): [number, number] => {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height];
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || this.busy || !this.deck) return;
+      const hit = this.deck.compareAt(...point(e));
+      if (!hit) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      held = { card: hit.card, pointer: e.pointerId };
+      this.deck.setSplit(hit.card, hit.split);
+      this.dirty = true;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (this.busy || !this.deck) return;
+      if (held?.pointer === e.pointerId) {
+        const split = this.deck.compareDrag(held.card, ...point(e));
+        if (split === null) return;
+        this.deck.setSplit(held.card, split);
+        this.dirty = true;
+      } else canvas.style.cursor = this.deck.compareAt(...point(e)) ? 'ew-resize' : '';
+    });
+    const release = (): void => {
+      held = null;
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+  }
+
+  /** Lets the dividers move by themselves again. */
+  private letGo(): void {
+    if (this.deck?.clearSplits()) this.dirty = true;
+  }
+
   seek(t: number): void {
+    this.letGo();
     this.t = Math.min(Math.max(t, 0), this.duration);
     this.stopAt = null;
     this.dirty = true;
@@ -191,6 +232,7 @@ export class Preview {
   }
 
   play(from?: number, stopAt?: number): void {
+    this.letGo();
     if (from !== undefined) this.t = Math.min(Math.max(from, 0), this.duration);
     else if (this.t >= this.duration - 0.01) this.t = 0;
     this.stopAt = stopAt ?? null;
@@ -273,6 +315,7 @@ export class Preview {
         this.stopAt = null;
       } else if (this.t > this.duration) {
         this.t = 0;
+        this.letGo();
       }
       this.deck?.syncVideo(this.t, this.playing);
       moved = true;
@@ -298,6 +341,7 @@ export class Preview {
     // one frame may be on its way to ffmpeg while the next is drawn
     let sent: Promise<void> = Promise.resolve();
     try {
+      this.letGo();
       signal?.throwIfAborted();
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
@@ -368,6 +412,7 @@ export class Preview {
     this.idle = new Promise<void>((r) => (release = r));
     this.busy = true;
     try {
+      this.letGo();
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       deck.setSize(width, height);

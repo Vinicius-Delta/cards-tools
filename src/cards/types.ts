@@ -20,7 +20,9 @@ export interface FaceContext {
   footer: string;
   /** Set while measuring: the headline and the text report here that they had to be cut. */
   report?: Cuts;
-  /** Set by the image editor: where on the card the picture sits reports here. */
+  /** Where the viewer holds a before and after's divider, 0 to 1; absent: it moves by itself. */
+  split?: number;
+  /** Where on the card the picture sits reports here: for the image editor and for dragging. */
   onPicture?: (box: { x: number; y: number; w: number; h: number }) => void;
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;

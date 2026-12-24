@@ -56,7 +56,7 @@ export const compare: LargeBlock = {
     const y = Math.round(box.y + (box.h - LABELS - h) / 2);
     const area = { x, y, w, h };
     const a = easeOutCubic(win(t, 0.15, 0.8));
-    const p = splitAt(t, d.compareEnd);
+    const p = fc.split ?? splitAt(t, d.compareEnd);
     const cut = x + w * p;
     const radius = Math.min(IMAGE_CORNER, h / 8);
     const framing = framingOf(d.compareFrame);
@@ -90,7 +90,8 @@ export const compare: LargeBlock = {
     side(before, false, x, cut);
     side(after, true, cut, x + w);
     // the divider and its handle; gone once it reaches an edge
-    const show = clamp01(Math.min(p, 1 - p) * 12);
+    // in the viewer's hand it stays in sight, to be taken back
+    const show = fc.split === undefined ? clamp01(Math.min(p, 1 - p) * 12) : 1;
     if (show > 0.05) divider(ctx, cut, y, h, Math.min(40, w / 8), show);
     ctx.restore();
 

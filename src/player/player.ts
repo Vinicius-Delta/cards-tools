@@ -120,7 +120,11 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
   };
 
   const enter = (): void => {
+    deck.clearSplits();
+    canvas.style.cursor = '';
     const p = pages[at];
+    // a finger on a before and after moves the divider rather than the page
+    canvas.style.touchAction = p.kind === 'card' && spec.cards[p.index].blocks?.includes('compare') ? 'none' : '';
     page.dataset.kind = p.kind;
     prev.disabled = at === 0;
     next.disabled = at === pages.length - 1;
@@ -179,6 +183,34 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
       shown = sig;
     }
   };
+
+  // a before and after: the divider moves by itself until the viewer takes it
+  let held: number | null = null;
+  const across = (e: PointerEvent): number | null => {
+    const p = pages[at];
+    if (p.kind !== 'card') return null;
+    const r = canvas.getBoundingClientRect();
+    return deck.compareOnCard(p.index, (e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height, held === e.pointerId);
+  };
+  const move = (e: PointerEvent): void => {
+    const p = pages[at];
+    const split = across(e);
+    canvas.style.cursor = split === null ? '' : 'ew-resize';
+    if (held === e.pointerId && p.kind === 'card' && split !== null) deck.setSplit(p.index, split);
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || across(e) === null) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    held = e.pointerId;
+    move(e);
+  });
+  canvas.addEventListener('pointermove', move);
+  const release = (): void => {
+    held = null;
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
 
   const go = (to: number): void => {
     const n = Math.min(Math.max(to, 0), pages.length - 1);

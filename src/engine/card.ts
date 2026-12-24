@@ -17,6 +17,8 @@ export interface CardOptions {
 
 export interface Card {
   group: THREE.Group;
+  /** The front face, to tell where on the card a pointer is. */
+  face: THREE.Mesh;
   sticker: Sticker | null;
 }
 
@@ -96,5 +98,5 @@ export function createCard(opts: CardOptions): Card {
     group.add(sticker.mesh);
   }
 
-  return { group, sticker };
+  return { group, face: front, sticker };
 }
