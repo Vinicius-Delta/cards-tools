@@ -244,10 +244,10 @@ export function App(): React.JSX.Element {
   };
 
   /** The user took over the timeline: stop pinning the preview to the picked item. */
-  const release = (): void => {
+  const release = useCallback((): void => {
     focusCard.current = null;
     setStill(false);
-  };
+  }, []);
 
   /** Whether the project on screen may be replaced: one already saved is saved first, not asked about. */
   const leave = async (): Promise<boolean> => !dirty || (dir ? saveProject(false, true) : window.confirm('Discard unsaved changes?'));
@@ -572,7 +572,7 @@ export function App(): React.JSX.Element {
           ) : null}
           {preview && onExportScreen ? (
             choice.as === 'mp4' ? (
-              <DurationStrip project={project} preview={preview} urlOf={fieldCtx.urlOf} edit={edit} />
+              <DurationStrip project={project} preview={preview} urlOf={fieldCtx.urlOf} edit={edit} onSeek={release} />
             ) : choice.as === 'gif' ? (
               <GifView project={project} preview={preview} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} choice={choice} onChoice={setChoice} onGif={setGif} />
             ) : choice.as === 'png' ? (

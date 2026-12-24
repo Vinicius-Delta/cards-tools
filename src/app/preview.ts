@@ -354,12 +354,24 @@ export class Preview {
         if (opening !== null) files.unshift(['00-opening.png', scene(opening)]);
         if (closing !== null) files.push([`${two(cards.length + 1)}-closing.png`, scene(closing)]);
       }
-      for (const [i, [name, draw]] of files.entries()) {
-        onProgress?.(i, files.length);
-        // toBlob takes its copy at once, before the WebGL buffer is cleared
-        await write(name, await pngOf(draw()));
+      // Pictures are encoded a few at a time, which is most of the wait, and written in order.
+      let written = Promise.resolve();
+      const queue: Promise<void>[] = [];
+      let done = 0;
+      onProgress?.(0, files.length);
+      for (const [name, draw] of files) {
+        // toBlob takes its copy at once, so the canvas is free for the next picture
+        const png = pngOf(draw());
+        png.catch(() => {}); // thrown where it is written
+        written = written.then(async () => {
+          await write(name, await png);
+          onProgress?.(++done, files.length);
+        });
+        written.catch(() => {});
+        queue.push(written);
+        if (queue.length >= 4) await queue.shift();
       }
-      onProgress?.(files.length, files.length);
+      await written;
       return files.length;
     } finally {
       this.busy = false;

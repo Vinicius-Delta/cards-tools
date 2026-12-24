@@ -279,7 +279,20 @@ const DurationItem = memo(function DurationItem({
   );
 });
 
-export function DurationStrip({ project, preview, urlOf, edit }: { project: Project; preview: Preview; urlOf: UrlOf; edit: Edit }): React.JSX.Element | null {
+export function DurationStrip({
+  project,
+  preview,
+  urlOf,
+  edit,
+  onSeek,
+}: {
+  project: Project;
+  preview: Preview;
+  urlOf: UrlOf;
+  edit: Edit;
+  /** The person moved the video here. */
+  onSeek: () => void;
+}): React.JSX.Element | null {
   const shots = useShots(project, urlOf, 'frame', 360);
   const playingAt = useSyncExternalStore(preview.subscribe, () => {
     const p = preview.parts;
@@ -316,6 +329,7 @@ export function DurationStrip({ project, preview, urlOf, edit }: { project: Proj
   const actions = useMemo(
     () => ({
       seek: (t: number): void => {
+        onSeek();
         preview.pause();
         preview.seek(t);
       },
@@ -337,7 +351,7 @@ export function DurationStrip({ project, preview, urlOf, edit }: { project: Proj
         }, `length:${key}`);
       },
     }),
-    [preview, edit],
+    [preview, edit, onSeek],
   );
 
   if (!cards.length) return null;
