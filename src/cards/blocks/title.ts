@@ -11,8 +11,8 @@ const STYLES: Record<number, { min: number; off: number; line: number; lines: nu
   104: { min: 64, off: 100, line: 112, lines: 2 },
 };
 
-/** Lines a headline may take rather than be cut, where the card has room for them. */
-const LONG_LINES = 6;
+/** As good as no limit: the room on the card is what stops a long headline. */
+const ANY_LINES = 60;
 
 /** The headline is bigger the less it shares the card with. */
 export function titleSize(blocks: BlockKind[], split: boolean): number {
@@ -44,20 +44,23 @@ export const title = (size: number, lines?: number): SmallBlock => ({
       return { ...fit, first, lineH, end: first + fit.lines.length * lineH };
     };
     let fit = fitted(usual);
-    // a headline that would be cut takes more lines, as far as there is room: at the biggest size
-    // that shows it whole, or else at the smallest with as much of it as fits
+    // a headline that would be cut takes more lines, as far as there is room
     if (fit.cut && col.grow) {
-      const clear = (f: ReturnType<typeof fitted>): boolean => f.end <= (col.room ?? col.bottom) && f.end - f.lineH <= (col.above ?? Infinity);
-      for (let at = size * k; at >= s.min * k; at -= 4) {
-        const whole = fitted(LONG_LINES, at, at);
-        if (!whole.cut && clear(whole)) {
-          fit = whole;
-          break;
-        }
+      const limit = col.room ?? col.bottom;
+      const above = col.above ?? Infinity;
+      const min = s.min * k;
+      // all of it, at the biggest size at which it fits the room
+      let whole: ReturnType<typeof fitted> | undefined;
+      for (let at = size * k; at >= min && !whole; at -= 4) {
+        const f = fitted(ANY_LINES, at, at);
+        if (!f.cut && f.end <= limit && f.end - f.lineH <= above) whole = f;
       }
-      for (let n = LONG_LINES; fit.cut && n > usual; n--) {
-        const longer = fitted(n, fit.size, s.min * k);
-        if (clear(longer)) fit = longer;
+      if (whole) fit = whole;
+      else {
+        // else the smallest size, with as many lines as the room takes
+        const small = fitted(1, min, min);
+        const n = Math.floor(Math.min((limit - small.first) / small.lineH, (above - small.first) / small.lineH + 1));
+        if (n > usual) fit = fitted(n, min, min);
       }
     }
     if (fit.cut && fc.report) fc.report.title = true;

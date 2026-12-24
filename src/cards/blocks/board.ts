@@ -1,4 +1,4 @@
-import { MONO, hash, roundRect } from '../kit';
+import { PAD, MONO, hash, roundRect } from '../kit';
 import type { LargeBlock } from './types';
 
 interface Row {
@@ -80,6 +80,12 @@ export const board: LargeBlock = {
     return ROW_START + (Math.max(1, rows.length) - 1) * ROW_STEP + cols * COL_STEP + (MIN_FLIPS + FLIP_SPREAD) * FLIP + 0.35;
   },
   top: (_d, landscape) => (landscape ? 440 : 560),
+  lowest: (d, card) => {
+    const rows = rowsOf(d);
+    const cols = Math.max(1, ...rows.map((r) => r.left.length)) + 1 + Math.max(1, ...rows.map((r) => r.right.length));
+    const tile = Math.min(card.w > card.h ? 88 : 66, Math.floor((card.w - PAD * 2 - 80 - (cols - 1) * 7) / cols));
+    return card.h - 150 - (rows.length * Math.round(tile * 1.5) + (rows.length - 1) * 26 + 80);
+  },
   draw(fc, d, _prep, t, box) {
     const { ctx } = fc;
     ctx.textBaseline = 'alphabetic';

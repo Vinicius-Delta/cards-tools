@@ -64,6 +64,8 @@ export interface LargeBlock extends Common {
   large: true;
   /** Where the block likes to start when it is below the text (portrait and full-width layouts). */
   top(data: any, landscape: boolean): number;
+  /** How far down it may be pushed and still be drawn at the same size; `top` when absent. */
+  lowest?(data: any, card: { w: number; h: number }): number;
   draw(fc: FaceContext, data: any, prepared: unknown, t: number, box: Box): void;
 }
 

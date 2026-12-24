@@ -146,6 +146,7 @@ export const badge: LargeBlock = {
   // long enough for the sparks and for the light to cross twice
   duration: () => 3.6,
   top: (_d, landscape) => (landscape ? 170 : 588),
+  lowest: (_d, card) => card.h - 150 - Math.round(STICKER * Math.min(1, (card.w - PAD * 2) / STICKER)),
   draw(fc, d, _prep, t, box) {
     const { ctx, theme } = fc;
     const settle = easeOutCubic(win(t, 0.5, 1.4));

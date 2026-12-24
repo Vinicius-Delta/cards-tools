@@ -68,12 +68,13 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
   /** Height of the small blocks `list`, stacked after a block of kind `after`. */
   const heightOf = (list: BlockKind[], after: BlockKind): number => {
     const m = measuring(fc);
-    let flow: Flow = { y: 0, after };
+    // measured well down the card: a block that will not start above some line is not counted from 0
+    let flow: Flow = { y: fc.h, after };
     for (const k of list) {
       const y = smallBlock(k, blocks, split, landscape).draw(m, d, LANDED, flow, { ...column, bottom: fc.h * 4, grow: !large || split });
       if (y !== flow.y) flow = { y, after: k };
     }
-    return flow.y;
+    return flow.y - fc.h;
   };
 
   let flow: Flow = { y: 0, after: null };
@@ -105,7 +106,9 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     // under it has none to give; beside it (16:9), the whole column is the headline's.
     const before = !!large && !split && inColumn.indexOf(largeKind!) > i;
     const grow = !large || split || (before && largeKind !== 'chart');
-    const above = before ? large!.top(d, landscape) - ABOVE_GAP : undefined;
+    // one that can sit lower at the same size lets the headline take that room too
+    const sinks = before && !rest.length ? (large!.lowest?.(d, fc) ?? 0) : 0;
+    const above = before ? Math.max(large!.top(d, landscape), sinks) - ABOVE_GAP : undefined;
     let baseline: number | undefined;
     const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room, grow, above, settled: (b) => (baseline = b) });
     // a block with nothing to show leaves the flow as it was
