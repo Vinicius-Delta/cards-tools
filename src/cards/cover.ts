@@ -24,7 +24,9 @@ export interface CoverData {
   tagline: string;
   /** Short list under the title. */
   items: string[];
-  /** Middle stop of the background gradient. */
+  /** The choice for the middle of the background gradient: '' (automatic), a theme letter or a hex. */
+  middle: string;
+  /** What that comes to in the project's theme: the color drawn. */
   accent: string;
 }
 
@@ -151,11 +153,11 @@ export const cover: CardType<CoverData> = {
     { key: 'title', label: 'Big title', kind: 'text' },
     { key: 'tagline', label: 'Subtitle', kind: 'multiline' },
     { key: 'items', label: 'Bullets', kind: 'list', itemLabel: 'Bullet', max: 4, item: { key: '', label: 'Bullet', kind: 'text' } },
-    { key: 'accent', label: 'Middle color', kind: 'color' },
+    { key: 'middle', label: 'Middle color', kind: 'color', theme: true },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
-  defaults: { kicker: '', line: '', name: 'Project', title: 'Title', tagline: '', items: [], accent: '#7a5c8e' },
+  defaults: { kicker: '', line: '', name: 'Project', title: 'Title', tagline: '', items: [], middle: '', accent: '#7a5c8e' },
   duration: (d) => 1.6 + 0.14 * Math.min(4, d.items.length),
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   draw(fc, d, _prep, t) {

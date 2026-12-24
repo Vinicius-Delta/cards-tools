@@ -5,6 +5,7 @@ import { TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
 import { BACK_PATTERNS, type BackPattern } from '../engine/backs';
 import { isHex } from './color';
+import { middleColor } from './middle';
 import { deriveTheme, THEME_PRESETS } from './theme';
 
 /** What is saved in `project.json`. Card data may reference images as `assets/<file>`. */
@@ -146,7 +147,7 @@ export function blankProject(): Project {
   p.cards.push(
     { ...newCard(p, 'statement'), data: { title: 'A big claim', body: 'One sentence that backs it up.', meta: '', kicker: 'The idea', line: 'Say it in one line.' } },
   );
-  p.cards.push({ ...newCard(p, 'cover'), data: { ...(structuredClone(getCardType('cover').defaults) as object), name: 'PROJECT', title: 'The result', tagline: 'What it became.', items: ['Role', 'Stack'], accent: '#d8668a', kicker: 'The result', line: 'Try it yourself.' } });
+  p.cards.push({ ...newCard(p, 'cover'), data: { ...(structuredClone(getCardType('cover').defaults) as object), name: 'PROJECT', title: 'The result', tagline: 'What it became.', items: ['Role', 'Stack'], kicker: 'The result', line: 'Try it yourself.' } });
   return p;
 }
 
@@ -178,10 +179,16 @@ export function usedAssets(p: Project): Set<string> {
   return used;
 }
 
+/** The color in the middle of a cover's gradient, for a card with this color set. */
+export function coverAccent(p: Project, palette: string, choice?: unknown): string {
+  return middleColor(p.theme.colors, Math.max(0, Object.keys(p.theme.palettes).indexOf(palette)), choice).hex;
+}
+
 /** One project card as the engine takes it. */
 export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => string | undefined = () => undefined): CardSpec {
   const type = rendererFor(c);
   const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
+  if (c.type === 'cover') data.accent = coverAccent(p, c.palette, c.data.middle);
   return {
     type: c.type,
     blocks: c.blocks,
@@ -260,6 +267,9 @@ function commonTransition(cards: unknown[]): TransitionKind {
   return flips * 2 > cards.length - 1 ? 'flip' : 'swipe';
 }
 
+/** Middle colors the app used to put on a cover by itself. */
+const FILLED_ACCENTS = ['#7a5c8e', '#d8668a'];
+
 /** Validates parsed JSON and fills gaps; throws a readable error for anything unusable. */
 export function parseProject(json: unknown): Project {
   if (!isObj(json)) throw new Error('project.json is not an object');
@@ -273,7 +283,9 @@ export function parseProject(json: unknown): Project {
     if (!CARD_TYPES[c.type]) throw new Error(`Card ${i + 1}: unknown card type "${c.type}"`);
     const own = templateBlocks(c.type);
     const blocks = own && (parseBlocks(c.blocks) ?? own);
-    const raw = isObj(c.data) ? c.data : {};
+    let raw = isObj(c.data) ? c.data : {};
+    // a cover from before the theme choice: a hex someone set stays, the ones the app filled in do not
+    if (c.type === 'cover' && !('middle' in raw) && isHex(raw.accent) && !FILLED_ACCENTS.includes(raw.accent.toLowerCase())) raw = { ...raw, middle: raw.accent };
     const data = sanitizeData(rendererFor({ type: c.type, blocks }), raw);
     // content of blocks the card does not have now is kept too, and checked the same way
     for (const f of ALL_BLOCK_FIELDS) if (f.key in raw) data[f.key] = coerce(f, raw[f.key], data[f.key]);

@@ -3,6 +3,7 @@ import type { Field } from '../cards/types';
 import { isHex } from '../project/color';
 import { clockText, isVideoName, type MediaInfo } from '../project/media';
 import { TrimField } from './TrimField';
+import { MiddleColorField } from './MiddleColorField';
 import { defaultFor } from '../project/schema';
 import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
 import { DropZone } from './DropZone';
@@ -121,6 +122,7 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
         </label>
       );
     case 'color':
+      if (field.theme) return <MiddleColorField label={field.label} value={str(value)} onChange={onChange} />;
       return <ColorRow label={field.label} value={str(value)} onChange={(v) => onChange(v, path)} />;
     case 'image':
       return <ImageField value={str(value)} video={field.video} onChange={(v) => onChange(v)} />;

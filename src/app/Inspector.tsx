@@ -12,6 +12,7 @@ import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
 import type { PngKind, Preview } from './preview';
 import { ThemeColors, ThemePicker } from './ThemeColors';
+import { CardColorContext } from './MiddleColorField';
 
 export type Tab = 'content' | 'design' | 'export';
 
@@ -105,7 +106,9 @@ export function CardContent({
       {!templateBlocks(card.type) ? (
         <section className="block">
           <h4>{type.label}</h4>
-          <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+          <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
+            <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+          </CardColorContext.Provider>
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
         </section>
       ) : (

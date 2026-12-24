@@ -216,6 +216,17 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .trimtimes input { font-variant-numeric: tabular-nums; }
 .dropzone { position: relative; }
 .dropzone .stamp { position: absolute; left: 8px; bottom: 44px; padding: 3px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.82); font-variant-numeric: tabular-nums; pointer-events: none; }
+.row.middle { align-items: start; }
+.middle > span { padding-top: 4px; }
+.middleset { display: grid; grid-template-columns: repeat(5, 30px); gap: 6px; }
+.mid { width: 30px; height: 30px; padding: 0; font-weight: 600; }
+.mid:hover:not(:disabled) { filter: brightness(1.08); border-color: #8a8b94; }
+.mid[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mid.own { grid-column: 1; }
+.middlehex { grid-column: 2 / -1; }
+.middlehex input { height: 30px; }
+.middlehex.auto input { color: var(--muted); }
+.hint .link { border: 0; background: none; padding: 0; margin-left: 8px; font-size: inherit; color: var(--accent); }
 .sitepreview { margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #101113; }
 .sitepreview img { display: block; width: 100%; aspect-ratio: 1040 / 608; object-fit: cover; object-position: top; }
 .sitepreview.phone img { width: auto; height: 220px; aspect-ratio: 528 / 1044; margin: 0 auto; }

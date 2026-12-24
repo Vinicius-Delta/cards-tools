@@ -14,6 +14,7 @@ import { contrast, mix } from '../src/project/color';
 import { changeLabel, funnelRows, funnelShare, stepsOf } from '../src/cards/blocks/chart';
 import { clockText, fitOf, parseTime, tenthsText, trimRange, trimRequest } from '../src/project/media';
 import { pageUrl, secondsFor, shownAddress } from '../src/project/site';
+import { autoMiddle, middleColor, MIDDLE_PICKS } from '../src/project/middle';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
@@ -383,6 +384,24 @@ const three = resolveTimelineSpec(toDeckSpec(parseProject({ version: 2, cards: [
 assert.equal(three.cards[0].duration.toFixed(2), '5.20');
 const stays = buildTimeline(three, computeLayout(9 / 16, '9:16'));
 assert.equal((stays.holdEnd[0] - stays.landing[0]).toFixed(2), '5.80');
+
+// ---- the cover's middle color --------------------------------------------------------------
+for (const preset of THEME_PRESETS) {
+  const picks = MIDDLE_PICKS[preset.name];
+  assert.ok(picks?.length === 5, `${preset.name} has a middle color for each card color`);
+  [...picks].forEach((letter, i) => assert.notEqual('ABCDE'.indexOf(letter), i, `${preset.name}: not the card's own color`));
+}
+const ocean = THEME_PRESETS.find((t) => t.name === 'Ocean')!.colors;
+assert.deepEqual(middleColor(ocean, 4, ''), { kind: 'auto', hex: ocean[0], letter: 'A' });
+assert.deepEqual(middleColor(ocean, 4, 'C'), { kind: 'letter', hex: ocean[2], letter: 'C' });
+assert.deepEqual(middleColor(ocean, 4, '#123456'), { kind: 'hex', hex: '#123456', letter: '' });
+const own = ['#101010', '#c04040', '#40a060', '#4060c0', '#e0c040'];
+assert.ok(autoMiddle(own, 1) !== 1 && autoMiddle(own, 1) >= 0 && autoMiddle(own, 1) < 5, 'colors of one\'s own pick another color');
+const accents = (data: object): string[] => {
+  const [c] = parseProject({ version: 2, cards: [{ type: 'cover', data }] }).cards;
+  return [c.data.middle as string];
+};
+assert.deepEqual([accents({ accent: '#d8668a' }), accents({ accent: '#336699' }), accents({ accent: '#336699', middle: 'B' })], [[''], ['#336699'], ['B']]);
 
 console.log('project io + schema + retype + timeline + theme: ok');
 } finally {

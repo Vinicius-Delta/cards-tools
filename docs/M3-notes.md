@@ -160,6 +160,11 @@ lays the video over the app's frames and mixes in the sound.
 - A card made of blocks stays for the sum of the blocks' times plus 0.6 s after landing (at least 1.2 s). The blocks still animate together; the extra time is the card at rest.
 - A GIF longer than that sum (up to 8 s) still sets the time. Full image, cover and video cards are as before. Hold only lengthens.
 
+## Cover middle color
+
+- `middle` on the card: '' picks by theme and card color (`src/project/middle.ts`), a letter A to E follows the theme, a hex stays. `accent` is what that comes to and is what gets drawn.
+- A cover saved before this keeps a hex someone set; the two the app used to fill in are treated as automatic.
+
 ## Trimming a video
 
 - A strip under the video sets the part that plays (`src/app/TrimField.tsx`): two handles, typed In and Out, Reset. The file is not changed.

@@ -101,7 +101,6 @@ export const DEMO_PROJECT: Project = {
         title: 'The Experimenter, rising.',
         tagline: 'Built to be used and shown.',
         items: ['Product design', 'Prototyping', 'Front-end'],
-        accent: '#d8668a',
       },
       'color 4',
       { kicker: 'The result', line: 'You can try it today.' },

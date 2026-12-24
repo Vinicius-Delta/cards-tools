@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getCardType, templateBlocks } from '../cards';
 import type { Project } from '../project/schema';
+import { coverAccent } from '../project/schema';
 import { FieldContext } from './Fields';
 import { TEMPLATE_LIST, TemplateGrid, useTemplatePics } from './TemplateGrid';
 
@@ -199,7 +200,10 @@ function Gallery({
       type: id,
       blocks: templateBlocks(id),
       format: project.format,
-      data: getCardType(id).defaults as Record<string, unknown>,
+      data: {
+        ...(getCardType(id).defaults as Record<string, unknown>),
+        ...(id === 'cover' ? { accent: coverAccent(project, paletteFor(i)) } : null),
+      },
       theme: project.theme.palettes[paletteFor(i)],
       fonts: project.fonts,
       brand: project.header.brand,
