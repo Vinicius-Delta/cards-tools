@@ -6,6 +6,8 @@ export type BlockKind = 'title' | 'text' | 'stat' | 'chips' | 'checklist' | 'ima
 export interface Flow {
   y: number;
   after: BlockKind | null;
+  /** After a headline: the baseline of its last line. */
+  baseline?: number;
 }
 
 /** The column a small block flows in. */
@@ -16,6 +18,12 @@ export interface Column {
   bottom: number;
   /** For a headline that would be cut: how far down it may go without squeezing what follows. */
   room?: number;
+  /** A headline that would be cut may take more lines. */
+  grow?: boolean;
+  /** With a large block below: the lowest the headline's last line may sit and leave it its size. */
+  above?: number;
+  /** A headline reports the baseline of its last line. */
+  settled?: (baseline: number) => void;
   /** Two columns (16:9 with a large block beside the text). */
   split: boolean;
   /** Nothing else on the card shows anything. */

@@ -19,6 +19,8 @@ type Prepared = Partial<Record<BlockKind, unknown>>;
 const LANDED = 10;
 /** Smallest height a large block is squeezed into. */
 const LARGE_MIN = 240;
+/** What a long headline keeps clear above the block under it. */
+const ABOVE_GAP = 48;
 
 let scratch: CanvasRenderingContext2D | null = null;
 /** A context that only measures: same fonts and text metrics, nothing shown. */
@@ -32,11 +34,11 @@ function measuring(fc: FaceContext): FaceContext {
 function smallBlock(kind: BlockKind, blocks: BlockKind[], split: boolean, landscape: boolean): SmallBlock {
   if (kind !== 'title') return BLOCKS[kind] as SmallBlock;
   const lines = split ? 3 : landscape || blocks.includes('board') ? 2 : undefined;
-  return title(titleSize(blocks, split), lines, !blocks.some(isLarge));
+  return title(titleSize(blocks, split), lines);
 }
 
 /** Where the next large block may start: right under the headline's letters, or clear of other text. */
-const clearOf = (flow: Flow): number => (flow.after === 'title' ? flow.y - 90 : flow.y + 40);
+const clearOf = (flow: Flow): number => (flow.after === 'title' ? Math.max(flow.y - 90, (flow.baseline ?? 0) + 22) : flow.y + 40);
 
 interface Placed {
   /** The large block's area, if the card has one. */
@@ -68,7 +70,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     const m = measuring(fc);
     let flow: Flow = { y: 0, after };
     for (const k of list) {
-      const y = smallBlock(k, blocks, split, landscape).draw(m, d, LANDED, flow, { ...column, bottom: fc.h * 4 });
+      const y = smallBlock(k, blocks, split, landscape).draw(m, d, LANDED, flow, { ...column, bottom: fc.h * 4, grow: !large || split });
       if (y !== flow.y) flow = { y, after: k };
     }
     return flow.y;
@@ -99,9 +101,15 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     if (!split && large && inColumn.indexOf(largeKind!) > i) bottom = reserve;
     else if (rest.length) bottom = Math.max(fc.h * 0.5, column.bottom - heightOf(rest, kind));
     const room = kind === 'title' && rest.length ? column.bottom - heightOf(rest, kind) : bottom;
-    const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room });
+    // A long headline takes the free space over a large block, which keeps its size. A chart stacked
+    // under it has none to give; beside it (16:9), the whole column is the headline's.
+    const before = !!large && !split && inColumn.indexOf(largeKind!) > i;
+    const grow = !large || split || (before && largeKind !== 'chart');
+    const above = before ? large!.top(d, landscape) - ABOVE_GAP : undefined;
+    let baseline: number | undefined;
+    const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room, grow, above, settled: (b) => (baseline = b) });
     // a block with nothing to show leaves the flow as it was
-    if (y !== flow.y) flow = { y, after: kind };
+    if (y !== flow.y) flow = { y, after: kind, baseline };
   });
 
   if (split && large) {
