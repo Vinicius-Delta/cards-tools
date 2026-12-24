@@ -126,7 +126,7 @@ if (process.env.MATRIX) {
     for (const [pname, pick] of patterns) {
     for (const [ends, noIntro, noOutro] of [['full', false, false], ['no opening', true, false], ['no closing', false, true]] as const) {
       const spec: TimelineSpec = {
-        header: { brand: 'b', suffix: 's' },
+        header: { brand: 'b', suffix: 's', footer: 'f' },
         intro: { kicker: 'k', headline: 'h', hidden: noIntro },
         outro: { headline: 'h', lead: 'l', url: 'u', hold: 2, hidden: noOutro },
         cards: Array.from({ length: n }, (_, i) => ({

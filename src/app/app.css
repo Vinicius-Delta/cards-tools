@@ -505,3 +505,19 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .images-body label { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; }
 .images-body label input { display: block; width: 100%; margin-top: 3px; }
 .images-body li small { display: block; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* texts a new project comes with, before they go out */
+.examples { margin: 0 0 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--panel)); border-radius: 9px; background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+.examples b { display: block; margin-bottom: 6px; color: var(--accent); }
+.examples ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.examples li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.examples li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cutnote { margin: 6px 0 0; color: var(--accent); font-size: 12px; }
+.boxactions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.boxactions button { padding: 7px 14px; }
+.pnggrid li small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.toast { position: fixed; left: 50%; bottom: 22px; z-index: 9; display: flex; align-items: center; gap: 18px; padding: 8px 8px 8px 16px; translate: -50% 0; background: #2a2b30; border: 1px solid #45464e; border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: toast 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.toast button { padding: 5px 12px; font-weight: 600; color: var(--accent); }
+@keyframes toast { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

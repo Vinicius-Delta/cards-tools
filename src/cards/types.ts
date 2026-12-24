@@ -10,6 +10,10 @@ export interface FaceContext {
   /** The project's fonts and text size. */
   type: Typeface;
   brand: string;
+  /** What the foot of each card says after the brand; empty shows the brand alone. */
+  footer: string;
+  /** Set while measuring: the headline reports here that it had to be cut. */
+  report?: { cut: boolean };
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;
   total: number;

@@ -84,6 +84,10 @@ export function DeckList({
             <LineInput label="Header suffix" value={project.header.suffix} onChange={(v) => edit((d) => (d.header.suffix = v), 'suffix')} />
           </div>
         </div>
+        <label>
+          <span>Card footer</span>
+          <LineInput value={project.header.footer} placeholder="Brand only" onChange={(v) => edit((d) => (d.header.footer = v), 'footer')} />
+        </label>
       </div>
       <div className="section">Cards ({project.cards.length})</div>
       <div className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>

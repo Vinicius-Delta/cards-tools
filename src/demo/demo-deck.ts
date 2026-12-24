@@ -21,7 +21,7 @@ export const DEMO_PROJECT: Project = {
   format: '9:16',
   theme: EDITORIAL_THEME,
   fonts: DEFAULT_FONTS,
-  header: { brand: 'cards.demo', suffix: '2026' },
+  header: { brand: 'cards.demo', suffix: '2026', footer: 'case study' },
   intro: { kicker: 'Case study', headline: 'Orbit, a year of shipping, in 7 cards.' },
   cards: [
     card(

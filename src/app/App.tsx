@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { cardTypeName } from '../cards';
 import { FromImages } from './FromImages';
 import { PasteText, type PasteMode } from './PasteText';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
+import type { Example } from './examples';
+import { cardName, deckFile, deckName, pngNames } from './names';
 import { AssetStore } from '../project/assets';
 import { clockText, isVideoName } from '../project/media';
 import { retype, type Retype } from '../project/retype';
@@ -28,7 +29,6 @@ interface Status {
 /** How long after the last change a saved project writes itself. */
 const AUTOSAVE_MS = 1200;
 const hasApi = typeof window.api !== 'undefined';
-const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
 /** Seconds, or minutes once the video is long. */
 const fmtTime = (t: number, of: number): string => (of >= 60 ? clockText(Math.floor(t)) : `${t.toFixed(2)} s`);
 
@@ -37,6 +37,8 @@ const OPENING = '@opening';
 const CLOSING = '@closing';
 /** Where the opening's text is fully in. */
 const OPENING_AT = 1.2;
+/** How long the note about a deleted card stays. */
+const TOAST_MS = 5000;
 
 export function App(): React.JSX.Element {
   const hist = useHistory<Project>(() => structuredClone(DEMO_PROJECT));
@@ -49,7 +51,16 @@ export function App(): React.JSX.Element {
   const [choice, setChoice] = useState<ExportChoice>(FIRST_CHOICE);
   const [gif, setGif] = useState<{ plan: GifPlan; length: number } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
-  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page' } | null>(null);
+  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page'; left?: number } | null>(null);
+  /** The card just deleted, offered back for a few seconds. */
+  const [deleted, setDeleted] = useState<{ card: ProjectCard; at: number } | null>(null);
+  useEffect(() => {
+    if (!deleted) return;
+    const timer = window.setTimeout(() => setDeleted(null), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [deleted]);
+  /** Cancels the running video or GIF export. */
+  const [cancel, setCancel] = useState<AbortController | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   /** A hidden card that was just picked is shown as a still, until the video is played or scrubbed. */
   const [still, setStill] = useState(false);
@@ -225,13 +236,26 @@ export function App(): React.JSX.Element {
   const deleteCard = (): void => {
     if (selectedIndex < 0) return;
     const c = project.cards[selectedIndex];
-    if (!window.confirm(`Delete card ${selectedIndex + 1} (${cardTypeName(c)})?`)) return;
     const neighbour = project.cards[selectedIndex + 1] ?? project.cards[selectedIndex - 1];
     edit((d) => {
       d.cards.splice(selectedIndex, 1);
     });
     focusCard.current = neighbour?.id ?? null;
     setSelection(neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' });
+    setDeleted({ card: c, at: selectedIndex });
+  };
+
+  /** Puts the deleted card back where it was, whatever was edited meanwhile. */
+  const restoreCard = (): void => {
+    if (!deleted) return;
+    const { card, at } = deleted;
+    setDeleted(null);
+    // Ctrl+Z may have brought it back already
+    if (projectRef.current.cards.some((c) => c.id === card.id)) return;
+    edit((d) => {
+      d.cards.splice(at, 0, card);
+    });
+    select({ kind: 'card', id: card.id });
   };
 
   const moveCard = (delta: number): void => {
@@ -254,6 +278,7 @@ export function App(): React.JSX.Element {
 
   const loadProject = (p: Project, at: string | null): void => {
     focusCard.current = null;
+    setDeleted(null);
     hist.replace(p);
     setSaved(p);
     setDir(at);
@@ -266,6 +291,10 @@ export function App(): React.JSX.Element {
     if (!(await leave())) return;
     assets.clear();
     loadProject(blankProject(), null);
+    // on the opening card, once its headline is in
+    focusCard.current = OPENING;
+    setTab('content');
+    preview?.seek(OPENING_AT);
     say('New project');
   };
 
@@ -330,31 +359,47 @@ export function App(): React.JSX.Element {
     return () => window.clearTimeout(timer);
   }, [project, dir, dirty]);
 
+  /** Reports progress, with the time left once the pace is known. */
+  const progress = (what: 'MP4' | 'GIF') => {
+    let from: { at: number; done: number } | null = null;
+    return (done: number, total: number): void => {
+      const now = performance.now();
+      from ??= { at: now, done };
+      const made = done - from.done;
+      const left = made > 0 && now - from.at > 3000 ? ((now - from.at) / made) * (total - done) : undefined;
+      setExporting({ done, total, what, left });
+    };
+  };
+
   const exportVideo = async (): Promise<void> => {
     if (!hasApi || !preview) return;
     const { width, height } = FORMAT_SIZE[project.format];
-    const out = await window.api.pickExportPath(`${slug(project.name)}-${project.format.replace(':', 'x')}.mp4`);
+    const out = await window.api.pickExportPath(deckFile(project, 'mp4'));
     if (!out) return;
+    const stop = new AbortController();
+    setCancel(stop);
     setExporting({ done: 0, total: 1, what: 'MP4' });
     try {
       await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
-      const res = await preview.exportMp4({ out, width, height, fps: 30 }, (done, total) => setExporting({ done, total, what: 'MP4' }));
+      const res = await preview.exportMp4({ out, width, height, fps: 30 }, progress('MP4'), stop.signal);
       say(`Exported ${res.frames} frames to ${out}`);
     } catch (err) {
-      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (stop.signal.aborted) say('Export cancelled');
+      else say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       setExporting(null);
+      setCancel(null);
     }
   };
 
   const exportPictures = async (kind: PngKind): Promise<void> => {
     if (!hasApi || !preview) return;
-    const dir = await window.api.pickPngFolder(`${slug(project.name)}-${project.format.replace(':', 'x')}-png`);
+    const dir = await window.api.pickPngFolder(`${deckName(project)} - ${project.format.replace(':', 'x')} PNG`);
     if (!dir) return;
     setExporting({ done: 0, total: 1, what: 'PNGs' });
     try {
       await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
-      const n = await preview.exportPngs(kind, FORMAT_SIZE[project.format], window.api.writePng, (done, total) => setExporting({ done, total, what: 'PNGs' }));
+      const n = await preview.exportPngs(kind, FORMAT_SIZE[project.format], window.api.writePng, pngNames(projectRef.current), (done, total) => setExporting({ done, total, what: 'PNGs' }));
       say(`Exported ${n} PNGs to ${dir}`);
     } catch (err) {
       say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -365,22 +410,27 @@ export function App(): React.JSX.Element {
 
   const exportLoop = async (): Promise<void> => {
     if (!hasApi || !gif) return;
-    const out = await window.api.pickExportPath(`${slug(project.name)}-${project.format.replace(':', 'x')}.gif`);
+    const one = gif.plan.kind === 'card' ? shownCards(project)[gif.plan.index] : undefined;
+    const out = await window.api.pickExportPath(one && gif.plan.kind === 'card' ? `${cardName(project, one, gif.plan.index + 1)}.gif` : deckFile(project, 'gif'));
     if (!out) return;
+    const stop = new AbortController();
+    setCancel(stop);
     setExporting({ done: 0, total: 1, what: 'GIF' });
     try {
-      const res = await exportGif(gif.plan, out, (done, total) => setExporting({ done, total, what: 'GIF' }));
+      const res = await exportGif(gif.plan, out, progress('GIF'), stop.signal);
       say(`Exported a ${(res.bytes / 1e6).toFixed(1)} MB GIF to ${out}`);
     } catch (err) {
-      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (stop.signal.aborted) say('Export cancelled');
+      else say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       setExporting(null);
+      setCancel(null);
     }
   };
 
   const exportPage = async (): Promise<void> => {
     if (!hasApi) return;
-    const out = await window.api.pickExportPath(`${slug(project.name)}-${project.format.replace(':', 'x')}.html`);
+    const out = await window.api.pickExportPath(deckFile(project, 'html'));
     if (!out) return;
     setExporting({ done: 0, total: 1, what: 'web page' });
     try {
@@ -394,6 +444,14 @@ export function App(): React.JSX.Element {
     } finally {
       setExporting(null);
     }
+  };
+
+  /** Goes to where an example text is typed. */
+  const fixExample = (where: Example['where']): void => {
+    if (where !== 'brand') return select(where);
+    setTab('content');
+    // the left panel is back on screen after the next paint
+    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('[aria-label="Header name"]')?.select(), 50);
   };
 
   const onExport = (): void => {
@@ -578,7 +636,7 @@ export function App(): React.JSX.Element {
             ) : choice.as === 'png' ? (
               <PngView project={project} urlOf={fieldCtx.urlOf} kind={choice.pngKind} />
             ) : (
-              <HtmlView project={project} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} fileName={`${slug(project.name)}-${project.format.replace(':', 'x')}.html`} />
+              <HtmlView project={project} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} fileName={deckFile(project, 'html')} />
             )
           ) : null}
         </main>
@@ -600,10 +658,18 @@ export function App(): React.JSX.Element {
           ) : null}
           {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} /> : null}
           {tab === 'export' && preview ? (
-            <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} />
+            <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
           ) : null}
         </aside>
 
+        {deleted && !project.cards.some((c) => c.id === deleted.card.id) ? (
+          <div className="toast" role="status">
+            <span>Card deleted</span>
+            <button type="button" onClick={restoreCard}>
+              Undo
+            </button>
+          </div>
+        ) : null}
         {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createMany} /> : null}
         {fromImages ? <FromImages project={project} onClose={() => setFromImages(false)} onCreate={createMany} /> : null}
         {pending ? (
@@ -626,14 +692,29 @@ export function App(): React.JSX.Element {
               {exporting.what === 'web page' ? null : (
                 <p>
                   {exporting.done} / {exporting.total} {exporting.what === 'PNGs' ? 'files' : 'frames'}
+                  {timeLeft(exporting)}
                 </p>
               )}
+              {cancel ? (
+                <div className="boxactions">
+                  <button type="button" disabled={cancel.signal.aborted} onClick={() => { cancel.abort(); setExporting((e) => e && { ...e, left: undefined }); }}>
+                    {cancel.signal.aborted ? 'Cancelling…' : 'Cancel export'}
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
       </div>
     </FieldContext.Provider>
   );
+}
+
+/** What follows the count while a video or a GIF is made. */
+function timeLeft({ done, total, left }: { done: number; total: number; left?: number }): string {
+  if (done >= total && total > 1) return ' · finishing the file…';
+  if (left === undefined) return '';
+  return left < 60_000 ? ' · less than a minute left' : ` · about ${Math.round(left / 60_000)} min left`;
 }
 
 /** The part of the deck the video is showing right now. */

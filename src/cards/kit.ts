@@ -100,7 +100,7 @@ export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   if (footer) {
     ctx.textAlign = 'left';
     ctx.font = fc.type.body(500, 28);
-    ctx.fillText(ellipsize(ctx, `${fc.brand} · case study`, w - PAD * 2), PAD, h - 70);
+    ctx.fillText(ellipsize(ctx, [fc.brand, fc.footer.trim()].filter(Boolean).join(' · '), w - PAD * 2), PAD, h - 70);
   }
   ctx.restore();
 }
@@ -129,18 +129,18 @@ export interface FitOptions {
  * `maxW`. At the minimum size, whatever still does not fit is cut with an ellipsis. Leaves the
  * chosen font set on the context.
  */
-export function fitText(ctx: CanvasRenderingContext2D, text: string, o: FitOptions): { size: number; lines: string[] } {
+export function fitText(ctx: CanvasRenderingContext2D, text: string, o: FitOptions): { size: number; lines: string[]; cut: boolean } {
   const step = o.step ?? 4;
   let size = o.size;
   for (;;) {
     ctx.font = o.font(size);
     const lines = wrapLines(ctx, text, o.maxW);
     const tooWide = lines.some((l) => ctx.measureText(l).width > o.maxW);
-    if (lines.length <= o.maxLines && !tooWide) return { size, lines };
+    if (lines.length <= o.maxLines && !tooWide) return { size, lines, cut: false };
     if (size - step < o.minSize) {
       const cut = lines.slice(0, o.maxLines);
       if (lines.length > o.maxLines && cut.length) cut[cut.length - 1] = `${cut[cut.length - 1]}…`;
-      return { size, lines: cut.map((l) => ellipsize(ctx, l, o.maxW)) };
+      return { size, lines: cut.map((l) => ellipsize(ctx, l, o.maxW)), cut: true };
     }
     size -= step;
   }

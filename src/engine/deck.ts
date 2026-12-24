@@ -289,7 +289,7 @@ export class DeckScene {
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
     const { w, h } = faceSize(this.spec.format);
     const { theme, number } = this.spec.cards[i];
-    return { ctx, w, h, theme, type: this.type, brand: this.spec.header.brand, index: number?.index ?? i, total: number?.total ?? this.spec.cards.length };
+    return { ctx, w, h, theme, type: this.type, brand: this.spec.header.brand, footer: this.spec.header.footer, index: number?.index ?? i, total: number?.total ?? this.spec.cards.length };
   }
 
   /**

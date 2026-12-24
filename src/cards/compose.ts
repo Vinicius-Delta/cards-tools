@@ -32,7 +32,7 @@ function measuring(fc: FaceContext): FaceContext {
 function smallBlock(kind: BlockKind, blocks: BlockKind[], split: boolean, landscape: boolean): SmallBlock {
   if (kind !== 'title') return BLOCKS[kind] as SmallBlock;
   const lines = split ? 3 : landscape || blocks.includes('board') ? 2 : undefined;
-  return title(titleSize(blocks, split), lines);
+  return title(titleSize(blocks, split), lines, !blocks.some(isLarge));
 }
 
 /** Where the next large block may start: right under the headline's letters, or clear of other text. */
@@ -98,7 +98,8 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     let bottom = column.bottom;
     if (!split && large && inColumn.indexOf(largeKind!) > i) bottom = reserve;
     else if (rest.length) bottom = Math.max(fc.h * 0.5, column.bottom - heightOf(rest, kind));
-    const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom });
+    const room = kind === 'title' && rest.length ? column.bottom - heightOf(rest, kind) : bottom;
+    const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room });
     // a block with nothing to show leaves the flow as it was
     if (y !== flow.y) flow = { y, after: kind };
   });
@@ -110,6 +111,13 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     box = { x, y: top, w: fc.w - x - PAD, h: (bleed ? fc.h : fc.h - 150) - top, bleed };
   }
   return { box, large, split };
+}
+
+/** Whether this card's headline is too long for it and loses its end. */
+export function headlineCut(fc: FaceContext, d: Data, blocks: BlockKind[]): boolean {
+  const report = { cut: false };
+  flowBlocks({ ...measuring(fc), report }, d, LANDED, blocks);
+  return report.cut;
 }
 
 /** Draws a whole card face made of `blocks`, at local time `t`. */

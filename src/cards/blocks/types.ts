@@ -14,6 +14,8 @@ export interface Column {
   w: number;
   /** Lowest point the block may use. */
   bottom: number;
+  /** For a headline that would be cut: how far down it may go without squeezing what follows. */
+  room?: number;
   /** Two columns (16:9 with a large block beside the text). */
   split: boolean;
   /** Nothing else on the card shows anything. */

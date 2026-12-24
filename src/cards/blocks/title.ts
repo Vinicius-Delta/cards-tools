@@ -11,6 +11,9 @@ const STYLES: Record<number, { min: number; off: number; line: number; lines: nu
   104: { min: 64, off: 100, line: 112, lines: 2 },
 };
 
+/** Lines a headline may take rather than be cut, on a card with nothing large on it. */
+const LONG_LINES = 6;
+
 /** The headline is bigger the less it shares the card with. */
 export function titleSize(blocks: BlockKind[], split: boolean): number {
   if (split) return 120;
@@ -19,7 +22,7 @@ export function titleSize(blocks: BlockKind[], split: boolean): number {
   return blocks.some((b) => b === 'chips' || b === 'checklist' || b === 'stat') ? 128 : 150;
 }
 
-export const title = (size: number, lines?: number): SmallBlock => ({
+export const title = (size: number, lines?: number, stretch = false): SmallBlock => ({
   kind: 'title',
   label: 'Title',
   large: false,
@@ -32,9 +35,26 @@ export const title = (size: number, lines?: number): SmallBlock => ({
     const s = STYLES[size];
     const k = fc.type.k;
     ctx.fillStyle = theme.ink;
-    const fit = fitText(ctx, d.title, { maxW: col.w, maxLines: lines ?? s.lines, size: size * k, minSize: s.min * k, font: (n) => fc.type.title(700, n) });
-    const first = flow.after === null ? 190 + (s.off * fit.size) / size : flow.y + fit.size * 0.95;
+    const usual = lines ?? s.lines;
+    const fitted = (maxLines: number) => {
+      const fit = fitText(ctx, d.title, { maxW: col.w, maxLines, size: size * k, minSize: s.min * k, font: (n) => fc.type.title(700, n) });
+      const first = flow.after === null ? 190 + (s.off * fit.size) / size : flow.y + fit.size * 0.95;
+      const lineH = Math.round((fit.size * s.line) / size);
+      return { ...fit, first, lineH, end: first + fit.lines.length * lineH };
+    };
+    let fit = fitted(usual);
+    // a headline that would be cut takes more lines, as far as there is room
+    for (let n = LONG_LINES; stretch && fit.cut && n > usual; n--) {
+      const longer = fitted(n);
+      if (longer.end <= (col.room ?? col.bottom)) {
+        fit = longer;
+        break;
+      }
+    }
+    if (fit.cut && fc.report) fc.report.cut = true;
+    ctx.font = fc.type.title(700, fit.size);
+    const first = fit.first;
     const a = easeOutCubic(win(t, 0.0, 0.5));
-    return drawLines(ctx, fit.lines, col.x, first, Math.round((fit.size * s.line) / size), () => a, () => (1 - a) * 36);
+    return drawLines(ctx, fit.lines, col.x, first, fit.lineH, () => a, () => (1 - a) * 36);
   },
 });

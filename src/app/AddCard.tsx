@@ -207,6 +207,7 @@ function Gallery({
       theme: project.theme.palettes[paletteFor(i)],
       fonts: project.fonts,
       brand: project.header.brand,
+      footer: project.header.footer,
       index: at,
       total: project.cards.length + 1,
     }),

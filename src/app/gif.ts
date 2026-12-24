@@ -7,7 +7,7 @@ import { CARD_ROOM, DeckScene } from '../engine/deck';
 import { CARD_SHAPES } from '../engine/layout';
 import type { DeckSpec } from '../engine/types';
 import type { ExportResult } from '../renderer/api';
-import { Preview } from './preview';
+import { finishExport, Preview } from './preview';
 
 export const GIF_LIMIT = 15;
 export const GIF_MAX_CARDS = 3;
@@ -49,7 +49,7 @@ function undim(rgba: Uint8Array): void {
   }
 }
 
-export async function exportGif(plan: GifPlan, out: string, onProgress?: (done: number, total: number) => void): Promise<ExportResult> {
+export async function exportGif(plan: GifPlan, out: string, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult> {
   const { width, height } = gifSize(plan);
   const canvas = document.createElement('canvas');
   if (plan.kind === 'sequence') {
@@ -57,7 +57,7 @@ export async function exportGif(plan: GifPlan, out: string, onProgress?: (done: 
     try {
       preview.setFormat(plan.spec.format ?? '9:16');
       await preview.setDeck(plan.spec);
-      return await preview.exportMp4({ out, width, height, fps: GIF_FPS, gif: { alpha: false } }, onProgress);
+      return await preview.exportMp4({ out, width, height, fps: GIF_FPS, gif: { alpha: false } }, onProgress, signal);
     } finally {
       preview.dispose();
       preview.renderer.forceContextLoss();
@@ -69,12 +69,14 @@ export async function exportGif(plan: GifPlan, out: string, onProgress?: (done: 
   const deck = new DeckScene(plan.spec, renderer.capabilities.getMaxAnisotropy());
   try {
     await deck.prepare();
+    signal?.throwIfAborted();
     const frames = Math.round(plan.seconds * GIF_FPS);
     await window.api.exportStart({ out, width, height, fps: GIF_FPS, gif: { alpha: true }, videos: [], seconds: frames / GIF_FPS });
     const gl = renderer.getContext();
     const buf = new Uint8Array(width * height * 4);
     let drawn = '';
     for (let i = 0; i < frames; i++) {
+      signal?.throwIfAborted();
       const signature = deck.cardSignature(plan.index, i / GIF_FPS);
       if (signature === drawn) await window.api.exportRepeat();
       else {
@@ -87,7 +89,7 @@ export async function exportGif(plan: GifPlan, out: string, onProgress?: (done: 
       if (i % 10 === 0) onProgress?.(i, frames);
     }
     onProgress?.(frames, frames);
-    return await window.api.exportEnd();
+    return await finishExport(signal);
   } catch (err) {
     await window.api.exportAbort();
     throw err;

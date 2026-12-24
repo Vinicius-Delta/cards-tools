@@ -74,6 +74,14 @@ function sized(fc: FaceContext, text: string, maxW: number, size: number, font: 
   if (w > maxW) fc.ctx.font = font(Math.floor((size * maxW) / w));
 }
 
+/**
+ * The baseline for words of size `px` under the big `number` just set (baseline `y`, the context
+ * still in its font): `usual`, or lower when the number's figures reach down into them.
+ */
+function under(fc: FaceContext, number: string, y: number, px: number, usual: number): number {
+  return Math.max(usual, y + fc.ctx.measureText(number).actualBoundingBoxDescent + px * 0.75 + 18);
+}
+
 function dots(fc: FaceContext, d: any, t: number): void {
   const { ctx, theme, type } = fc;
   const share = Math.max(0, d.dotsValue / Math.max(d.dotsTotal, 1e-9));
@@ -84,10 +92,11 @@ function dots(fc: FaceContext, d: any, t: number): void {
   ctx.fillStyle = theme.ink;
   sized(fc, `${percent}%`, W, 210, (s) => type.display(400, s));
   ctx.fillText(`${Math.round(percent * easeOutCubic(win(t, 0.35, 1.5)))}%`, W / 2, 160);
+  const line = under(fc, `${percent}%`, 160, 42 * type.k, 232);
   ctx.fillStyle = theme.muted;
-  const extra = caption(fc, d.dotsLabel, W / 2, 232, W, 42 * type.k);
-  // the field gives up the room a second line takes
-  const top = 270 + extra;
+  const extra = caption(fc, d.dotsLabel, W / 2, line, W, 42 * type.k);
+  // the field gives up the room a second line takes, and what the sentence moved down
+  const top = 270 + extra + (line - 232);
   const step = Math.min(56, (H - top) / 10);
   const x0 = W / 2 - step * 4.5;
   const off = mix(theme.top, theme.ink, 0.13);
@@ -155,8 +164,8 @@ function towers(fc: FaceContext, d: any, t: number): void {
   const base = above ? 660 : 690;
   const xs = [W * 0.28, W * 0.72];
   const side: [number, number, string, string, number][] = [
-    [xs[0], before, mix(theme.top, theme.ink, 0.42), 'Before', 0.3],
-    [xs[1], after, accentOf(fc), 'After', 0.75],
+    [xs[0], before, mix(theme.top, theme.ink, 0.42), word(d.towerBeforeName, 'Before'), 0.3],
+    [xs[1], after, accentOf(fc), word(d.towerAfterName, 'After'), 0.75],
   ];
   for (const [x, value, color, name, start] of side) {
     const count = value / unit;
@@ -179,9 +188,10 @@ function towers(fc: FaceContext, d: any, t: number): void {
     ctx.fillStyle = theme.ink;
     sized(fc, fmt(value, decimalsOf(value)), a * 2.6, 108, (s) => type.display(400, s));
     ctx.fillText(counting(value, t, start, n * 0.09 + 0.3), x, base + 110);
+    const nameY = under(fc, fmt(value, decimalsOf(value)), base + 110, 40 * type.k, base + 176);
     ctx.fillStyle = theme.muted;
     ctx.font = type.body(500, 40 * type.k);
-    ctx.fillText(name, x, base + 160);
+    ctx.fillText(name, x, nameY);
   }
   const change = changeLabel(before, after);
   const k = easeOutCubic(win(t, 2.1, 0.5));
@@ -190,21 +200,25 @@ function towers(fc: FaceContext, d: any, t: number): void {
   const y = above ? 190 : 110;
   ctx.globalAlpha = k;
   ctx.textAlign = 'center';
+  let unitY = y + (above ? 62 : 52);
   if (change) {
     ctx.fillStyle = theme.ink;
     sized(fc, change, a * 2.8, above ? 170 : 120, (s) => type.display(400, s));
     ctx.fillText(change, x, y + (1 - k) * 30);
+    unitY = under(fc, change, y, 34 * type.k, y + (above ? 92 : 78));
   }
   ctx.fillStyle = theme.muted;
-  caption(fc, d.towerUnit, x, y + (above ? 62 : 52), above ? a * 3.6 : W, 34 * type.k);
+  caption(fc, d.towerUnit, x, unitY, above ? a * 3.6 : W, 34 * type.k);
   ctx.globalAlpha = 1;
 }
 
 const wholeDays = (n: number): number => Math.max(0, Math.round(n));
-const days = (n: number): string => (n === 1 ? '1 day' : `${n} days`);
+/** What was typed for a word the card says by itself, or the word it says when nothing was. */
+const word = (typed: unknown, usual: string): string => (typeof typed === 'string' && typed.trim() ? typed.trim() : usual);
 
 function calendar(fc: FaceContext, d: any, t: number): void {
   const { ctx, theme, type } = fc;
+  const days = (n: number): string => `${n} ${n === 1 ? word(d.dayWord, 'day') : word(d.daysWord, 'days')}`;
   // the words say what was typed; the month only has room for so many squares
   const typed = { before: wholeDays(d.daysBefore), now: wholeDays(d.daysNow) };
   const before = Math.min(MONTH, typed.before);
@@ -246,12 +260,13 @@ function calendar(fc: FaceContext, d: any, t: number): void {
   ctx.fillStyle = theme.ink;
   sized(fc, days(typed.now), W, 170, (s) => type.display(400, s));
   ctx.fillText(days(shown), W / 2, 132);
+  const line = under(fc, days(typed.now), 132, 38 * type.k, 222);
   ctx.fillStyle = theme.muted;
-  caption(fc, d.daysLabel, W / 2, 222, W, 38 * type.k);
+  caption(fc, d.daysLabel, W / 2, line, W, 38 * type.k);
   const k = easeOutCubic(win(t, 2.2, 0.4));
   if (k <= 0 || typed.before === typed.now) return;
   ctx.globalAlpha = k;
-  ctx.fillText(`it used to take ${typed.before}`, W / 2, 804);
+  ctx.fillText(`${word(d.daysWas, 'it used to take')} ${typed.before}`, W / 2, 804);
   ctx.globalAlpha = 1;
 }
 
@@ -505,10 +520,17 @@ function receipt(fc: FaceContext, d: any, t: number): void {
   ctx.restore();
   const shown = easeOutCubic(win(t, 1.0, 0.3));
   // the old length is written where the paper was, or beside the label when there is no room there
-  say(fc, 'Steps', x + 48, y + 100, type.body(500, 46), theme.muted, 'left', shown);
-  if (cut && !room) say(fc, `was ${before}`, x + 210, y + 100, type.body(500, 40), theme.muted, 'left', win(t, 2.4, 0.3) * fold);
+  const stepsWord = word(d.receiptWord, 'Steps');
+  const was = word(d.receiptWas, 'was');
+  say(fc, stepsWord, x + 48, y + 100, type.body(500, 46), theme.muted, 'left', shown);
+  if (cut && !room) say(fc, `${was} ${before}`, x + 70 + wordWidth(fc, stepsWord, type.body(500, 46)), y + 100, type.body(500, 40), theme.muted, 'left', win(t, 2.4, 0.3) * fold);
   say(fc, String(Math.round(before - cut * fold)), x + w - 56, y + 104, type.display(400, 92), theme.ink, 'right', shown);
-  if (cut && room) say(fc, `was ${before} steps`, x + w / 2, whole - 40, type.body(500, 44), theme.muted, 'center', win(t, 2.4, 0.3) * fold);
+  if (cut && room) say(fc, `${was} ${before} ${stepsWord.toLowerCase()}`, x + w / 2, whole - 40, type.body(500, 44), theme.muted, 'center', win(t, 2.4, 0.3) * fold);
+}
+
+function wordWidth(fc: FaceContext, text: string, font: string): number {
+  fc.ctx.font = font;
+  return fc.ctx.measureText(text).width;
 }
 
 /** The longest a race runs: numbers above this keep their proportion but not their seconds. */
@@ -560,13 +582,15 @@ function race(fc: FaceContext, d: any, t: number): void {
   const x0 = 44;
   const x1 = 940;
   const a = easeOutCubic(win(t, 0.05, 0.35));
+  const beforeName = word(d.raceBeforeName, 'Before');
+  const nowName = word(d.raceNowName, 'Now');
   const lanes: [string, number, string, number][] = [
-    ['Before', Math.max(0, before), gray, 150],
-    ['Now', Math.max(0, now), accent, 430],
+    [beforeName, Math.max(0, before), gray, 150],
+    [nowName, Math.max(0, now), accent, 430],
   ];
   for (const [name, value, color, y] of lanes) {
     const p = clamp01((t - RACE_START) / Math.max(1e-6, share(value) * full));
-    const strong = name === 'Now' ? theme.ink : theme.muted;
+    const strong = color === accent ? theme.ink : theme.muted;
     ctx.font = type.body(500, 40 * type.k);
     const taken = 10 + ctx.measureText(name).width + 40;
     say(fc, name, 10, y, ctx.font, strong, 'left', a);
@@ -611,7 +635,7 @@ function race(fc: FaceContext, d: any, t: number): void {
     ctx.arc(x, lane, 38, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    const note = `here when ${before > now ? 'Now' : 'Before'} finished`;
+    const note = word(d.raceNote, `here when ${before > now ? nowName : beforeName} finished`);
     ctx.font = type.body(500, 36 * type.k);
     const half = ctx.measureText(note).width / 2;
     say(fc, note, Math.max(10 + half, Math.min(W - half, x)), lane + 90, ctx.font, theme.muted, 'center', k);
@@ -673,7 +697,7 @@ function shrink(fc: FaceContext, d: any, t: number): void {
   if (beside >= 220) say(fc, next, x0 + to + 34, base - 30 + rise, fit(next, beside), theme.ink, 'left', shown);
   else say(fc, next, x0 + to / 2, base - to / 2 + 50 + rise, fit(next, to - 60), theme.top, 'center', shown);
   if (before !== after) {
-    const was = `was ${old}`;
+    const was = `${word(d.shrinkWas, 'was')} ${old}`;
     const k = easeOutCubic(win(t, 2.0, 0.35));
     const font = type.body(500, 40 * type.k);
     // under the line of the outline, or above it when the new square reaches up there
@@ -1133,14 +1157,25 @@ export const chart: LargeBlock = {
     { key: 'towerBefore', label: 'Before', kind: 'number', min: 0, showIf: isTowers },
     { key: 'towerAfter', label: 'After', kind: 'number', min: 0, showIf: isTowers },
     { key: 'towerUnit', label: 'Unit', kind: 'text', showIf: isTowers },
+    { key: 'towerBeforeName', label: 'Before label', kind: 'text', placeholder: 'Before', showIf: isTowers },
+    { key: 'towerAfterName', label: 'After label', kind: 'text', placeholder: 'After', showIf: isTowers },
     { key: 'daysBefore', label: 'Days before', kind: 'number', min: 0, max: MONTH, showIf: isDays },
     { key: 'daysNow', label: 'Days now', kind: 'number', min: 0, max: MONTH, showIf: isDays, hint: `Up to ${MONTH} days fit.` },
     { key: 'daysLabel', label: 'What it means', kind: 'text', showIf: isDays },
+    { key: 'dayWord', label: 'One day', kind: 'text', placeholder: 'day', showIf: isDays },
+    { key: 'daysWord', label: 'Several days', kind: 'text', placeholder: 'days', showIf: isDays },
+    { key: 'daysWas', label: 'Before line', kind: 'text', placeholder: 'it used to take', showIf: isDays },
     funnelStages,
     { key: 'funnelResult', label: 'They…', kind: 'text', showIf: isFunnel, hint: `${MIN_STAGES} to ${MAX_STAGES} steps.` },
     receiptItems,
+    { key: 'receiptWord', label: 'Count label', kind: 'text', placeholder: 'Steps', showIf: isReceipt },
+    { key: 'receiptWas', label: 'Old count word', kind: 'text', placeholder: 'was', showIf: isReceipt },
     pair('race', 'Race', { key: 'now', label: 'Now' }, isRace),
+    { key: 'raceBeforeName', label: 'Before label', kind: 'text', placeholder: 'Before', showIf: isRace },
+    { key: 'raceNowName', label: 'Now label', kind: 'text', placeholder: 'Now', showIf: isRace },
+    { key: 'raceNote', label: 'Finish note', kind: 'text', placeholder: 'here when Now finished', showIf: isRace },
     pair('shrink', 'Shrink', { key: 'after', label: 'After' }, isShrink),
+    { key: 'shrinkWas', label: 'Old size word', kind: 'text', placeholder: 'was', showIf: isShrink },
     curvePoints,
     { key: 'curveUnit', label: 'Unit', kind: 'text', placeholder: '$, %, k…', showIf: isCurve },
     {

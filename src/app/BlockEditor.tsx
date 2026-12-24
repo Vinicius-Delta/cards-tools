@@ -10,11 +10,22 @@ import { Popover, usePopover } from './Popover';
 /** The drag data type of a block, from the list or from its place in the card. */
 const MIME = 'application/x-cards-block';
 
+export function CutNote(): React.JSX.Element {
+  return (
+    <p className="cutnote" role="status">
+      Too long: the card cuts the end of this headline.
+    </p>
+  );
+}
+
 export function BlockEditor({
   card,
   data,
   mut,
+  cut,
 }: {
+  /** The headline is too long for the card. */
+  cut?: boolean;
   card: ProjectCard;
   data: Record<string, unknown>;
   mut: (fn: (c: ProjectCard) => void, key?: string) => void;
@@ -105,6 +116,7 @@ export function BlockEditor({
             </button>
           </div>
           <Fields fields={BLOCKS[kind].fields} data={data} onChange={(key, v, k) => mut((c) => (c.data[key] = v), k)} />
+          {kind === 'title' && cut ? <CutNote /> : null}
         </section>
       ))}
 

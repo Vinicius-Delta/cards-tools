@@ -24,6 +24,7 @@ export interface FaceInput {
   theme: FaceTheme;
   fonts: Fonts;
   brand: string;
+  footer: string;
   index: number;
   total: number;
   /** Width in pixels of the picture (in the card's shape); thumbnail size when absent. */
@@ -55,7 +56,7 @@ async function render(i: FaceInput): Promise<Picture> {
   // no await from here on: the full-size canvas is shared by every thumbnail
   const face = (faces[i.format] ??= makeFaceCanvas(i.format));
   face.ctx.reset();
-  type.draw({ ctx: face.ctx, w: size.w, h: size.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, index: i.index, total: i.total }, data, prepared, type.duration(data));
+  type.draw({ ctx: face.ctx, w: size.w, h: size.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, footer: i.footer, index: i.index, total: i.total }, data, prepared, type.duration(data));
   // the peeling sticker is a separate object in the video: it is not on the picture
   const w = i.width ?? sizeOf(i.format).w;
   const h = Math.round((w * size.h) / size.w);
@@ -162,6 +163,7 @@ export function cardFace(project: Project, id: string, urlOf: (asset: string) =>
     theme: spec.theme,
     fonts: project.fonts,
     brand: project.header.brand,
+    footer: project.header.footer,
     index: at < 0 ? position : at,
     total: at < 0 ? project.cards.length : shown.length,
   };

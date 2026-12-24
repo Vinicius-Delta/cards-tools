@@ -1,9 +1,10 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
 import type { Format } from '../engine/types';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
-import { BlockEditor } from './BlockEditor';
+import { BlockEditor, CutNote } from './BlockEditor';
+import { cardHeadlineCut } from './headline';
 import { Fields, LineInput, Section } from './Fields';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
@@ -82,6 +83,14 @@ export function CardContent({
   const set = (key: string, v: unknown, k?: string): void => mut((c) => (c.data[key] = v), k);
   const shown = shownCards(project);
   const place = shown.findIndex((c) => c.id === card.id);
+  // text is measured with the card's fonts, so it is measured again once they arrive
+  const [, setLoaded] = useState(0);
+  useEffect(() => {
+    const again = (): void => setLoaded((n) => n + 1);
+    document.fonts.addEventListener('loadingdone', again);
+    return () => document.fonts.removeEventListener('loadingdone', again);
+  }, []);
+  const cut = cardHeadlineCut(project, card);
   return (
     <div className="inspector-body">
       <div className="cardhead">
@@ -108,11 +117,12 @@ export function CardContent({
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
             <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
           </CardColorContext.Provider>
+          {cut ? <CutNote /> : null}
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
         </section>
       ) : (
         <TileThemeContext.Provider value={project.theme.palettes[card.palette]}>
-          <BlockEditor card={card} data={data} mut={mut} />
+          <BlockEditor card={card} data={data} mut={mut} cut={cut} />
         </TileThemeContext.Provider>
       )}
       <Section title="Caption">

@@ -143,7 +143,7 @@ export function blankProject(): Project {
     format: '9:16',
     theme: structuredClone(EDITORIAL_THEME),
     fonts: { ...DEFAULT_FONTS },
-    header: { brand: 'my.project', suffix: String(new Date().getFullYear()) },
+    header: { brand: 'my.project', suffix: String(new Date().getFullYear()), footer: 'case study' },
     intro: { kicker: 'Case study', headline: 'My project, in a few cards.' },
     outro: { headline: 'My project, in a few cards.', lead: 'See the whole project', url: 'example.com', hold: CLOSING_HOLD },
     cards: [],
@@ -280,6 +280,13 @@ function commonTransition(cards: unknown[]): TransitionKind {
 const FILLED_ACCENTS = ['#7a5c8e', '#d8668a'];
 
 /** Validates parsed JSON and fills gaps; throws a readable error for anything unusable. */
+function parseHeader(json: unknown, base: Project['header']): Project['header'] {
+  if (!isObj(json)) return base;
+  const out = { ...base, ...(json as object) };
+  if (typeof out.footer !== 'string') out.footer = base.footer;
+  return out;
+}
+
 export function parseProject(json: unknown): Project {
   if (!isObj(json)) throw new Error('project.json is not an object');
   if (json.version !== 1 && json.version !== 2) throw new Error(`Unsupported project version: ${String(json.version)}`);
@@ -325,7 +332,7 @@ export function parseProject(json: unknown): Project {
     format: json.format === '16:9' ? '16:9' : '9:16',
     theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },
     fonts: parseFonts(json.fonts),
-    header: isObj(json.header) ? { ...base.header, ...(json.header as object) } : base.header,
+    header: parseHeader(json.header, base.header),
     intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hold: seconds(json.intro.hold), hidden: json.intro.hidden === true } : base.intro,
     outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hold: seconds(json.outro.hold) ?? base.outro.hold, hidden: json.outro.hidden === true } : base.outro,
     cards,

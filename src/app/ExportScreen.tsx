@@ -13,9 +13,11 @@ import { mountPlayer, type Player } from '../player/player';
 import { isVideoName } from '../project/media';
 import { shownCards, toDeckSpec, type Project, type ProjectCard } from '../project/schema';
 import { GIF_LIMIT, GIF_MAX_CARDS, gifSize, sequenceSpec, type GifPlan } from './gif';
+import { examplesLeft, type Example } from './examples';
 import { FormatPicker } from './Inspector';
 import { cardSummary, type Edit } from './Panels';
 import { Preview, type PngKind } from './preview';
+import { pngNames } from './names';
 import { cardFace, faceThumb } from './thumbs';
 
 export type ExportAs = 'mp4' | 'gif' | 'png' | 'html';
@@ -66,6 +68,7 @@ export function ExportPanel({
   canExport,
   onExport,
   edit,
+  onFix,
 }: {
   project: Project;
   preview: Preview;
@@ -76,6 +79,7 @@ export function ExportPanel({
   canExport: boolean;
   onExport: () => void;
   edit: Edit;
+  onFix: (where: Example['where']) => void;
 }): React.JSX.Element {
   const duration = useSyncExternalStore(preview.subscribe, () => preview.duration);
   const { width, height } = FORMAT_SIZE[project.format];
@@ -91,10 +95,29 @@ export function ExportPanel({
   ];
   const over = choice.as === 'gif' && !!gif && gif.length > GIF_LIMIT + 0.001;
   const label = choice.as === 'png' ? `Export ${files} ${files === 1 ? 'PNG' : 'PNGs'}` : `Export ${choice.as.toUpperCase()}`;
+  const ends = choice.as === 'mp4' || choice.as === 'html' || (choice.as === 'png' && choice.pngKind === 'frame');
+  // a GIF takes only the cards picked for it
+  const taken = choice.as !== 'gif' || !gif ? undefined : gif.plan.kind === 'card' ? [gif.plan.index] : gif.plan.spec.cards.map((c, i) => c.number?.index ?? i);
+  const examples = examplesLeft(project, ends, taken);
   const ready = canExport && (choice.as !== 'gif' || (!!gif && !over));
   return (
     <div className="exportpanel">
       <div className="inspector-body">
+        {examples.length ? (
+          <div className="examples" role="status">
+            <b>{examples.length === 1 ? '1 thing is' : `${examples.length} things are`} still the example</b>
+            <ul>
+              {examples.map((x) => (
+                <li key={x.text}>
+                  <span title={x.text}>{x.text}</span>
+                  <button type="button" aria-label={`Edit ${x.text}`} onClick={() => onFix(x.where)}>
+                    Edit
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <FormatPicker project={project} edit={edit} />
         <fieldset className="exportas">
           <legend>Export as</legend>
@@ -178,9 +201,14 @@ function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: numbe
         await p.setDeck(toDeckSpec(project, urlOf));
         if (!live) return;
         const out: Shot[] = [];
-        await p.exportPngs(kind, { width: Math.round(full.width * k), height: Math.round(full.height * k) }, async (name, bytes) => {
-          out.push({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' })) });
-        });
+        await p.exportPngs(
+          kind,
+          { width: Math.round(full.width * k), height: Math.round(full.height * k) },
+          async (name, bytes) => {
+            out.push({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' })) });
+          },
+          pngNames(project),
+        );
         if (live) setShots(out);
         else out.forEach((s) => URL.revokeObjectURL(s.url));
       })().catch(() => undefined); // the main preview reports what is wrong with the deck
@@ -606,7 +634,7 @@ export function PngView({ project, urlOf, kind }: { project: Project; urlOf: Url
         {shots.map((s) => (
           <li key={s.name}>
             <img src={s.url} alt="" />
-            <small>{s.name}</small>
+            <small title={s.name}>{s.name}</small>
           </li>
         ))}
       </ul>

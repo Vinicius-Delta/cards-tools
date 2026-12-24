@@ -49,7 +49,7 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
   const { ctx, w, h, theme } = fc;
   const tall = h > w;
   const k = fc.type.k;
-  const pad = 90;
+  const pad = PAD_WORDS;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.45)';
   ctx.shadowBlur = 14;
@@ -71,13 +71,22 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
     bottom = first - 92 * k;
   }
   if (d.title) {
-    const size = (tall ? 112 : 100) * k;
-    const title = fitText(ctx, d.title, { maxW: w - pad * 2, maxLines: tall ? 3 : 2, size, minSize: 68 * k, font: (s) => fc.type.title(700, s) });
+    const title = fitTitle(fc, d.title);
     const lineH = Math.round(title.size * 1.08);
     const a = easeOutCubic(win(t, 0.25, 0.5));
     drawLines(ctx, title.lines, pad, bottom - (title.lines.length - 1) * lineH, lineH, () => a, () => (1 - a) * 36);
   }
   ctx.restore();
+}
+
+/** How far the words stay from the card's sides. */
+const PAD_WORDS = 90;
+
+/** The headline as this card sets it. */
+export function fitTitle(fc: FaceContext, text: string): ReturnType<typeof fitText> {
+  const tall = fc.h > fc.w;
+  const k = fc.type.k;
+  return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines: tall ? 3 : 2, size: (tall ? 112 : 100) * k, minSize: 68 * k, font: (s) => fc.type.title(700, s) });
 }
 
 /** One picture or video over the whole card, with the words on top of it. A fixed layout, without blocks. */

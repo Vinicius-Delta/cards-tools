@@ -62,6 +62,7 @@ export function PasteText({
             theme: spec.theme,
             fonts: project.fonts,
             brand: project.header.brand,
+            footer: project.header.footer,
             index: base + i,
             total: base + cards.length,
             width: wide ? 520 : 372,

@@ -91,7 +91,7 @@ export interface DeckSpec {
   fonts?: Fonts;
   /** The back shared by every card. */
   back: CardBack;
-  header: { brand: string; suffix: string };
+  header: { brand: string; suffix: string; footer: string };
   intro: Opening;
   cards: CardSpec[];
   outro: Closing;

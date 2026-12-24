@@ -25,6 +25,25 @@ function rounded(face: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
+/** What each picture is called, without the extension. */
+export interface PngNames {
+  opening: string;
+  cards: string[];
+  closing: string;
+}
+
+/** Lets ffmpeg finish the file; cancelling still works while it does. */
+export async function finishExport(signal?: AbortSignal): Promise<ExportResult> {
+  signal?.throwIfAborted();
+  const stop = (): void => void window.api.exportAbort();
+  signal?.addEventListener('abort', stop);
+  try {
+    return await window.api.exportEnd();
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
 /**
  * Owns the WebGL renderer and the current DeckScene, outside React. The UI calls `setDeck` whenever
  * the project changes (the old scene is disposed once the new one is ready), and reads time/playing
@@ -265,14 +284,17 @@ export class Preview {
 
   // ---- export ----------------------------------------------------------------------------------
   /** Renders every frame at the given size and streams it to ffmpeg through the main process. */
-  async exportMp4(opts: ExportOptions, onProgress?: (done: number, total: number) => void): Promise<ExportResult> {
+  async exportMp4(opts: ExportOptions, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult> {
     if (!this.deck) throw new Error('Nothing to export');
     const { width, height, fps } = opts;
     this.pause();
     let release!: () => void;
     this.idle = new Promise<void>((r) => (release = r));
     this.busy = true;
+    // one frame may be on its way to ffmpeg while the next is drawn
+    let sent: Promise<void> = Promise.resolve();
     try {
+      signal?.throwIfAborted();
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       this.deck.setSize(width, height);
@@ -289,14 +311,14 @@ export class Preview {
       const gl = this.renderer.getContext();
       const buf = new Uint8Array(width * height * 4);
       let drawn = '';
-      // one frame may be on its way to ffmpeg while the next is drawn; its bytes are copied when sent
-      let sent: Promise<void> = Promise.resolve();
+      // the bytes of a frame are copied when it is sent
       const send = async (next: () => Promise<void>): Promise<void> => {
         await sent;
         sent = next();
         sent.catch(() => {}); // the error is thrown by the next await
       };
       for (let i = 0; i < frames; i++) {
+        signal?.throwIfAborted();
         const under = covered.some((c) => i > c.first && i < c.end - 1);
         const signature = under ? drawn : this.deck.signature(i / fps);
         // a frame equal to the one before is not drawn again, only sent again
@@ -311,8 +333,10 @@ export class Preview {
       }
       await sent;
       onProgress?.(frames, frames);
-      return await window.api.exportEnd();
+      return await finishExport(signal);
     } catch (err) {
+      // the frame on its way is let through first: ffmpeg stopping under it would leave it waiting
+      await sent.catch(() => {});
       await window.api.exportAbort();
       throw err;
     } finally {
@@ -330,6 +354,7 @@ export class Preview {
     kind: PngKind,
     { width, height }: { width: number; height: number },
     write: (name: string, png: Uint8Array) => Promise<void>,
+    names: PngNames,
     onProgress?: (done: number, total: number) => void,
   ): Promise<number> {
     const deck = this.deck;
@@ -342,17 +367,16 @@ export class Preview {
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       deck.setSize(width, height);
-      const two = (n: number): string => String(n).padStart(2, '0');
       const { opening, cards, closing } = deck.rest;
       const scene = (t: number) => (): HTMLCanvasElement => {
         this.renderAt(t);
         return this.canvas;
       };
       const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawFace(i, deck.faceDuration(i)));
-      const files: [string, () => HTMLCanvasElement][] = cards.map((t, i) => [`${two(i + 1)}-card.png`, kind === 'frame' ? scene(t) : card(i)]);
+      const files: [string, () => HTMLCanvasElement][] = cards.map((t, i) => [`${names.cards[i]}.png`, kind === 'frame' ? scene(t) : card(i)]);
       if (kind === 'frame') {
-        if (opening !== null) files.unshift(['00-opening.png', scene(opening)]);
-        if (closing !== null) files.push([`${two(cards.length + 1)}-closing.png`, scene(closing)]);
+        if (opening !== null) files.unshift([`${names.opening}.png`, scene(opening)]);
+        if (closing !== null) files.push([`${names.closing}.png`, scene(closing)]);
       }
       // Pictures are encoded a few at a time, which is most of the wait, and written in order.
       let written = Promise.resolve();
