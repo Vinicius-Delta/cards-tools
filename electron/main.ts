@@ -7,6 +7,7 @@ import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import { FORMAT_SIZE, type Format } from '../src/engine/types';
 import { readProject, writeProject } from './project-io';
+import { recordPage } from './capture';
 import { addMedia, copyMedia, mediaAssumedMatrix, mediaFile, mediaHasSound, openMedia, registerMediaScheme, serveMedia } from './media';
 
 interface ExportOptions {
@@ -133,6 +134,11 @@ ipcMain.handle('project:open', async (_e, dir: string | null) => {
 });
 
 ipcMain.handle('media:add', (_e, file: string) => addMedia(file));
+
+ipcMain.handle('site:record', (e, address: string, device: string) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  return win ? recordPage(win, String(address), device === 'browser' ? 'browser' : 'phone') : null;
+});
 
 ipcMain.handle('project:last', () => {
   try {

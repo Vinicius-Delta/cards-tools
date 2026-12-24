@@ -3,6 +3,7 @@ import type { Field } from '../cards/types';
 import { isHex } from '../project/color';
 import { clockText, isVideoName, type MediaInfo } from '../project/media';
 import { defaultFor } from '../project/schema';
+import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
 import { DropZone } from './DropZone';
 
 /** What the form needs from the app: image storage. */
@@ -53,7 +54,11 @@ export function Fields({
   const one = (f: Field, bare?: boolean): React.JSX.Element => (
     <div key={f.key}>
       {f.section ? <h4 className="sec">{f.section}</h4> : null}
-      <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
+      {f.kind === 'image' && f.site ? (
+        <SiteField data={data} onChange={onChange} />
+      ) : (
+        <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
+      )}
       {f.hint ? <small className="hint">{f.hint}</small> : null}
     </div>
   );
@@ -128,6 +133,88 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
     case 'list':
       return <ListEditor field={field} value={value} onChange={onChange} path={path} bare={bare} />;
   }
+}
+
+/** A web page for the Device block: opens the window that records it, then shows what it recorded. */
+function SiteField({ data, onChange }: { data: Record<string, unknown>; onChange: (key: string, value: unknown, coalesceKey?: string) => void }): React.JSX.Element {
+  const ctx = useContext(FieldContext);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const device: SiteDevice = data.device === 'browser' ? 'browser' : 'phone';
+  const value = str(data.page);
+  const url = value ? ctx.urlOf(value) : undefined;
+  // the file is named for the screen it was recorded on
+  const other = value && !value.startsWith(`assets/site-${device}`);
+  // the card can change while the window is open
+  const latest = useRef(data);
+  latest.current = data;
+
+  const record = async (): Promise<void> => {
+    if (!window.api) return;
+    setBusy(true);
+    setNote('');
+    try {
+      const typed = str(latest.current.url);
+      const r = await window.api.recordPage(typed === 'example.com' ? '' : typed, device);
+      if (!r) return;
+      const page = await ctx.addImage(new File([r.page as BlobPart], `site-${device}.jpg`));
+      const head = r.head ? await ctx.addImage(new File([r.head as BlobPart], `site-${device}-head.png`)) : '';
+      const img = await createImageBitmap(new Blob([r.page as BlobPart]));
+      const seconds = secondsFor(img.height, SITE_SCREEN[device].out.h);
+      img.close();
+      // one undo step
+      const key = `site:${page}`;
+      onChange('page', page, key);
+      onChange('pageHead', head, key);
+      onChange('pageView', r.still || r.short ? 'still' : 'scroll', key);
+      onChange('pageSeconds', seconds, key);
+      if (!pageUrl(typed) || typed === 'example.com') onChange('url', shownAddress(r.url), key);
+      if (r.short && !r.still) setNote('This page has nothing to scroll, so it shows as a still.');
+    } catch (err) {
+      setNote(`Could not record: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = (label: string): React.JSX.Element => (
+    <button type="button" disabled={busy || !window.api} title={window.api ? undefined : 'Needs the desktop app'} onClick={() => void record()}>
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div className="row">
+        <span />
+        <span>{open(busy ? 'Recording window open…' : 'Open page…')}</span>
+      </div>
+      {value ? (
+        <>
+          <div className={`sitepreview ${value.startsWith('assets/site-phone') ? 'phone' : ''}`}>
+            {url ? <img src={url} alt="The recorded page" /> : <em className="missing">missing: {value}</em>}
+          </div>
+          <div className="sitebar">
+            <small>{data.pageView === 'still' ? 'Still' : `Scroll · ${Number(data.pageSeconds) || 4} s`}</small>
+            {open('Record again')}
+            <button
+              type="button"
+              onClick={() => {
+                onChange('page', '', 'site:remove');
+                onChange('pageHead', '', 'site:remove');
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </>
+      ) : null}
+      {note || other || !value ? (
+        <small className="hint" role="status">
+          {note || (other ? `Recorded on the ${device === 'phone' ? 'browser' : 'phone'} screen. Record again for this one.` : 'Open the page, accept cookies or sign in, then record it.')}
+        </small>
+      ) : null}
+    </>
+  );
 }
 
 /** The input for a text or number field. */

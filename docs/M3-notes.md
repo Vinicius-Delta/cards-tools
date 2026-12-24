@@ -147,3 +147,10 @@ format are both wide or both tall, else it shows the whole picture over a blurre
 force it. Videos stay on disk (served to the page as `media://asset/<file>`, copied into `assets/`
 on save); one the page cannot play, such as HEVC, is converted on the way in. In the export, ffmpeg
 lays the video over the app's frames and mixes in the sound.
+
+## Web page in the device block
+
+- `Screen: Website` opens a second window (`electron/capture.ts`) with the page in its own sandboxed session (`persist:capture`: no preload, every permission refused, no downloads). Cookies and sign-ins stay there, on that computer.
+- It is not a screen recording. The page is photographed screen by screen into one tall picture, plus its fixed header; the card scrolls that itself. So it is sharp and the same on every export, and animations on the page come out still.
+- Fixed things other than a top header (chat bubbles, small banners) are left out of the picture. A page that scrolls inside its own box instead of the window gives one screen.
+- The phone is drawn whole, under a status bar, so the end of the page is in view.

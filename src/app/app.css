@@ -191,6 +191,12 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .dropzone .bar { display: flex; align-items: center; gap: 6px; }
 .dropzone .bar small { margin-right: auto; line-height: 1.3; }
 .hint { display: block; margin: 2px 0 6px; font-size: 12px; }
+.sitepreview { margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #101113; }
+.sitepreview img { display: block; width: 100%; aspect-ratio: 1040 / 608; object-fit: cover; object-position: top; }
+.sitepreview.phone img { width: auto; height: 220px; aspect-ratio: 528 / 1044; margin: 0 auto; }
+.sitepreview .missing { display: block; padding: 12px; }
+.sitebar { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.sitebar small { margin-right: auto; }
 
 .sec { margin: 16px 0 6px; font-size: 13px; font-weight: 600; }
 .columns { display: grid; gap: 6px; }

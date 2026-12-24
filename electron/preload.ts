@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   exportRepeat: () => ipcRenderer.invoke('export:repeat'),
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   addMedia: (path: string) => ipcRenderer.invoke('media:add', path),
+  recordPage: (address: string, device: string) => ipcRenderer.invoke('site:record', address, device),
   exportEnd: () => ipcRenderer.invoke('export:end'),
   openProject: (dir: string | null) => ipcRenderer.invoke('project:open', dir),
   lastProject: () => ipcRenderer.invoke('project:last'),

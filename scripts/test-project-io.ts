@@ -13,6 +13,7 @@ import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
 import { changeLabel, funnelRows, funnelShare, stepsOf } from '../src/cards/blocks/chart';
 import { clockText, fitOf } from '../src/project/media';
+import { pageUrl, secondsFor, shownAddress } from '../src/project/site';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
@@ -350,6 +351,20 @@ assert.deepEqual(
 const charted = parseProject({ version: 2, cards: [{ type: 'chart', data: { chartView: 'pie', towerBefore: 'x', towerAfter: 9 } }] }).cards[0];
 assert.deepEqual(charted.blocks, ['title', 'chart']);
 assert.deepEqual([charted.data.chartView, charted.data.towerBefore, charted.data.towerAfter], ['dots', 12, 9]);
+
+// ---- web pages in the device block ---------------------------------------------------------
+assert.deepEqual(
+  [pageUrl('example.com/a'), pageUrl(' localhost:3000 '), pageUrl('http://x.dev'), pageUrl(''), pageUrl('file:///etc/passwd'), pageUrl('javascript://x')],
+  ['https://example.com/a', 'http://localhost:3000/', 'http://x.dev/', null, null, null],
+);
+assert.equal(shownAddress('https://www.example.com/pricing/?token=1#x'), 'example.com/pricing');
+assert.equal(shownAddress('https://example.com/reset/0123456789abcdef0123456789'), 'example.com', 'a long path stays out');
+assert.deepEqual([secondsFor(100, 100), secondsFor(500, 100), secondsFor(9000, 100)], [3, 6, 10]);
+const shots = parseProject({ version: 2, cards: [{ type: 'device-mock', data: { images: ['assets/a.png'] } }] }).cards[0];
+assert.deepEqual([shots.data.source, shots.data.page, shots.data.pageSeconds], ['shots', '', 4], 'an older card keeps its screenshots');
+const site = { ...shots, data: { ...shots.data, source: 'site', page: 'assets/site-phone-1.jpg', pageHead: 'assets/site-phone-head-2.png' } };
+assert.deepEqual([...usedAssets({ ...blankProject(), cards: [site] })].sort(), ['assets/a.png', 'assets/site-phone-1.jpg', 'assets/site-phone-head-2.png']);
+assert.ok(retype(site, 'statement').hidden.includes('Website recording'));
 
 console.log('project io + schema + retype + timeline + theme: ok');
 } finally {

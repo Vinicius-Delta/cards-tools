@@ -1,4 +1,5 @@
 import type { MediaInfo } from '../project/media';
+import type { SiteCapture, SiteDevice } from '../project/site';
 
 export interface ExportOptions {
   out: string;
@@ -69,6 +70,8 @@ export interface CardsApi {
   pathForFile(file: File): string;
   /** Takes in a video from disk, converting it if the app cannot play it as it is. */
   addMedia(path: string): Promise<MediaInfo>;
+  /** Opens the "Record page" window; null if it was closed without a recording. */
+  recordPage(address: string, device: SiteDevice): Promise<SiteCapture | null>;
   exportEnd(): Promise<ExportResult>;
   /** Opens a project folder (a dialog when `dir` is null); null if cancelled. */
   openProject(dir: string | null): Promise<OpenedProject | null>;

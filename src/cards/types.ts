@@ -25,8 +25,8 @@ export interface FaceContext {
 export type Field = FieldLayout &
   (
     | { key: string; label: string; kind: 'text' | 'multiline' | 'color' }
-    /** `video`: a video file may go here too. */
-    | { key: string; label: string; kind: 'image'; video?: boolean }
+    /** `video`: a video file may go here too. `site`: it is recorded from a web page, not picked. */
+    | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean }
     /** `emptyValue`: the stored number that an empty box stands for. */
     | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number }
     /** `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`. */

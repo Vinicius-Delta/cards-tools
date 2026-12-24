@@ -2,12 +2,16 @@ import { clamp01, drawCover, easeInOutCubic, easeOutCubic, ellipsize, placeholde
 import type { FaceContext } from '../types';
 import type { LargeBlock } from './types';
 import { frameOf, loadPicture, type Picture } from '../picture';
+import { SITE_SCREEN, SITE_SECONDS } from '../../project/site';
 
 type Device = 'phone' | 'browser';
 
 const IMAGE_START = 0.9;
 const IMAGE_HOLD = 1.5;
 const IMAGE_FADE = 0.4;
+
+/** Room above a recorded page on the phone, so that the island covers none of it. */
+const STATUS = 1160 - 16 * 2 - SITE_SCREEN.phone.out.h;
 
 const PHONE = { w: 560, h: 1160, bezel: 16, r: 84 };
 const BROWSER = { w: 1040, h: 680, bar: 72, r: 30 };
@@ -18,14 +22,40 @@ function screenSize(device: Device): { w: number; h: number } {
     : { w: BROWSER.w, h: BROWSER.h - BROWSER.bar };
 }
 
-/** Screenshots, still or animated, inside a phone or browser frame. */
+/** A recorded web page: the whole of it, and its header if that stays on top. */
+interface Site {
+  page: Picture;
+  head: Picture | null;
+}
+
+const isSite = (d: Record<string, any>): boolean => d.source === 'site';
+const recorded = (d: Record<string, any>): boolean => isSite(d) && !!d.page;
+const secondsOf = (d: Record<string, any>): number =>
+  Math.min(SITE_SECONDS.max, Math.max(SITE_SECONDS.min, Number(d.pageSeconds) || SITE_SECONDS.fallback));
+
+/** Screenshots or a recorded web page, inside a phone or browser frame. */
 export const device: LargeBlock = {
   kind: 'device',
   label: 'Device',
   large: true,
   fields: [
     { key: 'device', label: 'Device', kind: 'select', options: ['phone', 'browser'], optionLabels: ['Phone', 'Browser'], segmented: true },
-    { key: 'url', label: 'Address', kind: 'text', showIf: (d) => d.device === 'browser' },
+    { key: 'source', label: 'Screen', kind: 'select', options: ['shots', 'site'], optionLabels: ['Screenshots', 'Website'], segmented: true },
+    { key: 'url', label: 'Address', kind: 'text', showIf: (d) => d.device === 'browser' || d.source === 'site' },
+    { key: 'page', label: 'Recording', kind: 'image', site: true, showIf: isSite },
+    // kept with the recording, never edited by hand
+    { key: 'pageHead', label: 'Header', kind: 'image', showIf: () => false },
+    { key: 'pageView', label: 'Show', kind: 'select', options: ['scroll', 'still'], optionLabels: ['Scroll', 'Still'], segmented: true, showIf: recorded },
+    {
+      key: 'pageSeconds',
+      label: 'Seconds',
+      kind: 'number',
+      min: SITE_SECONDS.min,
+      max: SITE_SECONDS.max,
+      step: 1,
+      hint: 'The page is recorded once and kept in the project. The video does not load it again.',
+      showIf: (d) => recorded(d) && d.pageView !== 'still',
+    },
     {
       key: 'images',
       label: 'Screenshots',
@@ -33,28 +63,38 @@ export const device: LargeBlock = {
       itemLabel: 'Screenshot',
       hint: 'Without one, the card shows a sample screen.',
       item: { key: '', label: 'Image', kind: 'image' },
+      showIf: (d) => d.source !== 'site',
     },
   ],
-  defaults: { device: 'phone', images: [], url: 'example.com' },
+  defaults: { device: 'phone', source: 'shots', images: [], url: 'example.com', page: '', pageHead: '', pageView: 'scroll', pageSeconds: SITE_SECONDS.fallback },
   duration: (d) => {
+    if (recorded(d)) return d.pageView === 'still' ? 2.7 : IMAGE_START + secondsOf(d) + 0.6;
     const n = d.images.filter(Boolean).length;
     return n > 1 ? IMAGE_START + IMAGE_HOLD * n : 2.7;
   },
-  async prepare(d, fc): Promise<Picture[]> {
+  async prepare(d, fc): Promise<Picture[] | Site> {
+    if (recorded(d)) {
+      const [page, head] = await Promise.allSettled([loadPicture(d.page), d.pageHead ? loadPicture(d.pageHead) : Promise.reject()]);
+      if (page.status === 'fulfilled') return { page: page.value, head: head.status === 'fulfilled' ? head.value : null };
+    }
     // Empty slots are ignored; an image that fails to load (moved/missing file) is skipped, not fatal.
-    const loaded = (await Promise.allSettled(d.images.filter(Boolean).map((src: string) => loadPicture(src))))
+    const images: string[] = isSite(d) ? [] : d.images.filter(Boolean);
+    const loaded = (await Promise.allSettled(images.map((src) => loadPicture(src))))
       .filter((r): r is PromiseFulfilledResult<Picture> => r.status === 'fulfilled')
       .map((r) => r.value);
     if (loaded.length) return loaded;
     const s = screenSize(d.device);
     return [placeholderScreen(s.w, Math.round(s.h * 1.3), fc.theme, 7)];
   },
-  top: (d, landscape) => (landscape ? (d.device === 'browser' ? 340 : 200) : d.device === 'browser' ? 800 : 820),
+  // a phone with a web page is shown whole, so it starts higher than one that runs off the card
+  top: (d, landscape) => (landscape ? (d.device === 'browser' ? 340 : 200) : d.device === 'browser' ? 800 : isSite(d) ? 420 : 820),
   draw(fc, d, prep, t, box) {
     const { ctx } = fc;
-    const screens = prep as Picture[];
+    const prepared = prep as Picture[] | Site;
     const frame = d.device === 'browser' ? BROWSER : PHONE;
-    const s = Math.min(1, box.w / frame.w);
+    // the end of the page has to be in view
+    const whole = isSite(d) && d.device !== 'browser' ? Math.max(0.55, (box.h - 30) / frame.h) : 1;
+    const s = Math.min(whole, box.w / frame.w);
     const rise = easeOutCubic(win(t, 0.1, 0.9));
     ctx.save();
     if (!box.bleed) {
@@ -66,11 +106,41 @@ export const device: LargeBlock = {
     ctx.globalAlpha = clamp01(rise * 3);
     ctx.translate(box.x + (box.w - frame.w * s) / 2, box.y + (1 - rise) * 240);
     ctx.scale(s, s);
-    if (d.device === 'browser') drawBrowser(fc, d.url, screens, t);
-    else drawPhone(fc, screens, t);
+    const paint: Paint = Array.isArray(prepared)
+      ? (x, y, w, h) => drawScreens(ctx, prepared, x, y, w, h, t, fc.clock)
+      : (x, y, w, h) => {
+          const progress = d.pageView === 'still' ? 0 : easeInOutCubic(win(t, IMAGE_START, secondsOf(d)));
+          drawSite(ctx, prepared, x, y, w, h, d.device === 'browser' ? 0 : STATUS, progress);
+        };
+    if (d.device === 'browser') drawBrowser(fc, d.url, paint);
+    else drawPhone(fc, paint);
     ctx.restore();
   },
 };
+
+type Paint = (x: number, y: number, w: number, h: number) => void;
+
+/** The page scrolled `progress` of the way down, under `status` pixels of phone status bar. */
+function drawSite(ctx: CanvasRenderingContext2D, site: Site, x: number, y: number, w: number, h: number, status: number, progress: number): void {
+  const page = frameOf(site.page);
+  const head = site.head ? frameOf(site.head) : null;
+  const k = w / page.width;
+  const room = h - status;
+  if (status) {
+    // the status bar takes the color of the top edge of the page
+    const top = head ?? page;
+    ctx.drawImage(top, 0, 0, top.width, 2, x, y, w, status + 1);
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y + status, w, room);
+  ctx.clip();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x, y + status, w, room);
+  ctx.drawImage(page, x, y + status - progress * Math.max(0, page.height * k - room), w, page.height * k);
+  if (head) ctx.drawImage(head, x, y + status, w, head.height * (w / head.width));
+  ctx.restore();
+}
 
 /** Which screenshot is showing at local time t, with crossfade and vertical pan. */
 function drawScreens(
@@ -102,7 +172,7 @@ function drawScreens(
 }
 
 /** The phone with its top left corner at (0, 0). */
-function drawPhone(fc: FaceContext, screens: Picture[], t: number): void {
+function drawPhone(fc: FaceContext, paint: Paint): void {
   const { ctx } = fc;
   const x = 0;
   const y = 0;
@@ -125,7 +195,7 @@ function drawPhone(fc: FaceContext, screens: Picture[], t: number): void {
   ctx.save();
   roundRect(ctx, sx, sy, s.w, s.h, PHONE.r - PHONE.bezel);
   ctx.clip();
-  drawScreens(ctx, screens, sx, sy, s.w, s.h, t, fc.clock);
+  paint(sx, sy, s.w, s.h);
   ctx.restore();
 
   roundRect(ctx, x + PHONE.w / 2 - 78, sy + 20, 156, 46, 23);
@@ -139,7 +209,7 @@ function drawPhone(fc: FaceContext, screens: Picture[], t: number): void {
 }
 
 /** The browser window with its top left corner at (0, 0). */
-function drawBrowser(fc: FaceContext, url: string, screens: Picture[], t: number): void {
+function drawBrowser(fc: FaceContext, url: string, paint: Paint): void {
   const { ctx } = fc;
   const x = 0;
   const y = 0;
@@ -179,6 +249,6 @@ function drawBrowser(fc: FaceContext, url: string, screens: Picture[], t: number
   ctx.beginPath();
   ctx.roundRect(x, y + BROWSER.bar, s.w, s.h, [0, 0, BROWSER.r, BROWSER.r]);
   ctx.clip();
-  drawScreens(ctx, screens, x, y + BROWSER.bar, s.w, s.h, t, fc.clock);
+  paint(x, y + BROWSER.bar, s.w, s.h);
   ctx.restore();
 }

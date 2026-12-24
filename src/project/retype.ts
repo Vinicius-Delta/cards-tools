@@ -208,7 +208,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
 }
 
 /** A field as the confirmation window names it. */
-const NAMES: Record<string, string> = { image: 'Image', checks: 'Checklist items', images: 'Screenshots', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
+const NAMES: Record<string, string> = { image: 'Image', checks: 'Checklist items', images: 'Screenshots', page: 'Website recording', pageHead: 'Website recording', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
 
 function describe(f: Field, v: unknown): string {
   const name = NAMES[f.key] ?? f.block ?? f.label.replace(/ \(.*\)$/, '');
