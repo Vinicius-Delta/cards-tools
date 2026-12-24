@@ -14,6 +14,7 @@ import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
+import { DeckName } from './DeckName';
 import { DoneCheck, GridIcon, PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
 import { leaveList } from './motion';
 import { CardContent, Design, EndContent, Tabs, type Tab } from './Inspector';
@@ -608,21 +609,27 @@ export function App(): React.JSX.Element {
     <FieldContext.Provider value={fieldCtx}>
       <div className={onExportScreen ? 'app exporting-view' : gridOn ? 'app grid-view' : 'app'}>
         <header className="topbar" inert={!!exporting}>
-          <div className="title">
-            <b>cards</b>
-            {dirty ? <i title="Unsaved changes">●</i> : null}
-          </div>
-          <div className="actions">
-            <NewMenu onBlank={() => void newProject()} onTemplates={() => setTemplates(true)} />
-            <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project (Ctrl+O)' : 'Needs the desktop app'}>
-              Open…
-            </button>
-            <button onClick={() => void saveProject(false)} disabled={!hasApi} title={hasApi ? 'Save (Ctrl+S)' : 'Needs the desktop app'}>
-              Save
-            </button>
-            <button onClick={() => void saveProject(true)} disabled={!hasApi} title="Save as a new file (Ctrl+Shift+S)">
-              Save as…
-            </button>
+          <div className="lead">
+            <div className="title">
+              <b>cards</b>
+              <span className="sep" aria-hidden="true">
+                ·
+              </span>
+              <DeckName value={project.name} snapshot={project} onChange={(v) => edit((d) => (d.name = v), 'name')} onRevert={hist.restore} />
+              {dirty ? <i title="Unsaved changes">●</i> : null}
+            </div>
+            <div className="actions">
+              <NewMenu onBlank={() => void newProject()} onTemplates={() => setTemplates(true)} />
+              <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project (Ctrl+O)' : 'Needs the desktop app'}>
+                Open…
+              </button>
+              <button onClick={() => void saveProject(false)} disabled={!hasApi} title={hasApi ? 'Save (Ctrl+S)' : 'Needs the desktop app'}>
+                Save
+              </button>
+              <button onClick={() => void saveProject(true)} disabled={!hasApi} title="Save as a new file (Ctrl+Shift+S)">
+                Save as…
+              </button>
+            </div>
           </div>
           <div className="history">
             <button className="icon" onClick={hist.undo} disabled={!hist.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
@@ -632,12 +639,14 @@ export function App(): React.JSX.Element {
               <RedoIcon />
             </button>
           </div>
-          <div className={`status ${status?.kind ?? ''}`} title={status?.text}>
-            {status?.text ?? (dir ? dir : 'Unsaved project')}
+          <div className="end">
+            <div className={`status ${status?.kind ?? ''}`} title={status?.text}>
+              {status?.text ?? (dir ? dir : 'Unsaved project')}
+            </div>
+            <button className="primary" onClick={() => setTab('export')} title="Export options">
+              Export
+            </button>
           </div>
-          <button className="primary" onClick={() => setTab('export')} title="Export options">
-            Export
-          </button>
         </header>
 
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>

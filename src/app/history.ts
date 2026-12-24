@@ -55,5 +55,14 @@ export function useHistory<T>(initial: T | (() => T)) {
     );
   }, []);
 
-  return { value: h.present, canUndo: h.past.length > 0, canRedo: h.future.length > 0, edit, replace, undo, redo };
+  /** Goes back to `before`, forgetting every step taken since (Esc in a field that edits as you type). */
+  const restore = useCallback((before: T) => {
+    last.current = null;
+    setH((cur) => {
+      const at = cur.past.lastIndexOf(before);
+      return at < 0 ? cur : { past: cur.past.slice(0, at), present: before, future: [] };
+    });
+  }, []);
+
+  return { value: h.present, canUndo: h.past.length > 0, canRedo: h.future.length > 0, edit, replace, undo, redo, restore };
 }

@@ -77,10 +77,6 @@ export function DeckList({
   return (
     <div className="decklist">
       <div className="deckfields">
-        <label>
-          <span>Deck name</span>
-          <LineInput className="deckname" value={project.name} onChange={(v) => edit((d) => (d.name = v), 'name')} />
-        </label>
         <div role="group" aria-label="Video header">
           <span>Video header</span>
           <div className="headerfields">
