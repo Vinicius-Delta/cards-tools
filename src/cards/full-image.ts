@@ -62,7 +62,7 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
   let bottom = h - (tall ? 120 : 96);
   if (d.body) {
     const lineH = 64 * k;
-    const body = fitText(ctx, d.body, { maxW: w - pad * 2, maxLines: tall ? 4 : 3, size: 46 * k, minSize: 46 * k, font: (s) => fc.type.body(500, s) });
+    const body = fitBody(fc, d.body);
     const first = bottom - (body.lines.length - 1) * lineH;
     const a = easeOutCubic(win(t, 0.45, 0.5));
     ctx.globalAlpha = 0.9;
@@ -87,6 +87,12 @@ export function fitTitle(fc: FaceContext, text: string): ReturnType<typeof fitTe
   const tall = fc.h > fc.w;
   const k = fc.type.k;
   return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines: tall ? 3 : 2, size: (tall ? 112 : 100) * k, minSize: 68 * k, font: (s) => fc.type.title(700, s) });
+}
+
+/** The text under it. */
+export function fitBody(fc: FaceContext, text: string): ReturnType<typeof fitText> {
+  const k = fc.type.k;
+  return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines: fc.h > fc.w ? 4 : 3, size: 46 * k, minSize: 46 * k, font: (s) => fc.type.body(500, s) });
 }
 
 /** One picture or video over the whole card, with the words on top of it. A fixed layout, without blocks. */

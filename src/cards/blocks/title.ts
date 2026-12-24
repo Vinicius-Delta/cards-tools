@@ -51,7 +51,7 @@ export const title = (size: number, lines?: number, stretch = false): SmallBlock
         break;
       }
     }
-    if (fit.cut && fc.report) fc.report.cut = true;
+    if (fit.cut && fc.report) fc.report.title = true;
     ctx.font = fc.type.title(700, fit.size);
     const first = fit.first;
     const a = easeOutCubic(win(t, 0.0, 0.5));

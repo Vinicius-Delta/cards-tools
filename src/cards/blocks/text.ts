@@ -18,6 +18,7 @@ export const text: SmallBlock = {
     ctx.fillStyle = theme.muted;
     const maxLines = Math.max(1, Math.floor((col.bottom - baseline) / lineH));
     const body = fitText(ctx, d.body, { maxW: col.w, maxLines, size: 50 * k, minSize: 50 * k, font: (s) => fc.type.body(400, s) });
+    if (body.cut && fc.report) fc.report.body = true;
     const a = easeOutCubic(win(t, 0.3, 0.5));
     drawLines(ctx, body.lines, col.x, baseline, lineH, () => a, () => (1 - a) * 24);
     return baseline + (body.lines.length - 1) * lineH + 20;

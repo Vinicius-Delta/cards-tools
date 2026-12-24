@@ -42,11 +42,16 @@ export function Section({ title, children }: { title: string; children: React.Re
  * The editor for a card's data. Fields appear in the card type's order, with its section headings;
  * neighbours that share a `block` go under one title.
  */
+/** What the counter under a text field shows; `limit` is absent while it is being worked out. */
+export type Meters = Record<string, { limit?: number; cut: boolean }>;
+
 export function Fields({
   fields,
   data,
   onChange,
+  meters,
 }: {
+  meters?: Meters;
   fields: Field[];
   data: Record<string, unknown>;
   onChange: (key: string, value: unknown, coalesceKey?: string) => void;
@@ -61,7 +66,7 @@ export function Fields({
   }
   const hint = (f: Field): string | undefined => (typeof f.hint === 'function' ? f.hint(data) : f.hint);
   const one = (f: Field, bare?: boolean): React.JSX.Element => (
-    <div key={f.key}>
+    <div key={f.key} className={meters?.[f.key]?.cut ? 'fieldcut' : undefined}>
       {f.section ? <h4 className="sec">{f.section}</h4> : null}
       {f.kind === 'image' && f.site ? (
         <SiteField data={data} onChange={onChange} />
@@ -70,6 +75,7 @@ export function Fields({
       ) : (
         <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
       )}
+      {meters?.[f.key] ? <Meter length={[...String(data[f.key] ?? '')].length} {...meters[f.key]} /> : null}
       {hint(f) ? <small className="hint">{hint(f)}</small> : null}
     </div>
   );
@@ -85,6 +91,21 @@ export function Fields({
         ),
       )}
     </PreviewContext.Provider>
+  );
+}
+
+/** "34 / 45": the length typed and the length that is safe on this card. */
+function Meter({ length, limit, cut }: { length: number; limit?: number; cut: boolean }): React.JSX.Element {
+  const over = !cut && limit !== undefined && length > limit;
+  return (
+    <div className={`meter ${cut ? 'cut' : over ? 'over' : ''}`}>
+      <span role="status">{cut ? 'Too long: the card cuts the end' : over ? 'Above the safe length' : ''}</span>
+      {limit === undefined ? null : (
+        <b>
+          {length} / {limit}
+        </b>
+      )}
+    </div>
   );
 }
 

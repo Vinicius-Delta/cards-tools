@@ -10,7 +10,7 @@ import { BLOCKS, isLarge } from './blocks';
 import { title, titleSize } from './blocks/title';
 import type { BlockKind, Box, Column, Flow, LargeBlock, SmallBlock } from './blocks/types';
 import { PAD, drawBase } from './kit';
-import type { CardType, FaceContext, Field, StickerSpec } from './types';
+import type { CardType, Cuts, FaceContext, Field, StickerSpec } from './types';
 
 export type Data = Record<string, any>;
 type Prepared = Partial<Record<BlockKind, unknown>>;
@@ -113,11 +113,11 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
   return { box, large, split };
 }
 
-/** Whether this card's headline is too long for it and loses its end. */
-export function headlineCut(fc: FaceContext, d: Data, blocks: BlockKind[]): boolean {
-  const report = { cut: false };
+/** Which of this card's texts are too long for it and lose their end. */
+export function cutTexts(fc: FaceContext, d: Data, blocks: BlockKind[]): Cuts {
+  const report: Cuts = {};
   flowBlocks({ ...measuring(fc), report }, d, LANDED, blocks);
-  return report.cut;
+  return report;
 }
 
 /** Draws a whole card face made of `blocks`, at local time `t`. */

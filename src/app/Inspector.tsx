@@ -5,9 +5,9 @@ import { VIDEO_LEAD } from '../engine/timeline';
 import type { Format } from '../engine/types';
 import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
-import { BlockEditor, CutNote } from './BlockEditor';
-import { cardHeadlineCut } from './headline';
-import { Fields, LineInput, Section } from './Fields';
+import { BlockEditor } from './BlockEditor';
+import { countedFields, cutNow, safeLength } from './limits';
+import { Fields, LineInput, Section, type Meters } from './Fields';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
@@ -67,6 +67,32 @@ const editCard = (edit: Edit, id: string) => (fn: (c: ProjectCard) => void, key?
   }, key && `${id}:${key}`);
 
 // ---- content ------------------------------------------------------------------------------------
+/** The counters of the card's headline and text. */
+function useMeters(project: Project, card: ProjectCard): Meters {
+  // text is measured with the card's fonts, so it is measured again once they arrive
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    const again = (): void => setEpoch((n) => n + 1);
+    document.fonts.addEventListener('loadingdone', again);
+    return () => document.fonts.removeEventListener('loadingdone', again);
+  }, []);
+  const keys = countedFields(card);
+  // the safe lengths take many layouts: they are worked out in a pause of the typing
+  const [limits, setLimits] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let stops: (() => void)[] = [];
+    const timer = window.setTimeout(() => {
+      stops = keys.map((k) => safeLength(project, card, k, epoch, (length) => setLimits((all) => ({ ...all, [k]: length }))));
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      stops.forEach((stop) => stop());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.format, project.fonts, card, epoch]);
+  return Object.fromEntries(keys.map((k) => [k, { limit: limits[k], cut: cutNow(project, card, k) }]));
+}
+
 export function CardContent({
   project,
   card,
@@ -88,14 +114,7 @@ export function CardContent({
   const set = (key: string, v: unknown, k?: string): void => mut((c) => (c.data[key] = v), k);
   const shown = shownCards(project);
   const place = shown.findIndex((c) => c.id === card.id);
-  // text is measured with the card's fonts, so it is measured again once they arrive
-  const [, setLoaded] = useState(0);
-  useEffect(() => {
-    const again = (): void => setLoaded((n) => n + 1);
-    document.fonts.addEventListener('loadingdone', again);
-    return () => document.fonts.removeEventListener('loadingdone', again);
-  }, []);
-  const cut = cardHeadlineCut(project, card);
+  const meters = useMeters(project, card);
   // how long the card rests when nothing is typed, as the video has it
   const video = card.type === 'full-image' && isVideoName(data.image);
   const rest = useSyncExternalStore(
@@ -131,14 +150,13 @@ export function CardContent({
         <section className="block">
           <h4>{type.label}</h4>
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
-            <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+            <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />
           </CardColorContext.Provider>
-          {cut ? <CutNote /> : null}
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
         </section>
       ) : (
         <TileThemeContext.Provider value={project.theme.palettes[card.palette]}>
-          <BlockEditor card={card} data={data} mut={mut} cut={cut} />
+          <BlockEditor card={card} data={data} mut={mut} meters={meters} />
         </TileThemeContext.Provider>
       )}
       <Section title="Caption">

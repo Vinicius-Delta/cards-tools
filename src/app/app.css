@@ -516,7 +516,13 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .examples ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .examples li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .examples li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cutnote { margin: 6px 0 0; color: var(--accent); font-size: 12px; }
+/* the counter under the headline and the text, in the inputs' column */
+.meter { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: -2px 0 6px 104px; min-height: 16px; font-size: 12px; color: var(--muted); }
+.meter b { margin-left: auto; white-space: nowrap; font-weight: 400; font-variant-numeric: tabular-nums; }
+.meter.over, .meter.cut { color: var(--accent); }
+.meter.over b, .meter.cut b { font-weight: 700; }
+.meter.cut { color: var(--danger); }
+.fieldcut textarea, .fieldcut input { border-color: var(--danger); }
 .boxactions { display: flex; justify-content: flex-end; margin-top: 10px; }
 .boxactions button { padding: 7px 14px; }
 .pnggrid li small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

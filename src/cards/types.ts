@@ -1,6 +1,12 @@
 import type { Typeface } from '../engine/fonts';
 import type { Caption, FaceTheme } from '../engine/types';
 
+/** Which of a card's texts lose their end. */
+export interface Cuts {
+  title?: boolean;
+  body?: boolean;
+}
+
 /** Everything a card face needs to draw itself at local time `t`. */
 export interface FaceContext {
   ctx: CanvasRenderingContext2D;
@@ -12,8 +18,8 @@ export interface FaceContext {
   brand: string;
   /** What the foot of each card says after the brand; empty shows the brand alone. */
   footer: string;
-  /** Set while measuring: the headline reports here that it had to be cut. */
-  report?: { cut: boolean };
+  /** Set while measuring: the headline and the text report here that they had to be cut. */
+  report?: Cuts;
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;
   total: number;

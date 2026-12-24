@@ -1,4 +1,4 @@
-import type { CardType } from './types';
+import type { CardType, FaceContext } from './types';
 import {
   PAD,
   clamp01,
@@ -144,6 +144,15 @@ function drawGlassDrop(ctx: CanvasRenderingContext2D, w: number, h: number, cx: 
   ctx.fill();
 }
 
+/** Wide cards keep the words on the left, clear of the drop. */
+const coverWidth = (fc: FaceContext): number => (fc.w > fc.h ? Math.round(fc.w * 0.58) : fc.w - PAD * 2);
+
+export const fitCoverTitle = (fc: FaceContext, text: string): ReturnType<typeof fitText> =>
+  fitText(fc.ctx, text, { maxW: coverWidth(fc), maxLines: 2, size: 164 * fc.type.k, minSize: 96 * fc.type.k, font: (s) => fc.type.display(400, s) });
+
+export const fitTagline = (fc: FaceContext, text: string): ReturnType<typeof fitText> =>
+  fitText(fc.ctx, text, { maxW: coverWidth(fc), maxLines: 3, size: 44 * fc.type.k, minSize: 44 * fc.type.k, font: (s) => fc.type.body(400, s) });
+
 /** Dark gradient hero: film grain, an approximated glass drop, name, italic title, list. */
 export const cover: CardType<CoverData> = {
   id: 'cover',
@@ -185,14 +194,14 @@ export const cover: CardType<CoverData> = {
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     // wide cards keep the text on the left, clear of the drop
-    const maxW = landscape ? Math.round(w * 0.58) : w - PAD * 2;
+    const maxW = coverWidth(fc);
     const k = fc.type.k;
-    const title = fitText(ctx, d.title, { maxW, maxLines: 2, size: 164 * k, minSize: 96 * k, font: (s) => fc.type.display(400, s) });
+    const title = fitCoverTitle(fc, d.title);
     const size = title.size;
     const lineH = Math.round(size * 1.04);
     const titleLines = title.lines;
     const items = d.items.slice(0, 4);
-    const tag = d.tagline ? fitText(ctx, d.tagline, { maxW, maxLines: 3, size: 44 * k, minSize: 44 * k, font: (s) => fc.type.body(400, s) }) : null;
+    const tag = d.tagline ? fitTagline(fc, d.tagline) : null;
     const tagLines = tag?.lines ?? [];
 
     // baselines relative to the block top (the name's baseline)
