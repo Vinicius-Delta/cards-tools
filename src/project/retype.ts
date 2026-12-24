@@ -174,7 +174,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
   // only the full image card plays a video: anywhere else it is kept, but not shown
   if (isVideoName(current.image) && toId !== 'full-image') {
     hidden.push('Video');
-    moved.add('image');
+    for (const key of ['image', 'videoIn', 'videoOut', 'videoFor']) moved.add(key);
   }
   for (const f of from.fields) {
     if (toKeys.has(f.key) || moved.has(f.key)) continue;
@@ -208,7 +208,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
 }
 
 /** A field as the confirmation window names it. */
-const NAMES: Record<string, string> = { image: 'Image', checks: 'Checklist items', images: 'Screenshots', page: 'Website recording', pageHead: 'Website recording', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
+const NAMES: Record<string, string> = { image: 'Image', checks: 'Checklist items', images: 'Screenshots', page: 'Website recording', pageHead: 'Website recording', videoIn: 'Video trim', videoOut: 'Video trim', videoFor: 'Video trim', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
 
 function describe(f: Field, v: unknown): string {
   const name = NAMES[f.key] ?? f.block ?? f.label.replace(/ \(.*\)$/, '');

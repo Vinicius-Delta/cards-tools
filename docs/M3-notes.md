@@ -154,3 +154,9 @@ lays the video over the app's frames and mixes in the sound.
 - It is not a screen recording. The page is photographed screen by screen into one tall picture, plus its fixed header; the card scrolls that itself. So it is sharp and the same on every export, and animations on the page come out still.
 - Fixed things other than a top header (chat bubbles, small banners) are left out of the picture. A page that scrolls inside its own box instead of the window gives one screen.
 - The phone is drawn whole, under a status bar, so the end of the page is in view.
+
+## Trimming a video
+
+- A strip under the video sets the part that plays (`src/app/TrimField.tsx`): two handles, typed In and Out, Reset. The file is not changed.
+- The card keeps `videoIn`, `videoOut` (0 = the end) and `videoFor`, the file they were set on, so a video put in its place starts whole.
+- The cover is the frame at In. On export ffmpeg reads only that part (`-ss`/`-t` before the file).

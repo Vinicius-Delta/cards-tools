@@ -3,9 +3,12 @@ import { drawChrome, drawCover, drawLines, easeOutCubic, fitText, win } from './
 import type { CardType, FaceContext } from './types';
 import { frameOf, loadPicture, type Picture } from './picture';
 import { loadVideo, Video } from './video';
-import { isVideoName } from '../project/media';
+import { isVideoName, trimRequest } from '../project/media';
 
 export interface FullImageData {
+  videoIn: number;
+  videoOut: number;
+  videoFor: string;
   kicker: string;
   line: string;
   image: string;
@@ -83,6 +86,10 @@ export const fullImage: CardType<FullImageData> = {
   label: 'Full image',
   fields: [
     { key: 'image', label: 'Image or video', kind: 'image', video: true, hint: 'It fills the whole card. A video grows to full screen and plays once, with sound.' },
+    // the part of the video that plays; `videoFor` is the file the times were set on
+    { key: 'videoIn', label: 'Trim', kind: 'number', min: 0, trim: true, showIf: (d) => isVideoName(d.image) },
+    { key: 'videoOut', label: 'Out', kind: 'number', min: 0, showIf: () => false },
+    { key: 'videoFor', label: 'Trimmed file', kind: 'text', showIf: () => false },
     {
       key: 'videoFit',
       label: 'Full screen',
@@ -98,13 +105,14 @@ export const fullImage: CardType<FullImageData> = {
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
-  defaults: { kicker: '', line: '', image: '', videoFit: 'auto', title: 'Headline', body: 'One line about this picture.' },
+  defaults: { kicker: '', line: '', image: '', videoIn: 0, videoOut: 0, videoFor: '', videoFit: 'auto', title: 'Headline', body: 'One line about this picture.' },
   duration: () => 1.8,
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   async prepare(d): Promise<Picture | Video | null> {
     // a missing or broken file falls back to the sample, not to a failed render
     if (!d.image) return null;
-    return (isVideoName(d.image) ? loadVideo(d.image) : loadPicture(d.image)).catch(() => null);
+    const { from, to } = trimRequest(d);
+    return (isVideoName(d.image) ? loadVideo(d.image, from, to) : loadPicture(d.image)).catch(() => null);
   },
   draw(fc, d, prep, t) {
     const { ctx, w, h } = fc;

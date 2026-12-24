@@ -11,6 +11,8 @@ export interface ExportOptions {
 /** A video that takes the whole screen from `start` seconds of the output, for `duration` seconds. */
 export interface ExportVideo {
   asset: string;
+  /** Where in the file the part that plays starts. */
+  from: number;
   start: number;
   duration: number;
   fit: boolean;

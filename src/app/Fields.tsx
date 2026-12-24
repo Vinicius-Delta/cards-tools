@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Field } from '../cards/types';
 import { isHex } from '../project/color';
 import { clockText, isVideoName, type MediaInfo } from '../project/media';
+import { TrimField } from './TrimField';
 import { defaultFor } from '../project/schema';
 import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
 import { DropZone } from './DropZone';
@@ -14,6 +15,9 @@ export interface FieldContextValue {
   addImage(file: File): Promise<string>;
 }
 export const FieldContext = createContext<FieldContextValue>({ urlOf: () => undefined, videoInfo: () => undefined, addImage: async () => '' });
+
+/** The small player of a card's video, for the trim strip to show a moment in it. */
+const PreviewContext = createContext<React.RefObject<HTMLVideoElement | null>>({ current: null });
 
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
@@ -45,6 +49,7 @@ export function Fields({
   onChange: (key: string, value: unknown, coalesceKey?: string) => void;
 }): React.JSX.Element {
   const visible = fields.filter((f) => f.showIf?.(data) ?? true);
+  const preview = useRef<HTMLVideoElement>(null);
   const blocks: { block?: string; fields: Field[] }[] = [];
   for (const f of visible) {
     const last = blocks[blocks.length - 1];
@@ -56,6 +61,8 @@ export function Fields({
       {f.section ? <h4 className="sec">{f.section}</h4> : null}
       {f.kind === 'image' && f.site ? (
         <SiteField data={data} onChange={onChange} />
+      ) : f.kind === 'number' && f.trim ? (
+        <TrimField data={data} onChange={onChange} preview={preview} />
       ) : (
         <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
       )}
@@ -63,7 +70,7 @@ export function Fields({
     </div>
   );
   return (
-    <>
+    <PreviewContext.Provider value={preview}>
       {blocks.map((b) =>
         b.block ? (
           <Section key={b.block} title={b.block}>
@@ -73,7 +80,7 @@ export function Fields({
           one(b.fields[0])
         ),
       )}
-    </>
+    </PreviewContext.Provider>
   );
 }
 
@@ -319,6 +326,7 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
 /** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
 function ImageField({ value, video, onChange }: { value: string; video?: boolean; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
+  const preview = useContext(PreviewContext);
   const isVideo = isVideoName(value);
   // a video left from a card that showed it is not something a picture field can show
   const url = value && (video || !isVideo) ? ctx.urlOf(value) : undefined;
@@ -331,7 +339,7 @@ function ImageField({ value, video, onChange }: { value: string; video?: boolean
       {url
         ? (choose) => (
             <>
-              {isVideo ? <video src={url} muted preload="metadata" /> : <img src={url} alt="" />}
+              {isVideo ? <video ref={preview} src={url} muted preload="metadata" /> : <img src={url} alt="" />}
               <div className="bar">
                 <small>{info ? `${value.slice('assets/'.length).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '')} · ${clockText(info.duration)}` : 'Drop another to replace it'}</small>
                 <button type="button" onClick={choose}>

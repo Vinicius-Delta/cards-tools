@@ -28,7 +28,8 @@ export type Field = FieldLayout &
     /** `video`: a video file may go here too. `site`: it is recorded from a web page, not picked. */
     | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean }
     /** `emptyValue`: the stored number that an empty box stands for. */
-    | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number }
+    /** `trim`: the strip that sets which part of a video plays. */
+    | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number; trim?: boolean }
     /** `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`. */
     | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean }
     /** `columns`: CSS grid columns that lay the sub-fields out in one row. */

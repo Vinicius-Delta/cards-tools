@@ -12,7 +12,7 @@ import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
 import { changeLabel, funnelRows, funnelShare, stepsOf } from '../src/cards/blocks/chart';
-import { clockText, fitOf } from '../src/project/media';
+import { clockText, fitOf, parseTime, tenthsText, trimRange, trimRequest } from '../src/project/media';
 import { pageUrl, secondsFor, shownAddress } from '../src/project/site';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
@@ -365,6 +365,17 @@ assert.deepEqual([shots.data.source, shots.data.page, shots.data.pageSeconds], [
 const site = { ...shots, data: { ...shots.data, source: 'site', page: 'assets/site-phone-1.jpg', pageHead: 'assets/site-phone-head-2.png' } };
 assert.deepEqual([...usedAssets({ ...blankProject(), cards: [site] })].sort(), ['assets/a.png', 'assets/site-phone-1.jpg', 'assets/site-phone-head-2.png']);
 assert.ok(retype(site, 'statement').hidden.includes('Website recording'));
+
+// ---- trimming a video ----------------------------------------------------------------------
+assert.deepEqual([parseTime('1:05.5'), parseTime(' 65,5 '), parseTime('12'), parseTime('a'), parseTime('')], [65.5, 65.5, 12, null, null]);
+assert.deepEqual([tenthsText(12), tenthsText(134.04), tenthsText(59.96)], ['0:12.0', '2:14.0', '1:00.0']);
+assert.deepEqual([trimRange(0, 0, 10), trimRange(2, 5, 10), trimRange(9.9, 0, 10), trimRange(3, 40, 10)], [{ from: 0, to: 10 }, { from: 2, to: 5 }, { from: 9.5, to: 10 }, { from: 3, to: 10 }]);
+const cut = { image: 'assets/demo-1.mp4', videoIn: 12, videoOut: 50, videoFor: 'demo-1.mp4' };
+assert.deepEqual(trimRequest(cut), { from: 12, to: 50 });
+assert.deepEqual(trimRequest({ ...cut, image: 'media://asset/demo-1.mp4' }), { from: 12, to: 50 });
+assert.deepEqual(trimRequest({ ...cut, image: 'assets/other-2.mp4' }), { from: 0, to: 0 }, 'another file starts whole');
+const older = parseProject({ version: 2, cards: [{ type: 'full-image', data: { image: 'assets/demo-1.mp4' } }] }).cards[0];
+assert.deepEqual([older.data.videoIn, older.data.videoOut, older.data.videoFor], [0, 0, '']);
 
 console.log('project io + schema + retype + timeline + theme: ok');
 } finally {

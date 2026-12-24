@@ -15,7 +15,7 @@ interface ExportOptions {
   width: number;
   height: number;
   fps: number;
-  videos: { asset: string; start: number; duration: number; fit: boolean }[];
+  videos: { asset: string; from: number; start: number; duration: number; fit: boolean }[];
   /** Length of the whole video. */
   seconds: number;
 }
@@ -258,7 +258,8 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; args: 
     graph.push(`[silence]${heard.map((v) => `[a${v.k}]`).join('')}amix=inputs=${heard.length + 1}:duration=first:normalize=0[sound]`);
     maps.push('-map', '[sound]', '-c:a', 'aac', '-b:a', '192k');
   }
-  return { inputs: videos.flatMap((v) => ['-i', v.file]), args: ['-filter_complex', graph.join(';'), ...maps] };
+  // only the part that plays is read from each file
+  return { inputs: videos.flatMap((v) => ['-ss', String(v.from), '-t', String(v.duration), '-i', v.file]), args: ['-filter_complex', graph.join(';'), ...maps] };
 }
 
 ipcMain.handle('export:start', async (_e, o: ExportOptions) => {

@@ -42,6 +42,8 @@ interface Face {
 
 /** A video's turn on the screen, for whoever writes the file. */
 export interface VideoSegment {
+  /** Where in its file the part that plays starts. */
+  from: number;
   asset: string;
   start: number;
   duration: number;
@@ -289,7 +291,7 @@ export class DeckScene {
   /** The videos in the order they play, for the file export. */
   videoSegments(): VideoSegment[] {
     return this.timeline.videos.flatMap((slot, i) =>
-      slot ? [{ asset: assetOfUrl(String(this.faces[i].data.image)), start: slot.start, duration: slot.end - slot.start, fit: this.fitsVideo(i) }] : [],
+      slot ? [{ asset: assetOfUrl(String(this.faces[i].data.image)), from: this.faces[i].video!.from, start: slot.start, duration: slot.end - slot.start, fit: this.fitsVideo(i) }] : [],
     );
   }
 

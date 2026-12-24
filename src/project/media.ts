@@ -32,3 +32,35 @@ export function clockText(seconds: number): string {
   const s = Math.round(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** The shortest a trimmed video can be, in seconds. */
+export const TRIM_MIN = 0.5;
+
+/**
+ * The part of a video a card plays. The times belong to the file they were set on (`videoFor`), so a
+ * video put in its place starts whole. An end of 0 means the end of the file.
+ */
+export function trimRequest(data: { image?: unknown; videoFor?: unknown; videoIn?: unknown; videoOut?: unknown }): { from: number; to: number } {
+  const file = assetOfUrl(String(data.image ?? '')).slice('assets/'.length);
+  if (!file || data.videoFor !== file) return { from: 0, to: 0 };
+  return { from: Math.max(0, Number(data.videoIn) || 0), to: Math.max(0, Number(data.videoOut) || 0) };
+}
+
+/** `trimRequest` held to a video `length` seconds long. */
+export function trimRange(from: number, to: number, length: number): { from: number; to: number } {
+  const end = to > 0 ? Math.min(to, length) : length;
+  const start = Math.min(Math.max(from, 0), Math.max(0, end - TRIM_MIN));
+  return { from: start, to: end };
+}
+
+/** "0:12.0" */
+export function tenthsText(seconds: number): string {
+  const t = Math.round(Math.max(0, seconds) * 10);
+  return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`;
+}
+
+/** What was typed as a time: "1:05.5", "65.5" or "65,5". Null if it is not one. */
+export function parseTime(text: string): number | null {
+  const m = /^\s*(?:(\d+):)?(\d+(?:[.,]\d*)?)\s*$/.exec(text);
+  return m ? Number(m[1] ?? 0) * 60 + Number(m[2].replace(',', '.')) : null;
+}

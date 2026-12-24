@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { cardTypeName } from '../cards';
-import { clockText, isVideoName } from '../project/media';
+import { clockText, isVideoName, trimRange, trimRequest } from '../project/media';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { CardMenu, type MenuAt } from './CardMenu';
@@ -53,7 +53,10 @@ export function DeckList({
     const image = c.data.image;
     if (c.type !== 'full-image' || !isVideoName(image)) return cardTypeName(c);
     const info = videoInfo(image);
-    return info ? `Video · ${clockText(info.duration)}` : 'Video';
+    if (!info) return 'Video';
+    const asked = trimRequest(c.data);
+    const part = trimRange(asked.from, asked.to, info.duration);
+    return `Video · ${clockText(part.to - part.from)}`;
   };
   const selected = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
   const addAt = selected >= 0 ? selected + 1 : selection.kind === 'intro' ? 0 : project.cards.length;

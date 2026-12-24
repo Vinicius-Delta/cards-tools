@@ -1,7 +1,9 @@
 /**
- * A video on a card. The card shows its first frame; while the video has the screen, the element
- * plays in step with the timeline (and is heard).
+ * A video on a card, or the part of it the card plays. The card shows the first frame of that part;
+ * while the video has the screen, the element plays in step with the timeline (and is heard).
  */
+import { trimRange } from '../project/media';
+
 type Frame = HTMLCanvasElement;
 
 const MAX_SIDE = 1920;
@@ -46,15 +48,17 @@ export class Video {
     readonly element: HTMLVideoElement,
     readonly poster: Frame,
     readonly last: Frame,
+    /** Where in the file the part starts, and how long it is. */
+    readonly from: number,
     readonly duration: number,
   ) {
     element.addEventListener('seeked', () => this.onFrame?.());
   }
 
-  /** Shows the moment `at`. While `playing` it runs by itself, and is only pulled back if it drifts. */
+  /** Shows the moment `at` of the part. While `playing` it runs by itself, and is only pulled back if it drifts. */
   sync(at: number, playing: boolean): void {
     const v = this.element;
-    const t = Math.min(Math.max(at, 0), Math.max(0, this.duration - 0.01));
+    const t = this.from + Math.min(Math.max(at, 0), Math.max(0, this.duration - 0.01));
     if (playing) {
       if (v.paused) {
         v.currentTime = t;
@@ -71,7 +75,7 @@ export class Video {
   }
 }
 
-async function read(url: string): Promise<Video> {
+async function read(url: string, inAt: number, outAt: number): Promise<Video> {
   const el = document.createElement('video');
   el.crossOrigin = 'anonymous';
   el.preload = 'auto';
@@ -82,23 +86,25 @@ async function read(url: string): Promise<Video> {
   if (!el.videoWidth) throw new Error('This video cannot be played');
   // recordings made in a browser only tell their length once the end has been visited
   if (!Number.isFinite(el.duration)) await seek(el, 1e7);
-  const duration = el.duration;
-  await seek(el, Math.max(0, duration - 0.05));
+  const { from, to } = trimRange(inAt, outAt, el.duration);
+  await seek(el, Math.max(from, to - 0.05));
   const last = grab(el);
-  await seek(el, 0);
-  return new Video(el, grab(el), last, duration);
+  await seek(el, from);
+  return new Video(el, grab(el), last, from, to - from);
 }
 
 /** A deck is rebuilt on every edit, so the videos in use stay open. */
 const cache = new Map<string, Promise<Video>>();
 const KEEP = 6;
 
-export function loadVideo(url: string): Promise<Video> {
-  const hit = cache.get(url);
-  const video = hit ?? read(url);
-  cache.delete(url);
-  cache.set(url, video);
-  if (!hit) video.catch(() => cache.delete(url));
+/** Each part of a file has an element of its own: two cards can play two parts of one video. */
+export function loadVideo(url: string, from = 0, to = 0): Promise<Video> {
+  const key = `${url}#${from}-${to}`;
+  const hit = cache.get(key);
+  const video = hit ?? read(url, from, to);
+  cache.delete(key);
+  cache.set(key, video);
+  if (!hit) video.catch(() => cache.delete(key));
   while (cache.size > KEEP) cache.delete(cache.keys().next().value!);
   return video;
 }
