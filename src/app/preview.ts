@@ -120,6 +120,10 @@ export class Preview {
   get parts(): DeckScene['parts'] | null {
     return this.deck?.parts ?? null;
   }
+
+  get loopSeconds(): number {
+    return this.deck?.loopSeconds ?? 0;
+  }
   /** Where each part is complete and at rest. */
   get rest(): DeckScene['rest'] | null {
     return this.deck?.rest ?? null;

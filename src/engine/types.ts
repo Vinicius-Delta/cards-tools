@@ -95,6 +95,8 @@ export interface DeckSpec {
   intro: Opening;
   cards: CardSpec[];
   outro: Closing;
+  /** The video ends by going back to how it began, so that it can play round and round. */
+  loop?: boolean;
 }
 
 /** What the timeline needs per card, after the card type has been resolved. */
@@ -113,4 +115,5 @@ export interface TimelineSpec {
   intro: DeckSpec['intro'];
   cards: TimelineCard[];
   outro: DeckSpec['outro'];
+  loop?: boolean;
 }

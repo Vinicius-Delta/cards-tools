@@ -617,3 +617,19 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .deckgrid .name span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deckgrid .name small { color: var(--muted); font-variant-numeric: tabular-nums; }
 button.icon[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* "Loop": the video or the GIF goes back to how it began */
+.looprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: none; text-align: left; }
+.looprow[aria-checked='true'] { border-color: var(--accent); background: #2f2a24; }
+.looprow span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.looprow small { color: var(--muted); font-size: 12px; }
+.looprow i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: #45464e; transition: background 120ms ease; }
+.looprow i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.looprow[aria-checked='true'] i { background: var(--accent); }
+.looprow[aria-checked='true'] i::after { transform: translateX(14px); }
+.giflength .bar span.loopback { border: 1px solid var(--accent); background: #2f2a24; color: var(--accent); }
+.giflength.over .bar span.loopback { background: #c5833f; color: var(--accent-ink); }
+.xstrip header .loopback { color: var(--accent); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .looprow i::after { transition: none; }
+}

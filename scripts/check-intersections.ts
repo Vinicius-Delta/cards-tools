@@ -124,8 +124,17 @@ if (process.env.MATRIX) {
   ];
   for (const n of sizes) {
     for (const [pname, pick] of patterns) {
-    for (const [ends, noIntro, noOutro] of [['full', false, false], ['no opening', true, false], ['no closing', false, true]] as const) {
+    for (const [ends, noIntro, noOutro, loop] of [
+      ['full', false, false, false],
+      ['no opening', true, false, false],
+      ['no closing', false, true, false],
+      ['loop', false, false, true],
+      ['loop no open', true, false, true],
+      ['loop no close', false, true, true],
+      ['loop cards', true, true, true],
+    ] as const) {
       const spec: TimelineSpec = {
+        loop,
         header: { brand: 'b', suffix: 's', footer: 'f' },
         intro: { kicker: 'k', headline: 'h', hidden: noIntro },
         outro: { headline: 'h', lead: 'l', url: 'u', hold: 2, hidden: noOutro },
@@ -140,7 +149,7 @@ if (process.env.MATRIX) {
         try {
           const hits = scan(spec, aspect, 20);
           problems += hits.length;
-          console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${ends.padEnd(10)} ${aname}: ${hits.length ? hits.length + ' interval(s)' : 'ok'}`);
+          console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${ends.padEnd(13)} ${aname}: ${hits.length ? hits.length + ' interval(s)' : 'ok'}`);
           show(hits.slice(0, 6));
         } catch (err) {
           problems++;

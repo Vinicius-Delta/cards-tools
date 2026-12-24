@@ -205,6 +205,12 @@ export class DeckScene {
     return this.timeline.parts;
   }
 
+  /** Seconds the way back to the start takes, when the video loops. */
+  get loopSeconds(): number {
+    const { loop } = this.timeline;
+    return loop ? loop.end - loop.start : 0;
+  }
+
   /** Global times for card i: landing, end of its reveal, and end of its hold. */
   cardTimes(i: number): { landing: number; revealed: number; holdEnd: number } {
     const tl = this.timeline;
@@ -330,9 +336,15 @@ export class DeckScene {
     return f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
   }
 
+  /** Card i's own time at `t`: seconds since its content started, counted afresh once a loop brought it back. */
+  private localTime(i: number, t: number): number {
+    const { loop, duration, revealAt } = this.timeline;
+    return loop && t >= loop.reset[i] ? t - duration - revealAt[i] : t - revealAt[i];
+  }
+
   private peelAt(i: number, t: number): number | null {
     const sp = this.faces[i].type.sticker;
-    return sp ? clamp01((t - this.timeline.revealAt[i] - sp.start) / sp.duration) : null;
+    return sp ? clamp01((this.localTime(i, t) - sp.start) / sp.duration) : null;
   }
 
   /**
@@ -347,7 +359,7 @@ export class DeckScene {
       this.height,
       this.timeline.poses(t),
       this.faces.map((f, i) => {
-        this.drawFace(i, t - this.timeline.revealAt[i]);
+        this.drawFace(i, this.localTime(i, t));
         return [f.version, this.peelAt(i, t)];
       }),
       this.timeline.shell(t),
@@ -475,7 +487,7 @@ export class DeckScene {
       g.rotation.set(p.rx, p.ry, p.rz);
       g.scale.setScalar(p.s);
 
-      this.drawFace(i, t - this.timeline.revealAt[i]);
+      this.drawFace(i, this.localTime(i, t));
       const peel = this.peelAt(i, t);
       if (card.sticker && peel !== null) card.sticker.setPeel(peel);
     });

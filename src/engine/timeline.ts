@@ -18,6 +18,8 @@ const D_RISE = 0.85;
 const GRID_MOVE = 1.0;
 const GRID_STAGGER = 0.06;
 const MIN_HOLD = 1.2;
+/** The way back to the start when the opening or the closing is there to return from. */
+const LOOP_ENDS = 1.4;
 /** A card's content starts revealing this long before it lands, and rests this long once done. */
 const REVEAL_LEAD = 0.3;
 const REST_AFTER_REVEAL = 0.9;
@@ -29,6 +31,13 @@ const VIDEO_TAIL = 0.45;
 
 const INTRO_SCALE = 0.57;
 const NEIGHBOR_SCALE = 0.93;
+
+/**
+ * How long a loop's way back takes. With an opening or a closing the whole deck returns; with cards
+ * alone, the last one turns into the first as cards do.
+ */
+export const loopLength = (opening: boolean, closing: boolean, first: TransitionKind): number =>
+  opening || closing ? LOOP_ENDS : { flip: D_FLIP, swipe: D_SWIPE, deal: D_DEAL, rise: D_RISE }[first];
 
 export interface ShellState {
   header: { brand: string; suffix: string };
@@ -73,8 +82,10 @@ export interface Timeline {
   rest: { opening: number | null; cards: number[]; closing: number | null };
   /** Per card: when its video has the screen; null for a card without one. */
   videos: (VideoSlot | null)[];
-  /** The video cut where each part takes over; their lengths add up to the whole. */
+  /** The video cut where each part takes over; their lengths, and the loop's, add up to the whole. */
   parts: { opening: Part | null; cards: Part[]; closing: Part | null };
+  /** The way back to the first frame, when the video loops; `reset`: from when each card's face is as it was there. */
+  loop: { start: number; end: number; reset: number[] } | null;
   poses(t: number): Pose[];
   shell(t: number): ShellState;
 }
@@ -220,6 +231,8 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   for (let m = 0; m < N; m++) slotOf[(t0Top + m) % N] = m;
   // Without the opening, the first card is already in place and the rest wait in the park.
   for (let j = 0; j < N; j++) tracks.push(new Track(opening ? slotPose(slotOf[j]) : j === 0 ? center : parkPose(j - 1)));
+  /** Where each card is on the first frame: where a loop brings it back to. */
+  const initial = tracks.map((tr) => tr.end);
 
   /** Motions that bring the card in from off screen, instead of from the slot beside the stage. */
   const entryOf = (kind: TransitionKind): Pose | null => {
@@ -309,20 +322,78 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     tracks[j].move(g0, g0 + GRID_MOVE, grid[j], { ease: easeInOutCubic });
   }
   const gridDone = tp + GRID_STAGGER * (N - 1) + GRID_MOVE;
-  const duration = closing ? gridDone + spec.outro.hold : tp;
+  const played = closing ? gridDone + spec.outro.hold : tp;
+
+  // ---- back to the start ---------------------------------------------------------------------
+  // The last frame leads into the first: same places, same faces, no words but the header.
+  const looping = !!spec.loop && (N > 1 || (opening && closing));
+  const back = looping ? loopLength(opening, closing, spec.cards[0].transition) : 0;
+  const duration = played + back;
+  const reset = new Array<number>(N).fill(duration);
+  if (looping && opening && closing) {
+    // each card turns to its back where it is, taking the depth it has in the fan, and only then do
+    // they all gather: parallel cards at their own depths never cross
+    const stagger = N > 1 ? Math.min(GRID_STAGGER, 0.3 / (N - 1)) : 0;
+    for (let j = 0; j < N; j++) {
+      const from = grid[j];
+      const to = initial[j];
+      const k = (L.camZ - to.z) / (L.camZ - from.z);
+      const turn = played + 0.05 + stagger * (N - 1 - j);
+      tracks[j].move(turn, turn + 0.45, { x: from.x * k, y: from.y * k, z: to.z, rx: 0, ry: Math.PI, rz: to.rz, s: from.s * k });
+      tracks[j].move(played + 0.82, duration, to);
+      reset[j] = played + 0.82;
+    }
+  } else if (looping && !opening && !closing) {
+    // cards only: the first comes round again as the next one would, and the rest leave
+    const outX = -(L.visW / 2 + W / 2 + 0.6) * 1.2;
+    const landed = landing[N - 1];
+    const kind = spec.cards[0].transition;
+    const entry = entryOf(kind);
+    const out = (m: number): Pose => ({ ...pilePose(m), x: outX - m * W * 0.05 });
+    tracks[0].move(landed, landed + 0.3, out(N - 2));
+    tracks[0].jump(landed + 0.3, parkPose(0));
+    reset[0] = landed + 0.3;
+    if (entry) {
+      tracks[0].jump(played, entry);
+      tracks[0].move(played, duration, center, { ease: easeOutCubic });
+    } else {
+      const head = headPose(0);
+      const swing = kind === 'swipe' ? Math.max(0, (W * NEIGHBOR_SCALE) / 2 - 1.7) : 0;
+      tracks[0].move(landed + 0.3, landed + 0.75, { ...head, ry: Math.PI }, { ease: easeOutCubic });
+      tracks[0].move(landed + 0.75, landed + 1.2, head, { lift: swing });
+      tracks[0].move(played, duration, center, kind === 'flip' ? { lift: 1.2, tilt: -0.1 } : { lift: 0.9 });
+    }
+    for (let j = 1; j < N; j++) {
+      tracks[j].move(played, duration - 0.01, out(N - 1 - j));
+      tracks[j].jump(duration - 0.01, initial[j]);
+      reset[j] = duration;
+    }
+  } else if (looping) {
+    // with one end hidden: all leave downwards as they are, and come up as they began
+    const drop = (L.visH + L.cardH) * 1.3;
+    for (let j = 0; j < N; j++) {
+      const from = tracks[j].end;
+      tracks[j].move(played + 0.02, played + 0.66, { ...from, y: from.y - drop });
+      tracks[j].jump(played + 0.68, { ...initial[j], y: initial[j].y - drop });
+      tracks[j].move(played + 0.7, duration, initial[j]);
+      reset[j] = played + 0.68;
+    }
+  }
 
   // ---- shell (header / captions / intro + outro text) ---------------------------------------
   const captionAlpha = (c: number, t: number): number => {
     const tNext = c < N - 1 ? transStart[c + 1] : tp;
     const fadeIn = easeOutCubic(win(t, landing[c], landing[c] + 0.35));
-    // with no closing, the last caption stays until the video ends
-    const fadeOut = c === N - 1 && !closing ? 1 : 1 - win(t, tNext - 0.3, tNext);
+    // with no closing, the last caption stays until the video ends, unless a loop leads on from it
+    const fadeOut = c === N - 1 && !closing && !looping ? 1 : 1 - win(t, tNext - 0.3, tNext);
     return Math.min(fadeIn, fadeOut);
   };
 
   const shell = (t: number): ShellState => {
     const introOut = opening ? 1 - win(t, introEnd - 0.5, introEnd - 0.1) : 0;
-    const outroIn = (a: number, b: number): number => (closing ? win(t, a, b) : 0);
+    // the closing words leave first on the way back
+    const leaving = looping ? 1 - win(t, played, played + 0.3) : 1;
+    const outroIn = (a: number, b: number): number => (closing ? win(t, a, b) * leaving : 0);
     const captions: ShellState['captions'] = [];
     for (let c = 0; c < N; c++) {
       const a = captionAlpha(c, t);
@@ -331,6 +402,10 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     // the card that leaves crosses the column beside the stage
     let crossing = 0;
     for (let c = 1; beside && c < N; c++) crossing = Math.max(crossing, Math.min(win(t, transStart[c], transStart[c] + 0.15), 1 - win(t, landing[c], landing[c] + 0.3)));
+    if (beside && looping && !opening && !closing) crossing = Math.max(crossing, Math.min(win(t, played, played + 0.15), 1 - win(t, duration - 0.15, duration)));
+    let side = !beside ? 0 : (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1);
+    // the header goes back to where the first frame has it
+    if (beside && looping && t > played) side += ((opening ? 0 : 1) - side) * easeInOutCubic(win(t, played, duration));
     return {
       header: spec.header,
       headerAlpha: 1 - crossing,
@@ -342,7 +417,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       },
       captions,
       // with nothing beside the card, the header stays on top
-      side: !beside ? 0 : (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1),
+      side,
       outro: {
         headline: spec.outro.headline,
         headlineAlpha: outroIn(tp + 0.5, tp + 1.0),
@@ -361,7 +436,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const rest = {
     opening: !opening ? null : steps === 0 || still >= shuffleEnd ? Math.max(0.55, still) : shuffleEnd - SHUFFLE_STEP,
     cards: holdEnd.map((end) => end - 0.35),
-    closing: closing ? duration - 0.05 : null,
+    closing: closing ? played - 0.05 : null,
   };
   const videos = spec.cards.map((card, c): VideoSlot | null => {
     if (!card.video) return null;
@@ -379,7 +454,8 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       const auto = arrive[c] + (video ? holdOf(c) : Math.max(MIN_HOLD, reveal - REVEAL_LEAD + REST_AFTER_REVEAL));
       return fixed(start, holdEnd[c], auto, auto, arrive[c]);
     }),
-    closing: closing ? fixed(tp, duration, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
+    closing: closing ? fixed(tp, played, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
   };
-  return { duration, revealAt, landing, holdEnd, rest, videos, parts, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
+  const loop = looping ? { start: played, end: duration, reset } : null;
+  return { duration, revealAt, landing, holdEnd, rest, videos, parts, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
 }

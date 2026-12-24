@@ -112,6 +112,8 @@ export function App(): React.JSX.Element {
     [],
   );
 
+  // on the export screen the player shows the video as it will be written, loop and all
+  const previewLoop = tab === 'export' && choice.as === 'mp4' && choice.loopMp4;
   // Rebuild the 3D deck shortly after the project stops changing.
   useEffect(() => {
     if (!preview) return;
@@ -121,7 +123,7 @@ export function App(): React.JSX.Element {
     }
     const handle = window.setTimeout(() => {
       preview
-        .setDeck(toDeckSpec(project, (a) => assets.urlOf(a)))
+        .setDeck({ ...toDeckSpec(project, (a) => assets.urlOf(a)), loop: previewLoop })
         .then(() => {
           showFocusedCard(preview);
           setStatus((s) => (s?.kind === 'error' ? null : s));
@@ -129,7 +131,7 @@ export function App(): React.JSX.Element {
         .catch((err: unknown) => say(`Preview: ${why(err)}`, 'error'));
     }, 140);
     return () => window.clearTimeout(handle);
-  }, [preview, project, assets, say, showFocusedCard]);
+  }, [preview, project, assets, say, showFocusedCard, previewLoop]);
 
   useEffect(() => {
     preview?.setFormat(project.format);
@@ -394,7 +396,7 @@ export function App(): React.JSX.Element {
     setCancel(stop);
     setExporting({ done: 0, total: 1, what: 'MP4' });
     try {
-      await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
+      await preview.setDeck({ ...toDeckSpec(projectRef.current, (x) => assets.urlOf(x)), loop: choice.loopMp4 });
       const res = await preview.exportMp4({ out, width, height, fps: 30 }, progress('MP4'), stop.signal);
       finished(`Video exported (${res.frames} frames)`, out);
     } catch (err) {

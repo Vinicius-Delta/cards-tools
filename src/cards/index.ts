@@ -93,6 +93,7 @@ export function resolveTimelineSpec(spec: DeckSpec): TimelineSpec {
     header: spec.header,
     intro: spec.intro,
     outro: spec.outro,
+    loop: spec.loop,
     cards: spec.cards.map((c) => ({
       transition: c.transition,
       hold: c.hold,

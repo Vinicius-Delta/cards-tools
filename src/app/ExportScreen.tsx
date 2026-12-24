@@ -3,11 +3,11 @@
  * come out. MP4 keeps the video preview, with each part's length under it; GIF picks a card or a
  * few; PNG shows the pictures; HTML shows the page.
  */
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { faceSize } from '../cards/kit';
 import * as THREE from 'three';
 import { DeckScene } from '../engine/deck';
-import { CLOSING_HOLD, type Part } from '../engine/timeline';
+import { CLOSING_HOLD, loopLength, type Part } from '../engine/timeline';
 import { FORMAT_SIZE, type DeckSpec } from '../engine/types';
 import { mountPlayer, type Player } from '../player/player';
 import { isVideoName } from '../project/media';
@@ -29,9 +29,12 @@ export interface ExportChoice {
   one: string | null;
   sequence: string[] | null;
   pngKind: PngKind;
+  /** The video, or the GIF of several cards, goes back to how it began before it ends. */
+  loopMp4: boolean;
+  loopGif: boolean;
 }
 
-export const FIRST_CHOICE: ExportChoice = { as: 'mp4', gifMode: 'one', one: null, sequence: null, pngKind: 'frame' };
+export const FIRST_CHOICE: ExportChoice = { as: 'mp4', gifMode: 'one', one: null, sequence: null, pngKind: 'frame', loopMp4: false, loopGif: true };
 
 type UrlOf = (asset: string) => string | undefined;
 
@@ -49,7 +52,9 @@ export function gifPicks(project: Project, choice: ExportChoice, selected: strin
   if (choice.sequence) return cards.flatMap((c, i) => (choice.sequence!.includes(c.id) ? [i] : [])).slice(0, GIF_MAX_CARDS);
   // to begin with: the selected card and what follows it, as far as the limit allows
   const picks = [from];
-  let total = parts?.[from] ? parts[from].end - parts[from].start : 0;
+  // the first one is in place from the start, without its way in; the way back to it counts too
+  const first = parts?.[from];
+  let total = (first ? first.end - first.start - Math.max(0, first.lead - 0.3) : 0) + (choice.loopGif ? loopLength(false, false, project.transition) : 0);
   for (let i = from + 1; i < cards.length && picks.length < GIF_MAX_CARDS && parts?.[i]; i++) {
     total += parts[i].end - parts[i].start;
     if (total > GIF_LIMIT) break;
@@ -100,6 +105,18 @@ export function ExportPanel({
   const taken = choice.as !== 'gif' || !gif ? undefined : gif.plan.kind === 'card' ? [gif.plan.index] : gif.plan.spec.cards.map((c, i) => c.number?.index ?? i);
   const examples = examplesLeft(project, ends, taken);
   const ready = canExport && (choice.as !== 'gif' || (!!gif && !over));
+  // one card has nothing to come back from
+  const sequence = choice.as === 'gif' && choice.gifMode === 'sequence' && !(gif?.plan.kind === 'sequence' && gif.plan.spec.cards.length < 2);
+  const ends2 = choice.as === 'mp4' ? { opening: !project.intro.hidden, closing: !project.outro.hidden } : { opening: false, closing: false };
+  const back = loopLength(ends2.opening, ends2.closing, project.transition);
+  const loop =
+    (choice.as === 'mp4' && (count > 1 || (ends2.opening && ends2.closing))) || sequence
+      ? {
+          on: choice.as === 'mp4' ? choice.loopMp4 : choice.loopGif,
+          title: ends2.opening && ends2.closing ? 'Loop back to the opening' : ends2.opening || ends2.closing ? 'Loop back to the start' : 'Loop back to the first card',
+          does: ends2.opening && ends2.closing ? 'Closing turns into the opening.' : ends2.opening || ends2.closing ? 'Ends where it begins.' : 'Last card turns into the first.',
+        }
+      : null;
   return (
     <div className="exportpanel">
       <div className="inspector-body">
@@ -143,6 +160,17 @@ export function ExportPanel({
             </div>
             <small>Loops forever. {GIF_LIMIT} s at most.</small>
           </div>
+        ) : null}
+        {loop ? (
+          <button type="button" role="switch" aria-checked={loop.on} className="looprow" onClick={() => onChoice(choice.as === 'mp4' ? { ...choice, loopMp4: !loop.on } : { ...choice, loopGif: !loop.on })}>
+            <span>
+              <b>{loop.title}</b>
+              <small>
+                {loop.does} +{seconds(back)}
+              </small>
+            </span>
+            <i aria-hidden="true" />
+          </button>
         ) : null}
         {choice.as === 'png' ? (
           <div className="exportopt">
@@ -394,6 +422,11 @@ export function DurationStrip({
       <header>
         <h4>Cards</h4>
         <b>{seconds(preview.duration)} total</b>
+        {preview.loopSeconds ? (
+          <span className="loopback">
+            ↻ {seconds(preview.loopSeconds)} back to the {project.intro.hidden ? 'start' : 'opening'}
+          </span>
+        ) : null}
         <span>Auto follows animation and reading time. Never shorter than the animation.</span>
       </header>
       <ul className={project.format === '16:9' ? 'wide' : 'tall'}>
@@ -410,7 +443,7 @@ export function DurationStrip({
 
 // ---- GIF ------------------------------------------------------------------------------------------
 /** The GIF playing: a few cards in the video's frame, or one card on a see-through ground. */
-function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[]) => void }): React.JSX.Element {
+function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[], back: number) => void }): React.JSX.Element {
   const holder = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -429,7 +462,7 @@ function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[]) 
         .setDeck(plan.spec)
         .then(() => {
           if (!live || !p.parts) return;
-          onParts(p.parts.cards);
+          onParts(p.parts.cards, p.loopSeconds);
           p.play(0);
         })
         .catch(failed);
@@ -540,7 +573,8 @@ export function GifView({
   const picks = useMemo(() => gifPicks(project, choice, selected, deckLengths), [project, choice, selected, deckLengths]);
   const picked = picks.map((i) => cards[i]?.id).join(' ');
 
-  const [sequenceParts, setSequenceParts] = useState<Part[]>([]);
+  const [sequence, setSequence] = useState<{ parts: Part[]; back: number }>({ parts: [], back: 0 });
+  const onParts = useCallback((parts: Part[], back: number) => setSequence({ parts, back }), []);
   const plan = useMemo((): GifPlan | null => {
     const shown = shownCards(settled);
     const at = picked.split(' ').map((id) => shown.findIndex((c) => c.id === id)).filter((i) => i >= 0);
@@ -552,12 +586,13 @@ export function GifView({
       const part = deckLengths?.[at[0]];
       return part ? { kind: 'card', spec, index: at[0], seconds: Math.round((part.end - part.start) * 100) / 100 } : null;
     }
-    return { kind: 'sequence', spec: sequenceSpec(spec, at) };
-  }, [settled, picked, choice.gifMode, deckLengths, urlOf]);
+    return { kind: 'sequence', spec: { ...sequenceSpec(spec, at), loop: choice.gifMode === 'sequence' && choice.loopGif && at.length > 1 } };
+  }, [settled, picked, choice.gifMode, choice.loopGif, deckLengths, urlOf]);
 
-  useEffect(() => setSequenceParts([]), [plan]);
-  const lengths = !plan ? [] : plan.kind === 'card' ? [plan.seconds] : sequenceParts.map((p) => p.end - p.start);
-  const total = lengths.reduce((a, b) => a + b, 0);
+  useEffect(() => setSequence({ parts: [], back: 0 }), [plan]);
+  const lengths = !plan ? [] : plan.kind === 'card' ? [plan.seconds] : sequence.parts.map((p) => p.end - p.start);
+  const back = plan?.kind === 'sequence' ? sequence.back : 0;
+  const total = lengths.reduce((a, b) => a + b, 0) + back;
   const known = !!plan && lengths.length > 0;
   useEffect(() => onGif(known ? { plan: plan!, length: total } : null), [plan, total, known, onGif]);
   useEffect(() => () => onGif(null), [onGif]);
@@ -573,7 +608,7 @@ export function GifView({
   const full = choice.gifMode === 'sequence' && picks.length >= GIF_MAX_CARDS;
   return (
     <>
-      {plan ? <GifScreen plan={plan} onParts={setSequenceParts} /> : <div className="gifstage" />}
+      {plan ? <GifScreen plan={plan} onParts={onParts} /> : <div className="gifstage" />}
       <div className={`giflength${over ? ' over' : ''}`}>
         <small>GIF length</small>
         <p>
@@ -586,6 +621,11 @@ export function GifView({
               Card {(picks[k] ?? 0) + 1} · {seconds(s)}
             </span>
           ))}
+          {back ? (
+            <span className="loopback" style={{ width: `${(back / scale) * 100}%` }} title="Back to the first card">
+              ↻ {seconds(back)}
+            </span>
+          ) : null}
           <i style={over ? { left: `${(GIF_LIMIT / scale) * 100}%` } : undefined} aria-hidden="true">
             {GIF_LIMIT} s limit
           </i>
