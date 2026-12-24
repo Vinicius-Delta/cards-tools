@@ -5,6 +5,7 @@ import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { CardMenu, type MenuAt } from './CardMenu';
 import { FieldContext, LineInput } from './Fields';
+import { useFlip, useReorderDrag } from './motion';
 import { EyeIcon } from './icons';
 import { useDeckThumbs } from './thumbs';
 
@@ -44,8 +45,6 @@ export function DeckList({
   useEffect(() => {
     activeRow.current?.scrollIntoView({ block: 'nearest' });
   }, [selection]);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
   const { urlOf, videoInfo } = useContext(FieldContext);
   const thumbs = useDeckThumbs(project, urlOf);
   /** The card's type, or for a card that plays a video, that and its length. */
@@ -60,16 +59,16 @@ export function DeckList({
   };
   const selected = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
   const addAt = selected >= 0 ? selected + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
-  const drop = (targetId: string): void => {
-    if (!dragId || dragId === targetId) return;
+  const cards = useRef<HTMLDivElement>(null);
+  const flip = useFlip(cards, project.cards.map((c) => c.id).join(), true);
+  const startDrag = useReorderDrag(cards, flip, 'y', (id, to) =>
     edit((d) => {
-      const from = d.cards.findIndex((c) => c.id === dragId);
-      const to = d.cards.findIndex((c) => c.id === targetId);
-      if (from < 0 || to < 0) return;
+      const from = d.cards.findIndex((c) => c.id === id);
+      if (from < 0) return;
       const [moved] = d.cards.splice(from, 1);
       d.cards.splice(to, 0, moved);
-    });
-  };
+    }),
+  );
   return (
     <div className="decklist">
       <div className="deckfields">
@@ -90,7 +89,7 @@ export function DeckList({
         </label>
       </div>
       <div className="section">Cards ({project.cards.length})</div>
-      <div className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>
+      <div ref={cards} className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>
         <BookendItem
           label="Opening"
           text={project.intro.headline}
@@ -107,20 +106,12 @@ export function DeckList({
           return (
             <div
               key={c.id}
-              className={`cardrow ${c.hidden ? 'off' : ''} ${overId === c.id && dragId !== c.id ? 'over' : ''}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOverId(c.id);
-              }}
-              onDragLeave={() => setOverId(null)}
-              onDrop={() => {
-                drop(c.id);
-                setDragId(null);
-                setOverId(null);
-              }}
+              className={`cardrow ${c.hidden ? 'off' : ''}`}
+              data-flip={c.id}
+              data-drag={c.id}
+              onPointerDown={startDrag}
             >
               <button
-                draggable
                 ref={active ? activeRow : undefined}
                 className={`carditem ${active ? 'active' : ''}`}
                 title="Right-click for color and template"
@@ -132,11 +123,6 @@ export function DeckList({
                   const byKey = e.button !== 2;
                   onSelect({ kind: 'card', id: c.id });
                   setMenu({ cardId: c.id, x: byKey ? r.right - 40 : e.clientX, y: byKey ? r.top + r.height / 2 : e.clientY, anchor: e.currentTarget });
-                }}
-                onDragStart={() => setDragId(c.id)}
-                onDragEnd={() => {
-                  setDragId(null);
-                  setOverId(null);
                 }}
               >
                 <span className="thumb">

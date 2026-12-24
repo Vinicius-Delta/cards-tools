@@ -14,7 +14,8 @@ import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
-import { GridIcon, PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
+import { DoneCheck, GridIcon, PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
+import { leaveList } from './motion';
 import { CardContent, Design, EndContent, Tabs, type Tab } from './Inspector';
 import { DurationStrip, ExportPanel, FIRST_CHOICE, GifView, HtmlView, PngView, type ExportChoice } from './ExportScreen';
 import { exportGif, type GifPlan } from './gif';
@@ -240,16 +241,26 @@ export function App(): React.JSX.Element {
     else applyRetype(c.id, typeId);
   };
 
-  const deleteCard = (): void => {
-    if (selectedIndex < 0) return;
+  /** The card playing its way out of the list: it is deleted when it has gone. */
+  const leaving = useRef<string | null>(null);
+  const deleteCard = async (): Promise<void> => {
+    if (selectedIndex < 0 || leaving.current) return;
     const c = project.cards[selectedIndex];
-    const neighbour = project.cards[selectedIndex + 1] ?? project.cards[selectedIndex - 1];
+    leaving.current = c.id;
+    await leaveList(c.id);
+    leaving.current = null;
+    // other edits may have happened meanwhile: it is this card that goes, from where it is now
+    const cards = projectRef.current.cards;
+    const at = cards.findIndex((x) => x.id === c.id);
+    if (at < 0) return;
+    const neighbour = cards[at + 1] ?? cards[at - 1];
     edit((d) => {
-      d.cards.splice(selectedIndex, 1);
+      const i = d.cards.findIndex((x) => x.id === c.id);
+      if (i >= 0) d.cards.splice(i, 1);
     });
-    focusCard.current = neighbour?.id ?? null;
-    setSelection(neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' });
-    setDeleted({ card: c, at: selectedIndex });
+    if (focusCard.current === c.id) focusCard.current = neighbour?.id ?? null;
+    setSelection((s) => (s.kind === 'card' && s.id === c.id ? (neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' }) : s));
+    setDeleted({ card: cards[at], at });
   };
 
   /** Puts the deleted card back where it was, whatever was edited meanwhile. */
@@ -689,7 +700,7 @@ export function App(): React.JSX.Element {
               index={selectedIndex}
               edit={edit}
               onDuplicate={duplicateCard}
-              onDelete={deleteCard}
+              onDelete={() => void deleteCard()}
               onMove={moveCard}
               preview={preview}
             />
@@ -703,6 +714,7 @@ export function App(): React.JSX.Element {
         <div className="toasts">
           {done ? (
             <div className="toast" role="status">
+              <DoneCheck />
               <span title={done.path}>{done.text}</span>
               <button type="button" onClick={() => void window.api.revealExport(done.path).catch((err: unknown) => say(why(err), 'error'))}>
                 Open folder

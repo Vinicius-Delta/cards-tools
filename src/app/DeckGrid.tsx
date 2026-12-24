@@ -1,7 +1,8 @@
 /** The whole deck at once: one picture per part, to find a card and to drag it to another place. */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { shownCards, type Project } from '../project/schema';
 import { useShots } from './ExportScreen';
+import { useFlip, useReorderDrag } from './motion';
 import { cardSummary, type Edit, type Selection } from './Panels';
 import type { Preview } from './preview';
 import { useDeckThumbs } from './thumbs';
@@ -62,9 +63,6 @@ export function DeckGrid({
   const count = shown.length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
   const chosen = (t: Tile): boolean => (selection.kind === 'card' ? t.key === selection.id : selection.kind === 'intro' ? t.key === '@opening' : selection.kind === 'outro' && t.key === '@closing');
 
-  const [drag, setDrag] = useState<string | null>(null);
-  // where a dropped card would land: before or after the card under the pointer
-  const [aim, setAim] = useState<{ key: string; after: boolean } | null>(null);
   const move = (id: string, target: string, after: boolean): void => {
     if (id === target) return;
     edit((d) => {
@@ -76,6 +74,15 @@ export function DeckGrid({
   };
 
   const list = useRef<HTMLUListElement>(null);
+  const flip = useFlip(list, tiles.map((t) => t.key).join(), false);
+  const startDrag = useReorderDrag(list, flip, 'both', (id, to) =>
+    edit((d) => {
+      const from = d.cards.findIndex((c) => c.id === id);
+      if (from < 0) return;
+      const [moved] = d.cards.splice(from, 1);
+      d.cards.splice(to, 0, moved);
+    }),
+  );
   const buttons = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll('button') ?? [])];
   // a card moved by the keyboard keeps the focus
   const refocus = useRef<string | null>(null);
@@ -126,40 +133,19 @@ export function DeckGrid({
           return (
             <li
               key={t.key}
-              className={[chosen(t) ? 'on' : '', hidden ? 'off' : '', drag === t.key ? 'dragged' : '', aim?.key === t.key ? (aim.after ? 'after' : 'before') : ''].filter(Boolean).join(' ')}
-              onDragOver={(e) => {
-                if (!drag || !t.card) return;
-                e.preventDefault();
-                const r = e.currentTarget.getBoundingClientRect();
-                const after = e.clientX > r.x + r.width / 2;
-                setAim((a) => (a?.key === t.key && a.after === after ? a : { key: t.key, after }));
-              }}
-              onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setAim((a) => (a?.key === t.key ? null : a))}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (drag && aim) move(drag, aim.key, aim.after);
-                setDrag(null);
-                setAim(null);
-              }}
+              className={[chosen(t) ? 'on' : '', hidden ? 'off' : '', t.card ? 'movable' : ''].filter(Boolean).join(' ')}
+              data-flip={t.key}
+              data-drag={t.card ? t.key : undefined}
+              onPointerDown={t.card ? startDrag : undefined}
             >
               <button
                 type="button"
                 data-key={t.key}
-                draggable={t.card}
                 aria-pressed={chosen(t)}
                 aria-label={`${t.number ? `${t.number}. ` : ''}${t.name}${hidden ? ', hidden' : ''}`}
                 onClick={() => onSelect(t.select)}
                 onDoubleClick={() => onOpen(t.select)}
                 onKeyDown={(e) => keys(e, t, i)}
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', t.name);
-                  setDrag(t.key);
-                }}
-                onDragEnd={() => {
-                  setDrag(null);
-                  setAim(null);
-                }}
               >
                 {picture ? <img src={picture} alt="" draggable={false} /> : null}
               </button>

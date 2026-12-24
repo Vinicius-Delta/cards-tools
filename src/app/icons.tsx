@@ -58,3 +58,11 @@ export const PauseIcon = (): React.JSX.Element => (
   </svg>
 );
 export const ReplayIcon = (): React.JSX.Element => <Icon d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4v5h5" />;
+
+/** A check in a circle, drawn as it appears: something was saved. */
+export const DoneCheck = (): React.JSX.Element => (
+  <svg className="saved" width={22} height={22} viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="10" pathLength="100" transform="rotate(-90 12 12)" />
+    <path d="M7.5 12.4l3.1 3.1 6-6.6" pathLength="100" />
+  </svg>
+);
