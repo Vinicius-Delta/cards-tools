@@ -1,5 +1,6 @@
 import { drawPlaceholder } from './blocks/image';
 import { drawChrome, drawCover, drawLines, easeOutCubic, fitText, win } from './kit';
+import { drawFramed, framingOf } from './framing';
 import type { CardType, FaceContext } from './types';
 import { frameOf, loadPicture, type Picture } from './picture';
 import { loadVideo, Video } from './video';
@@ -12,6 +13,8 @@ export interface FullImageData {
   kicker: string;
   line: string;
   image: string;
+  /** How a picture is framed (framing.ts); videos use `videoFit`. */
+  imageFrame?: unknown;
   /** How a video fills the screen: 'auto', 'fill' or 'fit'. */
   videoFit: string;
   title: string;
@@ -139,7 +142,10 @@ export const fullImage: CardType<FullImageData> = {
     ctx.translate(w / 2, h / 2);
     ctx.scale(zoom, zoom);
     ctx.translate(-w / 2, -h / 2);
-    if (picture) drawCover(ctx, picture, 0, 0, w, h, 0.5);
+    const box = { x: 0, y: 0, w, h };
+    fc.onPicture?.(box);
+    if (prep instanceof Video) drawCover(ctx, prep.poster, 0, 0, w, h, 0.5);
+    else if (picture) drawFramed(ctx, picture, box, framingOf(d.imageFrame));
     else drawPlaceholder(ctx, 0, 0, w, h, '#ffffff', '#3d3e4a');
     ctx.restore();
 

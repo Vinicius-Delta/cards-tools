@@ -193,6 +193,9 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
   const type = rendererFor(c);
   const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
   if (c.type === 'cover') data.accent = coverAccent(p, c.palette, c.data.middle);
+  // a framing is only for the picture it was made on: another file starts over
+  const frame = c.data.imageFrame as { of?: unknown } | undefined;
+  if (frame && frame.of !== c.data.image) delete data.imageFrame;
   return {
     type: c.type,
     blocks: c.blocks,

@@ -20,6 +20,8 @@ export interface FaceContext {
   footer: string;
   /** Set while measuring: the headline and the text report here that they had to be cut. */
   report?: Cuts;
+  /** Set by the image editor: where on the card the picture sits reports here. */
+  onPicture?: (box: { x: number; y: number; w: number; h: number }) => void;
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;
   total: number;

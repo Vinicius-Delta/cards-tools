@@ -22,6 +22,9 @@ export const FieldContext = createContext<FieldContextValue>({ urlOf: () => unde
 /** The small player of a card's video, for the trim strip to show a moment in it. */
 const PreviewContext = createContext<React.RefObject<HTMLVideoElement | null>>({ current: null });
 
+/** Opens the image editor from the button at `from`, where the card's picture can be framed. */
+export const ImageEditContext = createContext<((from: DOMRect) => void) | undefined>(undefined);
+
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
 
@@ -157,7 +160,7 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
       if (field.theme) return <MiddleColorField label={field.label} value={str(value)} onChange={onChange} />;
       return <ColorRow label={field.label} value={str(value)} onChange={(v) => onChange(v, path)} />;
     case 'image':
-      return <ImageField value={str(value)} video={field.video} onChange={(v) => onChange(v)} />;
+      return <ImageField value={str(value)} video={field.video} framed={field.key === 'image'} onChange={(v) => onChange(v)} />;
     case 'group': {
       const o = obj(value);
       return (
@@ -362,13 +365,15 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
 }
 
 /** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
-function ImageField({ value, video, onChange }: { value: string; video?: boolean; onChange: (v: string) => void }): React.JSX.Element {
+function ImageField({ value, video, framed, onChange }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
+  const editImage = useContext(ImageEditContext);
   const preview = useContext(PreviewContext);
   const isVideo = isVideoName(value);
   // a video left from a card that showed it is not something a picture field can show
   const url = value && (video || !isVideo) ? ctx.urlOf(value) : undefined;
   const info = isVideo ? ctx.videoInfo(value) : undefined;
+  const fileName = value.slice('assets/'.length).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '');
   // a video that could not be added says why in the top bar
   const add = async (files: File[]): Promise<void> => ctx.addImage(files[0]).then(onChange, () => undefined);
   const empty = isVideo && !video ? 'The video is kept for the Full image card' : value && !url ? `Missing: ${value}` : video ? 'PNG, JPG, GIF, SVG, MP4, MOV or WebM' : 'PNG, JPG, GIF, WebP or SVG';
@@ -379,7 +384,12 @@ function ImageField({ value, video, onChange }: { value: string; video?: boolean
             <>
               {isVideo ? <video ref={preview} src={url} muted preload="metadata" /> : <img src={url} alt="" />}
               <div className="bar">
-                <small>{info ? `${value.slice('assets/'.length).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '')} · ${clockText(info.duration)}` : 'Drop another to replace it'}</small>
+                <small title={framed && !isVideo ? 'Drop another to replace it' : undefined}>{info ? `${fileName} · ${clockText(info.duration)}` : framed && !isVideo && editImage ? fileName : 'Drop another to replace it'}</small>
+                {framed && !isVideo && editImage && (
+                  <button type="button" onClick={(e) => editImage(e.currentTarget.getBoundingClientRect())}>
+                    Edit…
+                  </button>
+                )}
                 <button type="button" onClick={choose}>
                   Replace…
                 </button>

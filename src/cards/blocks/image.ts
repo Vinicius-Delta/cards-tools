@@ -1,9 +1,12 @@
-import { clamp01, drawCover, easeOutCubic, roundRect, win } from '../kit';
+import { clamp01, easeOutCubic, roundRect, win } from '../kit';
+import { drawFramed, framingOf } from '../framing';
 import type { LargeBlock } from './types';
 import { frameOf, loadPicture, type Picture } from '../picture';
 
 
-/** One picture, cropped to fill its area. */
+export const IMAGE_CORNER = 36;
+
+/** One picture, cropped to fill its area unless framed otherwise. */
 export const image: LargeBlock = {
   kind: 'image',
   label: 'Image',
@@ -17,16 +20,17 @@ export const image: LargeBlock = {
   },
   // without a headline the picture takes its room too
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 620),
-  draw(fc, _d, prep, t, box) {
+  draw(fc, d, prep, t, box) {
     const { ctx, theme } = fc;
     const { x, y, w, h } = box;
     const a = easeOutCubic(win(t, 0.15, 0.8));
     ctx.save();
     ctx.globalAlpha = clamp01(a * 2);
     ctx.translate(0, (1 - a) * 60);
-    roundRect(ctx, x, y, w, h, 36);
+    roundRect(ctx, x, y, w, h, IMAGE_CORNER);
     ctx.clip();
-    if (prep) drawCover(ctx, frameOf(prep as Picture, fc.clock), x, y, w, h, 0.5);
+    fc.onPicture?.(box);
+    if (prep) drawFramed(ctx, frameOf(prep as Picture, fc.clock), box, framingOf(d.imageFrame));
     else drawPlaceholder(ctx, x, y, w, h, theme.ink, theme.top);
     ctx.restore();
   },

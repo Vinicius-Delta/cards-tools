@@ -1,5 +1,5 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
 import { VIDEO_LEAD } from '../engine/timeline';
 import type { Format } from '../engine/types';
@@ -7,7 +7,9 @@ import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
 import { countedFields, cutNow, safeLength } from './limits';
-import { Fields, LineInput, Section, type Meters } from './Fields';
+import { FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
+import { isUnframed } from '../cards/framing';
+import { ImageEditor } from './ImageEditor';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
@@ -126,6 +128,15 @@ export function CardContent({
     },
   );
   const auto = video ? VIDEO_LEAD : rest;
+  const fields = useContext(FieldContext);
+  // the image editor, and the button it was opened from
+  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null } | null>(null);
+  const openEditor = useCallback((from: DOMRect) => setEditing({ card: card.id, from, back: document.activeElement }), [card.id]);
+  const closeEditor = (): void => {
+    const back = editing?.back;
+    setEditing(null);
+    if (back instanceof HTMLElement) requestAnimationFrame(() => back.focus());
+  };
   return (
     <div className="inspector-body">
       <div className="cardhead">
@@ -146,6 +157,7 @@ export function CardContent({
         </div>
       </div>
 
+      <ImageEditContext.Provider value={openEditor}>
       {!templateBlocks(card.type) ? (
         <section className="block">
           <h4>{type.label}</h4>
@@ -158,6 +170,24 @@ export function CardContent({
         <TileThemeContext.Provider value={project.theme.palettes[card.palette]}>
           <BlockEditor card={card} data={data} mut={mut} meters={meters} />
         </TileThemeContext.Provider>
+      )}
+      </ImageEditContext.Provider>
+      {editing?.card === card.id && typeof data.image === 'string' && data.image && (
+        <ImageEditor
+          project={project}
+          cardId={card.id}
+          asset={data.image}
+          urlOf={fields.urlOf}
+          origin={editing.from}
+          onCancel={closeEditor}
+          onDone={(f) => {
+            mut((c) => {
+              if (isUnframed(f)) delete c.data.imageFrame;
+              else c.data.imageFrame = { ...f, of: c.data.image };
+            });
+            closeEditor();
+          }}
+        />
       )}
       <Section title="Caption">
         <Fields fields={type.fields.filter((f) => CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
