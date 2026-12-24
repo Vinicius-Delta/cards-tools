@@ -1,10 +1,11 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, useMemo } from 'react';
 import { cardTypeName } from '../cards';
 import { clockText, isVideoName, trimRange, trimRequest } from '../project/media';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { CardMenu, type MenuAt } from './CardMenu';
-import { FieldContext, LineInput } from './Fields';
+import { FieldContext, LineInput, Meter } from './Fields';
+import { chromeCut, chromeLimit, type ChromeKey } from './limits';
 import { useFlip, useReorderDrag } from './motion';
 import { EyeIcon } from './icons';
 import { useDeckThumbs } from './thumbs';
@@ -59,6 +60,10 @@ export function DeckList({
   };
   const selected = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
   const addAt = selected >= 0 ? selected + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
+  const chrome = useChromeMeters(project);
+  // the header's two fields are too narrow to say it under each: one line for both
+  const { brand, suffix } = chrome;
+  const headerNote = brand.cut ? 'Too long: the card cuts the name' : suffix.cut ? 'Too long for the video header' : [brand, suffix].some((m) => m.length > m.limit) ? 'Above the safe length' : '';
   const cards = useRef<HTMLDivElement>(null);
   const flip = useFlip(cards, project.cards.map((c) => c.id).join(), true);
   const startDrag = useReorderDrag(cards, flip, 'y', (id, to) =>
@@ -79,14 +84,26 @@ export function DeckList({
         <div role="group" aria-label="Video header">
           <span>Video header</span>
           <div className="headerfields">
-            <LineInput label="Header name" value={project.header.brand} onChange={(v) => edit((d) => (d.header.brand = v), 'brand')} />
-            <LineInput label="Header suffix" value={project.header.suffix} onChange={(v) => edit((d) => (d.header.suffix = v), 'suffix')} />
+            {(['brand', 'suffix'] as const).map((key) => (
+              <div key={key}>
+                <LineInput label={key === 'brand' ? 'Header name' : 'Header suffix'} value={project.header[key]} onChange={(v) => edit((d) => (d.header[key] = v), key)} />
+                <Meter silent {...chrome[key]} />
+              </div>
+            ))}
           </div>
+          {headerNote && (
+            <small className="chromenote" role="status">
+              {headerNote}
+            </small>
+          )}
         </div>
-        <label>
-          <span>Card footer</span>
-          <LineInput value={project.header.footer} placeholder="Brand only" onChange={(v) => edit((d) => (d.header.footer = v), 'footer')} />
-        </label>
+        <div>
+          <label>
+            <span>Card footer</span>
+            <LineInput value={project.header.footer} placeholder="Brand only" onChange={(v) => edit((d) => (d.header.footer = v), 'footer')} />
+          </label>
+          <Meter {...chrome.footer} />
+        </div>
       </div>
       <div className="section">Cards ({project.cards.length})</div>
       <div ref={cards} className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>
@@ -161,6 +178,24 @@ export function DeckList({
       {menu ? <CardMenu project={project} at={menu} edit={edit} onRetype={onRetype} onClose={() => setMenu(null)} /> : null}
     </div>
   );
+}
+
+/** The counters of the deck's header and footer: what is typed, what is safe and what is cut. */
+function useChromeMeters(project: Project): Record<ChromeKey, { length: number; limit: number; cut: boolean }> {
+  // text is measured with the deck's fonts, so it is measured again once they arrive
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    const again = (): void => setEpoch((n) => n + 1);
+    document.fonts.addEventListener('loadingdone', again);
+    return () => document.fonts.removeEventListener('loadingdone', again);
+  }, []);
+  const { brand, suffix, footer } = project.header;
+  return useMemo(() => {
+    const meter = (key: ChromeKey) => ({ length: [...project.header[key]].length, limit: chromeLimit(project, key), cut: !!chromeCut(project, key, project.header[key]) });
+    return { brand: meter('brand'), suffix: meter('suffix'), footer: meter('footer') };
+    // only the header, the fonts and the format change the measures
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brand, suffix, footer, project.fonts, project.format, epoch]);
 }
 
 /** Whether this part is in the video. Always visible, so what is left out can be seen at a glance. */

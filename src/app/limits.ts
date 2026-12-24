@@ -7,9 +7,10 @@ import { rendererFor, templateBlocks } from '../cards';
 import { cutTexts } from '../cards/compose';
 import { fitCoverTitle, fitTagline } from '../cards/cover';
 import { fitBody, fitTitle } from '../cards/full-image';
-import { faceSize, rng } from '../cards/kit';
+import { faceSize, PAD, rng } from '../cards/kit';
 import type { FaceContext } from '../cards/types';
 import { typeface } from '../engine/fonts';
+import { FORMAT_SIZE, type Format } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 
 type Data = Record<string, unknown>;
@@ -30,6 +31,9 @@ const LONG = WORDS.filter((w) => w.length >= 9);
 
 const SAMPLES = 60;
 const MOST_WORDS = 220;
+/** Longer than any header or footer that fits. */
+const MOST_CHARS = 240;
+const videoSize = (f: Format | undefined): { width: number } => FORMAT_SIZE[f ?? '9:16'];
 
 let scratch: CanvasRenderingContext2D | null = null;
 
@@ -129,4 +133,60 @@ export function safeLength(project: Project, card: ProjectCard, key: string, epo
   };
   timer = window.setTimeout(slice, 0);
   return () => window.clearTimeout(timer);
+}
+
+// ---- the deck's header and footer ----------------------------------------------------------------
+
+export type ChromeKey = 'brand' | 'suffix' | 'footer';
+
+/** Whether the video's header is wider than the frame: it is centred and never shrinks there. */
+function headerOver(project: Project, brand: string, suffix: string): boolean {
+  const type = typeface(project.fonts);
+  const ctx = scratch!;
+  const lead = brand.trim() && suffix.trim() ? `${brand.trim()} ` : brand.trim();
+  ctx.font = type.title(700, 46);
+  const first = ctx.measureText(lead).width;
+  ctx.font = type.body(400, 46);
+  return first + ctx.measureText(suffix.trim()).width > videoSize(project.format).width - 96;
+}
+
+/** Where `text` in this field would lose its end: on the cards, in the video's header, or nowhere. */
+export function chromeCut(project: Project, key: ChromeKey, text: string): 'card' | 'video' | null {
+  scratch ??= document.createElement('canvas').getContext('2d')!;
+  const ctx = scratch;
+  const type = typeface(project.fonts);
+  const { brand, footer } = project.header;
+  const room = faceSize(project.format).w - PAD * 2;
+  // as the card sets them (cards/kit.ts). A name that passes here is short for the video's header too.
+  if (key === 'brand') {
+    ctx.font = type.body(600, 32);
+    return ctx.measureText(text).width > room * 0.4 ? 'card' : null;
+  }
+  if (key === 'footer') {
+    ctx.font = type.body(500, 28);
+    return ctx.measureText([brand, text.trim()].filter(Boolean).join(' · ')).width > room ? 'card' : null;
+  }
+  // the header as a whole is counted on the part after the name, which is the one added to it
+  return headerOver(project, brand, text) ? 'video' : null;
+}
+
+/** The length that is safe to type in a header or footer field, measured like the other counters. */
+export function chromeLimit(project: Project, key: ChromeKey): number {
+  const random = rng(20261224);
+  let shortest = Infinity;
+  for (let s = 0; s < SAMPLES; s++) {
+    let sample = '';
+    while (sample.length < MOST_CHARS) sample += `${sample ? ' ' : ''}${WORDS[Math.floor(random() * WORDS.length)]}`;
+    sample = sample.replace(/^./, (c) => c.toUpperCase());
+    let low = 1;
+    let high = Math.min(sample.length, shortest);
+    if (high === sample.length && !chromeCut(project, key, sample)) continue;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (chromeCut(project, key, sample.slice(0, mid))) high = mid;
+      else low = mid + 1;
+    }
+    shortest = Math.min(shortest, low);
+  }
+  return shortest === Infinity ? MOST_CHARS : Math.max(0, Math.floor((shortest - 1) / 5) * 5);
 }
