@@ -32,8 +32,11 @@ export interface Layout {
   stageY: number;
 }
 
-export function computeLayout(aspect: number, format: Format = aspect > 1 ? '16:9' : '9:16'): Layout {
-  const shape = CARD_SHAPES[format];
+/** A wide video with no captions: the column beside the card has nothing to say, so the card takes the middle. */
+const WIDE_ALONE = { ...CARD_SHAPES['16:9'], fillH: 0.83, stageNX: 0.5, stageNY: 0.535 };
+
+export function computeLayout(aspect: number, format: Format = aspect > 1 ? '16:9' : '9:16', captions = true): Layout {
+  const shape = format === '16:9' && !captions ? WIDE_ALONE : CARD_SHAPES[format];
   const tanHalf = Math.tan((FOV * Math.PI) / 180 / 2);
   const dForH = shape.h / shape.fillH / (2 * tanHalf);
   const dForW = shape.w / shape.fillW / (2 * tanHalf * aspect);

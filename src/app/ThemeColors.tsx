@@ -50,10 +50,8 @@ function ThemeTile({ colors, font }: { colors: string[]; font: string }): React.
 
 export function ThemePicker({ project, onPick }: { project: Project; onPick: (preset: (typeof THEME_PRESETS)[number]) => void }): React.JSX.Element {
   const pop = usePopover();
-  const [tip, setTip] = useState<{ name: string; x: number } | null>(null);
   const current = project.theme.colors.join().toLowerCase();
   const name = THEME_PRESETS.find((p) => p.colors.join() === current && p.back === project.theme.back)?.name ?? 'Custom';
-  const show = (n: string) => (e: React.SyntheticEvent<HTMLElement>) => setTip({ name: n, x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2 });
   return (
     <>
       <button type="button" className="picker themepick" aria-haspopup="dialog" aria-expanded={pop.open?.id === 'theme'} onClick={(e) => pop.toggle('theme', e)}>
@@ -63,11 +61,6 @@ export function ThemePicker({ project, onPick }: { project: Project; onPick: (pr
       </button>
       {pop.open ? (
         <Popover anchor={pop.open.anchor} label="Themes" className="themes" focus={pop.open.focus} onClose={pop.close}>
-          {tip ? (
-            <span className="tip" style={{ left: tip.x }}>
-              {tip.name}
-            </span>
-          ) : null}
           {THEME_PRESETS.map((p) => (
             <button
               key={p.name}
@@ -75,17 +68,13 @@ export function ThemePicker({ project, onPick }: { project: Project; onPick: (pr
               aria-label={p.name}
               aria-pressed={p.name === name}
               data-autofocus={p.name === name || undefined}
-              onMouseEnter={show(p.name)}
-              onMouseLeave={() => setTip(null)}
-              onFocus={show(p.name)}
-              onBlur={() => setTip(null)}
               onClick={() => {
                 pop.close(true);
-                setTip(null);
                 onPick(p);
               }}
             >
               <ThemeTile colors={p.colors} font={project.fonts.title} />
+              <span>{p.name}</span>
             </button>
           ))}
         </Popover>

@@ -59,6 +59,8 @@ export function App(): React.JSX.Element {
     const timer = window.setTimeout(() => setDeleted(null), TOAST_MS);
     return () => window.clearTimeout(timer);
   }, [deleted]);
+  /** The export that just finished, with where it went. */
+  const [done, setDone] = useState<{ text: string; path: string } | null>(null);
   /** Cancels the running video or GIF export. */
   const [cancel, setCancel] = useState<AbortController | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -121,7 +123,7 @@ export function App(): React.JSX.Element {
           showFocusedCard(preview);
           setStatus((s) => (s?.kind === 'error' ? null : s));
         })
-        .catch((err: unknown) => say(`Preview: ${err instanceof Error ? err.message : String(err)}`, 'error'));
+        .catch((err: unknown) => say(`Preview: ${why(err)}`, 'error'));
     }, 140);
     return () => window.clearTimeout(handle);
   }, [preview, project, assets, say, showFocusedCard]);
@@ -310,7 +312,7 @@ export function App(): React.JSX.Element {
       loadProject(p, r.dir);
       say(`Opened ${r.dir}`);
     } catch (err) {
-      say(`Could not open project: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      say(`Could not open project: ${why(err)}`, 'error');
     }
   };
 
@@ -341,7 +343,7 @@ export function App(): React.JSX.Element {
       return true;
     } catch (err) {
       saveFailed.current = true;
-      say(`${auto ? 'Autosave' : 'Save'} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      say(`${auto ? 'Autosave' : 'Save'} failed: ${why(err)}`, 'error');
       return false;
     }
   };
@@ -358,6 +360,12 @@ export function App(): React.JSX.Element {
     const timer = window.setTimeout(() => autosave.current(), AUTOSAVE_MS);
     return () => window.clearTimeout(timer);
   }, [project, dir, dirty]);
+
+  /** Says an export is done until it is closed: the status line alone is easy to miss. */
+  const finished = (text: string, target: string): void => {
+    setDone({ text, path: target });
+    say(`Exported to ${target}`);
+  };
 
   /** Reports progress, with the time left once the pace is known. */
   const progress = (what: 'MP4' | 'GIF') => {
@@ -382,10 +390,10 @@ export function App(): React.JSX.Element {
     try {
       await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
       const res = await preview.exportMp4({ out, width, height, fps: 30 }, progress('MP4'), stop.signal);
-      say(`Exported ${res.frames} frames to ${out}`);
+      finished(`Video exported (${res.frames} frames)`, out);
     } catch (err) {
       if (stop.signal.aborted) say('Export cancelled');
-      else say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      else say(`Export failed: ${why(err)}`, 'error');
     } finally {
       setExporting(null);
       setCancel(null);
@@ -400,9 +408,9 @@ export function App(): React.JSX.Element {
     try {
       await preview.setDeck(toDeckSpec(projectRef.current, (x) => assets.urlOf(x)));
       const n = await preview.exportPngs(kind, FORMAT_SIZE[project.format], window.api.writePng, pngNames(projectRef.current), (done, total) => setExporting({ done, total, what: 'PNGs' }));
-      say(`Exported ${n} PNGs to ${dir}`);
+      finished(`${n} PNGs exported`, dir);
     } catch (err) {
-      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      say(`Export failed: ${why(err)}`, 'error');
     } finally {
       setExporting(null);
     }
@@ -418,10 +426,10 @@ export function App(): React.JSX.Element {
     setExporting({ done: 0, total: 1, what: 'GIF' });
     try {
       const res = await exportGif(gif.plan, out, progress('GIF'), stop.signal);
-      say(`Exported a ${(res.bytes / 1e6).toFixed(1)} MB GIF to ${out}`);
+      finished(`GIF exported (${(res.bytes / 1e6).toFixed(1)} MB)`, out);
     } catch (err) {
       if (stop.signal.aborted) say('Export cancelled');
-      else say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      else say(`Export failed: ${why(err)}`, 'error');
     } finally {
       setExporting(null);
       setCancel(null);
@@ -438,9 +446,9 @@ export function App(): React.JSX.Element {
       const spec = toDeckSpec(p, (a) => (assets.has(a) ? ASSET_REF + a : undefined));
       const used = usedAssets(p);
       const res = await window.api.savePage({ out, title: p.name, spec, images: assets.all(used), videos: [...used].filter((a) => isVideoName(a) && assets.has(a)) });
-      say(`Exported a ${(res.bytes / 1e6).toFixed(1)} MB web page to ${out}`);
+      finished(`Web page exported (${(res.bytes / 1e6).toFixed(1)} MB)`, out);
     } catch (err) {
-      say(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      say(`Export failed: ${why(err)}`, 'error');
     } finally {
       setExporting(null);
     }
@@ -455,6 +463,7 @@ export function App(): React.JSX.Element {
   };
 
   const onExport = (): void => {
+    setDone(null);
     if (choice.as === 'mp4') void exportVideo();
     else if (choice.as === 'gif') void exportLoop();
     else if (choice.as === 'png') void exportPictures(choice.pngKind);
@@ -561,7 +570,7 @@ export function App(): React.JSX.Element {
           say(`Added ${file.name}`);
           return name;
         } catch (err) {
-          say(`Could not add ${file.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+          say(`Could not add ${file.name}: ${why(err)}`, 'error');
           throw err;
         }
       },
@@ -654,6 +663,7 @@ export function App(): React.JSX.Element {
               onDuplicate={duplicateCard}
               onDelete={deleteCard}
               onMove={moveCard}
+              preview={preview}
             />
           ) : null}
           {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} /> : null}
@@ -662,14 +672,27 @@ export function App(): React.JSX.Element {
           ) : null}
         </aside>
 
-        {deleted && !project.cards.some((c) => c.id === deleted.card.id) ? (
-          <div className="toast" role="status">
-            <span>Card deleted</span>
-            <button type="button" onClick={restoreCard}>
-              Undo
-            </button>
-          </div>
-        ) : null}
+        <div className="toasts">
+          {done ? (
+            <div className="toast" role="status">
+              <span title={done.path}>{done.text}</span>
+              <button type="button" onClick={() => void window.api.revealExport(done.path).catch((err: unknown) => say(why(err), 'error'))}>
+                Open folder
+              </button>
+              <button type="button" className="close" aria-label="Close" title="Close" onClick={() => setDone(null)}>
+                ✕
+              </button>
+            </div>
+          ) : null}
+          {deleted && !project.cards.some((c) => c.id === deleted.card.id) ? (
+            <div className="toast" role="status">
+              <span>Card deleted</span>
+              <button type="button" onClick={restoreCard}>
+                Undo
+              </button>
+            </div>
+          ) : null}
+        </div>
         {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createMany} /> : null}
         {fromImages ? <FromImages project={project} onClose={() => setFromImages(false)} onCreate={createMany} /> : null}
         {pending ? (
@@ -709,6 +732,9 @@ export function App(): React.JSX.Element {
     </FieldContext.Provider>
   );
 }
+
+/** An error's own words, without what the bridge to the main process puts in front. */
+const why = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
 
 /** What follows the count while a video or a GIF is made. */
 function timeLeft({ done, total, left }: { done: number; total: number; left?: number }): string {

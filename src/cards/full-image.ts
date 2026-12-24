@@ -94,7 +94,7 @@ export const fullImage: CardType<FullImageData> = {
   id: 'full-image',
   label: 'Full image',
   fields: [
-    { key: 'image', label: 'Image or video', kind: 'image', video: true, hint: 'It fills the whole card. A video grows to full screen and plays once, with sound.' },
+    { key: 'image', label: 'Image or video', kind: 'image', video: true, hint: (d) => (isVideoName(d.image) ? 'A video grows to full screen and plays once, with sound.' : '') },
     // the part of the video that plays; `videoFor` is the file the times were set on
     { key: 'videoIn', label: 'Trim', kind: 'number', min: 0, trim: true, showIf: (d) => isVideoName(d.image) },
     { key: 'videoOut', label: 'Out', kind: 'number', min: 0, showIf: () => false },

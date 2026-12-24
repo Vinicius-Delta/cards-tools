@@ -23,7 +23,7 @@ const REVEAL_LEAD = 0.3;
 const REST_AFTER_REVEAL = 0.9;
 
 /** A video card: it rests, grows to the screen, plays, goes back and rests again. */
-const VIDEO_LEAD = 1.5;
+export const VIDEO_LEAD = 1.5;
 export const VIDEO_GROW = 0.6;
 const VIDEO_TAIL = 0.45;
 
@@ -160,7 +160,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const beside = stageX > 1e-6;
   const introY = L.norm(0.5, 0.6).y;
   // the fan sits under the opening's headline: smaller where the resting card nearly fills the frame
-  const fan = beside ? 0.78 : 1;
+  const fan = L.aspect > 1 ? 0.78 : 1;
   const introScale = INTRO_SCALE * fan;
 
   // ---- pose vocabulary ----------------------------------------------------------------------
@@ -341,7 +341,8 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
         headlineAlpha: Math.min(win(t, 0.5, 0.9), introOut),
       },
       captions,
-      side: (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1),
+      // with nothing beside the card, the header stays on top
+      side: !beside ? 0 : (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1),
       outro: {
         headline: spec.outro.headline,
         headlineAlpha: outroIn(tp + 0.5, tp + 1.0),

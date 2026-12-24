@@ -62,6 +62,9 @@ export interface VideoSegment {
   fit: boolean;
 }
 
+/** Whether any card says something beside it or under it. */
+const hasCaptions = (spec: DeckSpec): boolean => spec.cards.some((c) => !!(c.caption?.kicker?.trim() || c.caption?.line?.trim()));
+
 /**
  * The whole composition: cards in a 3D scene plus a screen-space overlay. Everything is a pure
  * function of `t`, so live preview and frame-by-frame export share this path.
@@ -257,7 +260,7 @@ export class DeckScene {
     if (w === this.width && h === this.height) return;
     this.width = w;
     this.height = h;
-    const layout = computeLayout(w / h, this.spec.format ?? '9:16');
+    const layout = computeLayout(w / h, this.spec.format ?? '9:16', hasCaptions(this.spec));
     this.camera.aspect = w / h;
     this.camera.position.set(0, 0, layout.camZ);
     this.camera.updateProjectionMatrix();
@@ -283,7 +286,7 @@ export class DeckScene {
       c.duration = this.faces[i].duration;
       c.video = this.faces[i].video?.duration;
     });
-    this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16'));
+    this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16', hasCaptions(this.spec)));
   }
 
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {

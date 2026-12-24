@@ -90,6 +90,8 @@ export interface CardsApi {
   /** Opens the "Record page" window; null if it was closed without a recording. */
   recordPage(address: string, device: SiteDevice): Promise<SiteCapture | null>;
   exportEnd(): Promise<ExportResult>;
+  /** Shows a file or folder this session exported, selected in its folder. */
+  revealExport(target: string): Promise<void>;
   /** Gives up on the export in progress and removes its partial file. */
   exportAbort(): Promise<void>;
   /** Writes the web page to `out`; returns its size. */

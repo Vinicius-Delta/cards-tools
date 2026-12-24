@@ -246,7 +246,7 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 /* blocks of a card */
 .mhead { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .mhead h4 { margin: 0; flex: 1; font-size: 13px; font-weight: 600; }
-.mhead button { padding: 1px 7px; }
+.mhead button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .bgrip { display: flex; padding: 3px 2px; cursor: grab; }
 svg.dots { flex: none; fill: #8b8d96; }
 .mblock.drop { box-shadow: 0 -2px var(--accent); }
@@ -323,8 +323,8 @@ button.themepick .tilecard { font-size: 11px; }
 .pop { position: fixed; z-index: 9; background: #2a2b30; border: 1px solid #45464e; border-radius: 11px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: fade 120ms ease; }
 .pop::after { content: ''; position: absolute; right: -6px; top: var(--arrow); width: 10px; height: 10px; background: #2a2b30; border-top: 1px solid #45464e; border-right: 1px solid #45464e; transform: rotate(45deg); }
 
-.pop.themes { display: grid; grid-template-columns: repeat(5, 58px); gap: 6px; padding: 8px; }
-.pop.themes.motions, .pop.themes.charts { grid-template-columns: repeat(4, 58px); }
+.pop.themes { display: grid; grid-template-columns: repeat(5, 64px); gap: 10px 6px; padding: 10px; align-items: start; }
+.pop.themes.motions, .pop.themes.charts { grid-template-columns: repeat(4, 64px); }
 
 /* a card arriving, drawn small */
 .mtile { position: relative; display: block; flex: none; width: 58px; height: 77px; overflow: hidden; border-radius: 6px; background: #ece9e3; }
@@ -342,9 +342,13 @@ button.motionpick .mtile { zoom: 0.57; }
 .ctile svg { display: block; width: 100%; height: 100%; }
 .ctile .face { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
 button.chartpick .ctile { zoom: 0.57; }
-.themes button { width: 58px; height: 77px; padding: 0; border: 0; border-radius: 6px; background: none; }
-.themes button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
-.themes button:hover:not(:disabled), .themes button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.themes button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; line-height: 1.2; }
+.themes button:hover:not(:disabled) { background: none; color: var(--text); }
+.themes button[aria-pressed='true'] { color: var(--text); }
+.themes button > :first-child { border-radius: 6px; }
+.themes button[aria-pressed='true'] > :first-child { outline: 2px solid var(--accent); outline-offset: 1px; }
+.themes button:hover:not(:disabled) > :first-child, .themes button:focus-visible > :first-child { outline: 2px solid var(--text); outline-offset: 1px; }
+.themes button:focus-visible { outline: 0; }
 .themes .tile { width: 58px; height: 77px; }
 .themes .tilecard { font-size: 19px; }
 .tip { position: absolute; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 3px 9px; border-radius: 6px; background: #101113; border: 1px solid #45464e; font-size: 12px; white-space: nowrap; pointer-events: none; }
@@ -517,7 +521,9 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .boxactions button { padding: 7px 14px; }
 .pnggrid li small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.toast { position: fixed; left: 50%; bottom: 22px; z-index: 9; display: flex; align-items: center; gap: 18px; padding: 8px 8px 8px 16px; translate: -50% 0; background: #2a2b30; border: 1px solid #45464e; border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: toast 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.toasts { position: fixed; left: 50%; bottom: 22px; z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 10px; translate: -50% 0; }
+.toast { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; white-space: nowrap; background: #2a2b30; border: 1px solid #45464e; border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: toast 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .toast button { padding: 5px 12px; font-weight: 600; color: var(--accent); }
+.toast button.close { width: 28px; height: 28px; padding: 0; color: var(--muted); }
 @keyframes toast { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

@@ -40,7 +40,6 @@ export function MotionPicker({ project, card, onPick }: { project: Project; card
   const pop = usePopover();
   const { urlOf } = useContext(FieldContext);
   const [pic, setPic] = useState('');
-  const [tip, setTip] = useState<{ name: string; x: number } | null>(null);
   // the pictures show a card of this deck
   const sample = card ?? shownCards(project)[0] ?? project.cards[0];
 
@@ -54,7 +53,6 @@ export function MotionPicker({ project, card, onPick }: { project: Project; card
     };
   }, [project, sample, urlOf]);
 
-  const show = (m: TransitionKind) => (e: React.SyntheticEvent<HTMLElement>) => setTip({ name: LABELS[m], x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2 });
   return (
     <>
       <div className="row">
@@ -70,11 +68,6 @@ export function MotionPicker({ project, card, onPick }: { project: Project; card
       </small>
       {pop.open ? (
         <Popover anchor={pop.open.anchor} label="Motion" className="themes motions" focus={pop.open.focus} onClose={pop.close}>
-          {tip ? (
-            <span className="tip" style={{ left: tip.x }}>
-              {tip.name}
-            </span>
-          ) : null}
           {TRANSITIONS.map((m) => (
             <button
               key={m}
@@ -82,17 +75,13 @@ export function MotionPicker({ project, card, onPick }: { project: Project; card
               aria-label={LABELS[m]}
               aria-pressed={m === project.transition}
               data-autofocus={m === project.transition || undefined}
-              onMouseEnter={show(m)}
-              onMouseLeave={() => setTip(null)}
-              onFocus={show(m)}
-              onBlur={() => setTip(null)}
               onClick={() => {
                 pop.close(true);
-                setTip(null);
                 onPick(m);
               }}
             >
               <MotionTile motion={m} card={pic} />
+              <span>{LABELS[m]}</span>
             </button>
           ))}
         </Popover>

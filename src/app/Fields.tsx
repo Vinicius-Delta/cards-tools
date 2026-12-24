@@ -59,6 +59,7 @@ export function Fields({
     if (f.block && last?.block === f.block) last.fields.push(f);
     else blocks.push({ block: f.block, fields: [f] });
   }
+  const hint = (f: Field): string | undefined => (typeof f.hint === 'function' ? f.hint(data) : f.hint);
   const one = (f: Field, bare?: boolean): React.JSX.Element => (
     <div key={f.key}>
       {f.section ? <h4 className="sec">{f.section}</h4> : null}
@@ -69,7 +70,7 @@ export function Fields({
       ) : (
         <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
       )}
-      {f.hint ? <small className="hint">{typeof f.hint === 'function' ? f.hint(data) : f.hint}</small> : null}
+      {hint(f) ? <small className="hint">{hint(f)}</small> : null}
     </div>
   );
   return (

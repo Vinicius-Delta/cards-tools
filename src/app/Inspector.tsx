@@ -1,7 +1,9 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
+import { VIDEO_LEAD } from '../engine/timeline';
 import type { Format } from '../engine/types';
+import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor, CutNote } from './BlockEditor';
 import { cardHeadlineCut } from './headline';
@@ -10,6 +12,7 @@ import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
+import type { Preview } from './preview';
 import { ThemeColors, ThemePicker } from './ThemeColors';
 import { TileThemeContext } from './ChartPicker';
 import { CardColorContext } from './MiddleColorField';
@@ -72,7 +75,9 @@ export function CardContent({
   onDuplicate,
   onDelete,
   onMove,
+  preview,
 }: CardProps & {
+  preview: Preview | null;
   onDuplicate: () => void;
   onDelete: () => void;
   onMove: (delta: number) => void;
@@ -91,6 +96,17 @@ export function CardContent({
     return () => document.fonts.removeEventListener('loadingdone', again);
   }, []);
   const cut = cardHeadlineCut(project, card);
+  // how long the card rests when nothing is typed, as the video has it
+  const video = card.type === 'full-image' && isVideoName(data.image);
+  const rest = useSyncExternalStore(
+    (fn) => preview?.subscribe(fn) ?? (() => {}),
+    () => {
+      const cards = preview?.parts?.cards;
+      const part = cards && cards.length === shown.length ? cards[place] : undefined;
+      return part ? Math.round((part.auto - part.lead) * 10) / 10 : 0;
+    },
+  );
+  const auto = video ? VIDEO_LEAD : rest;
   return (
     <div className="inspector-body">
       <div className="cardhead">
@@ -135,7 +151,7 @@ export function CardContent({
             type="number"
             min={0}
             step={0.1}
-            placeholder="auto"
+            placeholder={auto ? `auto · ${auto.toFixed(1)} s` : 'auto'}
             value={card.hold ?? ''}
             onChange={(e) => mut((c) => (c.hold = e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0)), 'hold')}
           />

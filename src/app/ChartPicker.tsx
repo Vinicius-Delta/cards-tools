@@ -128,9 +128,7 @@ function ChartTile({ view, theme }: { view: string; theme: FaceTheme }): React.J
 export function ChartPicker({ label, options, labels, value, onChange }: { label: string; options: string[]; labels?: string[]; value: string; onChange: (v: string) => void }): React.JSX.Element {
   const pop = usePopover();
   const theme = useContext(TileThemeContext) ?? Object.values(EDITORIAL_THEME.palettes)[0];
-  const [tip, setTip] = useState<{ name: string; x: number } | null>(null);
   const nameOf = (o: string): string => labels?.[options.indexOf(o)] ?? o;
-  const show = (o: string) => (e: React.SyntheticEvent<HTMLElement>) => setTip({ name: nameOf(o), x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2 });
   return (
     <>
       <div className="row">
@@ -143,11 +141,6 @@ export function ChartPicker({ label, options, labels, value, onChange }: { label
       </div>
       {pop.open ? (
         <Popover anchor={pop.open.anchor} label={label} className="themes charts" focus={pop.open.focus} onClose={pop.close}>
-          {tip ? (
-            <span className="tip" style={{ left: tip.x }}>
-              {tip.name}
-            </span>
-          ) : null}
           {options.map((o) => (
             <button
               key={o}
@@ -155,17 +148,13 @@ export function ChartPicker({ label, options, labels, value, onChange }: { label
               aria-label={nameOf(o)}
               aria-pressed={o === value}
               data-autofocus={o === value || undefined}
-              onMouseEnter={show(o)}
-              onMouseLeave={() => setTip(null)}
-              onFocus={show(o)}
-              onBlur={() => setTip(null)}
               onClick={() => {
                 pop.close(true);
-                setTip(null);
                 onChange(o);
               }}
             >
               <ChartTile view={o} theme={theme} />
+              <span>{nameOf(o)}</span>
             </button>
           ))}
         </Popover>

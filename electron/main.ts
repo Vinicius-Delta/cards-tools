@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { once } from 'node:events';
 import crypto from 'node:crypto';
@@ -150,7 +150,10 @@ ipcMain.handle('project:open', async (_e, dir: string | null) => {
   }
   target = path.resolve(root, target);
   if (path.basename(target) === 'project.json') target = path.dirname(target);
-  if (!isProject(target)) throw new Error(`No project in ${target}`);
+  if (!isProject(target)) {
+    const folder = fs.existsSync(target) && fs.statSync(target).isDirectory();
+    throw new Error(folder ? 'That folder has no project in it' : 'That file is not a cards project');
+  }
   const work = isProjectFile(target) ? workDirFor(workRoot(), target) : target;
   const { videos, ...project } = isProjectFile(target) ? await readProjectFile(target, work) : readProject(target);
   rememberProject(target);
@@ -253,6 +256,7 @@ ipcMain.handle('html:save', async (_e, o: { out: string; title: string; spec: Pa
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(`${out}.tmp`, html);
   fs.renameSync(`${out}.tmp`, out);
+  exported.add(out);
   return { bytes: Buffer.byteLength(html) };
 });
 
@@ -272,6 +276,7 @@ ipcMain.handle('png:pick', async (_e, name: string) => {
   for (let n = 2; fs.existsSync(dir); n++) dir = `${base}-${n}`;
   fs.mkdirSync(dir, { recursive: true });
   pngDir = dir;
+  exported.add(dir);
   return dir;
 });
 
@@ -305,7 +310,8 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph:
     const k = i + 1;
     const late = `setpts=PTS-STARTPTS+${v.start}/TB`;
     const matrix = mediaAssumedMatrix(v.asset);
-    const source = `[${k}:v]${matrix ? `setparams=colorspace=${matrix},` : ''}fps=${fps}`;
+    // counted from where the part begins, so that a picture track that starts late stays late
+    const source = `[${k}:v]${matrix ? `setparams=colorspace=${matrix},` : ''}fps=${fps}:start_time=0`;
     if (v.fit) {
       // the whole picture, over a small blurred and darkened copy of itself stretched to the frame
       const [w, h] = [even(W / 24), even(H / 24)];
@@ -325,7 +331,9 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph:
     graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${o.seconds}[silence]`);
     for (const v of heard) {
       const ms = Math.round(v.start * 1000);
-      graph.push(`[${v.k}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${v.duration},asetpts=PTS-STARTPTS,adelay=${ms}|${ms}[a${v.k}]`);
+      // a sound track that starts after the picture (screen recordings often do) gets silence first:
+      // restarting its clock instead would play it early
+      graph.push(`[${v.k}:a]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,atrim=duration=${v.duration},adelay=${ms}|${ms}[a${v.k}]`);
     }
     graph.push(`[silence]${heard.map((v) => `[a${v.k}]`).join('')}amix=inputs=${heard.length + 1}:duration=first:normalize=0[sound]`);
     maps.push('-map', '[sound]', '-c:a', 'aac', '-b:a', '192k');
@@ -421,6 +429,15 @@ function abortExport(): void {
   }
 }
 
+/** Files and folders this session exported: the only ones the app may show in their folder. */
+const exported = new Set<string>();
+
+ipcMain.handle('export:reveal', (_e, target: string) => {
+  const at = path.resolve(root, target);
+  if (exported.has(at) && fs.existsSync(at)) shell.showItemInFolder(at);
+  else throw new Error('That export is no longer there');
+});
+
 ipcMain.handle('export:abort', async () => {
   if (!ff) return;
   const done = ffExit;
@@ -440,6 +457,7 @@ ipcMain.handle('export:end', async () => {
     fs.writeFileSync(partPath(), gif);
   }
   fs.renameSync(partPath(), outPath);
+  exported.add(outPath);
   const digest = crypto.createHash('sha256').update(frameHashes.join('')).digest('hex');
   const result = { frames: frameHashes.length, digest, bytes: fs.statSync(outPath).size };
   if (!gifFps) fs.writeFileSync(`${outPath}.frames.json`, JSON.stringify({ ...result, hashes: frameHashes }, null, 1));
