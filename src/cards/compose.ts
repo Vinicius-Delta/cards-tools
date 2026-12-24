@@ -4,6 +4,9 @@
  * Portrait: small blocks flow down the card; the large one (image, device, badge, board) takes the
  * rest. Landscape: the large block gets a column on the right, except the board, which needs the
  * full width under the headline.
+ *
+ * A card with a single block that shows something has it in the middle of the height, text still
+ * on the left; a picture has nothing to line up with and is centred across too.
  */
 import { badgeSticker, badgeStickerRect } from './blocks/badge';
 import { BLOCKS, isLarge } from './blocks';
@@ -47,15 +50,95 @@ interface Placed {
   split: boolean;
 }
 
+/** Whether a block has anything to put on the card. */
+function shows(k: BlockKind, d: Data): boolean {
+  if (k === 'title') return !!String(d.title ?? '').trim();
+  if (k === 'text') return !!String(d.body ?? '').trim();
+  if (k === 'checklist') return !!d.checks?.length;
+  if (k === 'chips') return !!(d.chips?.length || d.slots?.length);
+  return true;
+}
+
+/** The one block of the card that shows something, if just one does. */
+function loneBlock(d: Data, blocks: BlockKind[]): BlockKind | null {
+  const visible = blocks.filter((k) => shows(k, d));
+  return visible.length === 1 ? visible[0] : null;
+}
+
+/** How far a lone block moves from where the flow puts it. */
+interface Shift {
+  x: number;
+  y: number;
+}
+
+/** Size of the picture a lone block is measured on, against the card's. */
+const COARSE = 0.25;
+/** What the header and the footer leave free: the lone block sits in the middle of it. */
+const FREE_TOP = 140;
+const FREE_FOOT = 130;
+
+let ink: CanvasRenderingContext2D | null = null;
+const shifts = new Map<string, Shift>();
+// words measured before their font arrived are measured again
+if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', () => shifts.clear());
+
+/** The move that centres what the lone block draws, found on a small picture of it at rest. */
+function centre(fc: FaceContext, d: Data, blocks: BlockKind[], prepared: Prepared): Shift | undefined {
+  const lone = loneBlock(d, blocks);
+  // a number on its own places itself in the middle already
+  if (!lone || lone === 'stat') return undefined;
+  const block = BLOCKS[lone];
+  const picture = prepared[lone] as { before?: { width: number; height: number } | null; after?: { width: number; height: number } | null } | null | undefined;
+  const shape = picture?.before ?? picture?.after;
+  const key = JSON.stringify([blocks, fc.w, fc.h, fc.type.title(700, 10), fc.type.body(400, 10), fc.type.k, block.fields.map((f) => d[f.key]), shape && [shape.width, shape.height]]);
+  const known = shifts.get(key);
+  if (known) return known;
+
+  const w = Math.round(fc.w * COARSE);
+  const h = Math.round(fc.h * COARSE);
+  ink ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  ink.canvas.width = w;
+  ink.canvas.height = h;
+  ink.scale(COARSE, COARSE);
+  ink.textBaseline = 'alphabetic';
+  ink.textAlign = 'left';
+  const small: FaceContext = { ...fc, ctx: ink, report: undefined, onPicture: undefined, split: undefined };
+  // across, only a picture moves: its area goes to the middle (16:9 keeps it in a column)
+  let across = 0;
+  if (block.large) {
+    const box = flowBlocks(measuring(fc), d, LANDED, blocks).box!;
+    across = Math.round(fc.w / 2 - (box.x + box.w / 2));
+    block.draw(small, d, prepared[lone], LANDED, box);
+  } else flowBlocks(small, d, LANDED, blocks);
+
+  const px = ink.getImageData(0, 0, w, h).data;
+  let top = h;
+  let bottom = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // soft shadows do not count
+      if (px[(y * w + x) * 4 + 3] <= 80) continue;
+      top = Math.min(top, y);
+      bottom = y;
+      break;
+    }
+  }
+  if (bottom < 0) return undefined;
+  const shift = { x: across, y: Math.round((FREE_TOP + fc.h - FREE_FOOT) / 2 - (top + bottom + 1) / 2 / COARSE) };
+  if (shifts.size > 200) shifts.clear();
+  shifts.set(key, shift);
+  return shift;
+}
+
 /** Runs the layout: draws the small blocks on `fc` and returns where the large one goes. */
-function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): Placed {
+function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[], shift?: Shift): Placed {
   const landscape = fc.w > fc.h;
   const largeKind = blocks.find(isLarge) ?? null;
   const large = largeKind ? (BLOCKS[largeKind] as LargeBlock) : null;
   const split = landscape && !!large && largeKind !== 'board';
   const about = {
     split,
-    alone: blocks.length === 1 || blocks.every((k) => k === 'stat' || (k === 'title' && !String(d.title ?? '').trim())),
+    alone: blocks.length === 1 || loneBlock(d, blocks) === 'stat',
     blocks: blocks.length,
     large: !!large,
   };
@@ -110,7 +193,13 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     const sinks = before && !rest.length ? (large!.lowest?.(d, fc) ?? 0) : 0;
     const above = before ? Math.max(large!.top(d, landscape), sinks) - ABOVE_GAP : undefined;
     let baseline: number | undefined;
+    const moved = shift && loneBlock(d, blocks) === kind;
+    if (moved) {
+      fc.ctx.save();
+      fc.ctx.translate(shift.x, shift.y);
+    }
     const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room, grow, above, settled: (b) => (baseline = b) });
+    if (moved) fc.ctx.restore();
     // a block with nothing to show leaves the flow as it was
     if (y !== flow.y) flow = { y, after: kind, baseline };
   });
@@ -120,6 +209,11 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     const bleed = largeKind === 'device';
     const x = Math.round(fc.w * 0.5);
     box = { x, y: top, w: fc.w - x - PAD, h: (bleed ? fc.h : fc.h - 150) - top, bleed };
+  }
+  if (box && largeKind && loneBlock(d, blocks) === largeKind) {
+    // a device alone stops running off the card: all of it is in sight
+    if (largeKind === 'device') box = { ...box, y: FREE_TOP, h: fc.h - FREE_TOP - FREE_FOOT, bleed: false, fit: true };
+    if (shift) box = { ...box, x: box.x + shift.x, y: box.y + shift.y };
   }
   return { box, large, split };
 }
@@ -136,10 +230,11 @@ export function drawBlocks(fc: FaceContext, d: Data, prepared: Prepared, t: numb
   const { ctx } = fc;
   // a device that runs off the bottom edge leaves no room for the footer
   const plan = flowBlocks(measuring(fc), d, LANDED, blocks);
+  const shift = centre(fc, d, blocks, prepared);
   drawBase(fc, { footer: !(plan.large?.kind === 'device' && plan.box?.bleed) });
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  const { box, large } = flowBlocks(fc, d, t, blocks);
+  const { box, large } = flowBlocks(fc, d, t, blocks, shift);
   if (large && box) large.draw(fc, d, prepared[large.kind], t, box);
 }
 
@@ -153,7 +248,7 @@ export function composeType(id: string, label: string, blocks: BlockKind[], defa
   const sticker: StickerSpec<Data> | undefined = blocks.includes('badge')
     ? {
         ...badgeSticker,
-        rect: (d, fc) => badgeStickerRect(flowBlocks(measuring(fc!), d, LANDED, blocks).box!),
+        rect: (d, fc) => badgeStickerRect(flowBlocks(measuring(fc!), d, LANDED, blocks, centre(fc!, d, blocks, {})).box!),
       }
     : undefined;
   return {

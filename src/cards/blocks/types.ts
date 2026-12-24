@@ -41,6 +41,8 @@ export interface Box {
   h: number;
   /** Nothing follows: a device may run off the bottom edge of the card. */
   bleed: boolean;
+  /** A device alone on the card: all of it is inside the area. */
+  fit?: boolean;
 }
 
 interface Common {

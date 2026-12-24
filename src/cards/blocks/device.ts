@@ -94,10 +94,10 @@ export const device: LargeBlock = {
     const frame = d.device === 'browser' ? BROWSER : PHONE;
     // the end of the page has to be in view
     const whole = isSite(d) && d.device !== 'browser' ? Math.max(0.55, (box.h - 30) / frame.h) : 1;
-    const s = Math.min(whole, box.w / frame.w);
+    const s = Math.min(whole, box.w / frame.w, box.fit ? (box.h - 30) / frame.h : whole);
     const rise = easeOutCubic(win(t, 0.1, 0.9));
     ctx.save();
-    if (!box.bleed) {
+    if (!box.bleed && !box.fit) {
       // something follows: the frame is cut where its area ends
       ctx.beginPath();
       ctx.rect(0, box.y - 20, fc.w, box.h + 20);
