@@ -335,8 +335,10 @@ assert.deepEqual([Object.keys(withVideo.assets), withVideo.videos], [['assets/a.
 fs.rmSync(videoDir, { recursive: true, force: true });
 
 // ---- funnel and receipt -----------------------------------------------------------------------
-assert.deepEqual(funnelRows(1000, 400, 120), [8, 8, 8, 6, 5, 3, 3, 2, 1, 1]);
-assert.deepEqual(funnelRows(100, 250, 0), [8, 8, 8, 8, 8, 8, 8, 4, 0, 0]);
+assert.deepEqual(funnelRows([1000, 400, 120]), [8, 8, 8, 6, 5, 3, 3, 2, 1, 1]);
+assert.deepEqual(funnelRows([100, 250, 0]), [8, 8, 8, 8, 8, 8, 8, 4, 0, 0]);
+assert.deepEqual(funnelRows([1000, 120]), [8, 8, 8, 7, 5, 4, 2, 1, 1, 1]);
+assert.deepEqual([4, 5].map((n) => funnelRows(Array<number>(n).fill(10)).length), [11, 14]);
 assert.deepEqual([funnelShare(1000, 120), funnelShare(10000, 3), funnelShare(0, 3), funnelShare(50, 0)], ['12%', '<1%', '', '0%']);
 assert.deepEqual(stepsOf('Cart\n- Account\n\n  – Coupon\nPay'), [
   { name: 'Cart', stays: true },
@@ -345,6 +347,21 @@ assert.deepEqual(stepsOf('Cart\n- Account\n\n  – Coupon\nPay'), [
   { name: 'Pay', stays: true },
 ]);
 assert.equal(stepsOf(Array.from({ length: 20 }, (_, n) => `s${n}`).join('\n')).length, 12);
+// a chart saved with three set stages and the receipt as text opens as the two lists
+const old = parseProject({
+  version: 2,
+  cards: [{ type: 'chart', data: { funnelFirst: { value: 50, label: 'saw' }, funnelLast: { value: 5, label: 'bought' }, receiptSteps: 'Cart\n- Account' } }],
+}).cards[0].data;
+assert.deepEqual(old.funnelStages, [
+  { label: 'saw', value: 50 },
+  { label: 'signed up', value: 400 },
+  { label: 'bought', value: 5 },
+]);
+assert.deepEqual(old.receiptItems, [
+  { stays: true, name: 'Cart' },
+  { stays: false, name: 'Account' },
+]);
+assert.ok(!('funnelFirst' in old) && !('receiptSteps' in old));
 
 // ---- chart block ---------------------------------------------------------------------------
 assert.deepEqual(

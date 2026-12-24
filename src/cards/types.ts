@@ -25,6 +25,8 @@ export interface FaceContext {
 export type Field = FieldLayout &
   (
     | { key: string; label: string; kind: 'text' | 'multiline' }
+    /** A checkbox; `on`: a new one starts ticked. */
+    | { key: string; label: string; kind: 'check'; on?: boolean }
     /** `theme`: one of the theme's five colors, or a hex ('' picks by itself). */
     | { key: string; label: string; kind: 'color'; theme?: boolean }
     /** `video`: a video file may go here too. `site`: it is recorded from a web page, not picked. */
@@ -36,8 +38,11 @@ export type Field = FieldLayout &
     | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean }
     /** `columns`: CSS grid columns that lay the sub-fields out in one row. */
     | { key: string; label: string; kind: 'group'; fields: Field[]; columns?: string }
-    /** `columns`: grid columns for the sub-fields of each row (object items). */
-    | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; max?: number; columns?: string }
+    /**
+     * `columns`: grid columns for the sub-fields of each row (object items). `min`: rows that cannot be
+     * removed. `plain`: no list heading, and rows are removed with a trash button.
+     */
+    | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; min?: number; max?: number; columns?: string; plain?: boolean }
   );
 
 /** How the editor arranges a field; nothing here changes what the card draws. */

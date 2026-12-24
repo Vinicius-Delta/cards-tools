@@ -1,5 +1,6 @@
 import { ALL_BLOCK_FIELDS, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
 import { parseBlocks, type BlockKind } from '../cards/blocks';
+import { migrateChart } from '../cards/blocks/chart';
 import type { Field } from '../cards/types';
 import { TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
@@ -105,6 +106,8 @@ export function defaultFor(f: Field): unknown {
     case 'multiline':
     case 'image':
       return '';
+    case 'check':
+      return f.on ?? false;
     case 'color':
       return '#888888';
     case 'number':
@@ -228,6 +231,8 @@ function coerce(f: Field, v: unknown, def: unknown): unknown {
     case 'image':
     case 'color':
       return typeof v === 'string' ? v : typeof def === 'string' ? def : '';
+    case 'check':
+      return typeof v === 'boolean' ? v : def === true;
     case 'number':
       return typeof v === 'number' && Number.isFinite(v) ? v : typeof def === 'number' ? def : 0;
     case 'select':
@@ -283,7 +288,7 @@ export function parseProject(json: unknown): Project {
     if (!CARD_TYPES[c.type]) throw new Error(`Card ${i + 1}: unknown card type "${c.type}"`);
     const own = templateBlocks(c.type);
     const blocks = own && (parseBlocks(c.blocks) ?? own);
-    let raw = isObj(c.data) ? c.data : {};
+    let raw = migrateChart(isObj(c.data) ? c.data : {});
     // a cover from before the theme choice: a hex someone set stays, the ones the app filled in do not
     if (c.type === 'cover' && !('middle' in raw) && isHex(raw.accent) && !FILLED_ACCENTS.includes(raw.accent.toLowerCase())) raw = { ...raw, middle: raw.accent };
     const data = sanitizeData(rendererFor({ type: c.type, blocks }), raw);

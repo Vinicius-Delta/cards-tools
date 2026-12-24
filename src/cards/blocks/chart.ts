@@ -1,8 +1,8 @@
 /**
  * Numbers shown as something to look at: a field of 100 dots that light up (a proportion), two
  * towers of blocks (before and after), a month where the days something took fall away until the
- * days it takes now are left, a funnel of dots (three stages of the same people), or a receipt of
- * steps that closes up over the ones that went. Each is drawn in a 1000 wide space and scaled to
+ * days it takes now are left, a funnel of dots (two to five stages of the same people), or a receipt
+ * of steps that closes up over the ones that went. Each is drawn in a 1000 wide space and scaled to
  * its area.
  */
 import { contrast, fromOklch, mix, toOklch } from '../../project/color';
@@ -15,6 +15,38 @@ const H = 850;
 const MAX_TOWER = 12;
 /** Four weeks: what the calendar can show. */
 const MONTH = 28;
+/** The chart's words are set a step larger than the card's own scale. */
+const TEXT = 1.1;
+const MIN_STAGES = 2;
+const MAX_STAGES = 5;
+
+interface Stage {
+  label: string;
+  value: number;
+}
+
+/** The funnel a new chart starts with. */
+const STAGES: Stage[] = [
+  { label: 'visited', value: 1000 },
+  { label: 'signed up', value: 400 },
+  { label: 'paid', value: 120 },
+];
+
+const larger = (fc: FaceContext): FaceContext => ({
+  ...fc,
+  type: { ...fc.type, body: (weight, px) => fc.type.body(weight, px * TEXT), display: (weight, px) => fc.type.display(weight, px * TEXT) },
+});
+
+/** The words under a number, on a second line when one is not enough. Returns the height that line adds. */
+function caption(fc: FaceContext, text: string, x: number, y: number, maxW: number, size: number): number {
+  const { ctx, type } = fc;
+  ctx.font = type.body(500, size);
+  const lines = wrapLines(ctx, text, maxW);
+  const step = size * TEXT * 1.2;
+  if (lines.length > 1) ctx.fillText(ellipsize(ctx, lines.slice(1).join(' '), maxW), x, y + step);
+  ctx.fillText(ellipsize(ctx, lines[0] ?? '', maxW), x, y);
+  return lines.length > 1 ? step : 0;
+}
 
 /** The theme's own color, lightened or darkened until it stands clear of the card. */
 function accentOf({ theme }: FaceContext): string {
@@ -51,14 +83,15 @@ function dots(fc: FaceContext, d: any, t: number): void {
   sized(fc, `${percent}%`, W, 210, (s) => type.display(400, s));
   ctx.fillText(`${Math.round(percent * easeOutCubic(win(t, 0.35, 1.5)))}%`, W / 2, 160);
   ctx.fillStyle = theme.muted;
-  ctx.font = type.body(500, 42 * type.k);
-  ctx.fillText(ellipsize(ctx, d.dotsLabel, W), W / 2, 232);
-  const step = 56;
+  const extra = caption(fc, d.dotsLabel, W / 2, 232, W, 42 * type.k);
+  // the field gives up the room a second line takes
+  const top = 270 + extra;
+  const step = Math.min(56, (H - top) / 10);
   const x0 = W / 2 - step * 4.5;
   const off = mix(theme.top, theme.ink, 0.13);
   for (let i = 0; i < 100; i++) {
     const x = x0 + (i % 10) * step;
-    const y = 270 + step / 2 + Math.floor(i / 10) * step;
+    const y = top + step / 2 + Math.floor(i / 10) * step;
     ctx.fillStyle = off;
     ctx.beginPath();
     ctx.arc(x, y, step * 0.36, 0, Math.PI * 2);
@@ -161,8 +194,7 @@ function towers(fc: FaceContext, d: any, t: number): void {
     ctx.fillText(change, x, y + (1 - k) * 30);
   }
   ctx.fillStyle = theme.muted;
-  ctx.font = type.body(500, 34 * type.k);
-  ctx.fillText(ellipsize(ctx, d.towerUnit, above ? a * 3 : W), x, y + (above ? 62 : 52));
+  caption(fc, d.towerUnit, x, y + (above ? 62 : 52), above ? a * 3.6 : W, 34 * type.k);
   ctx.globalAlpha = 1;
 }
 
@@ -179,10 +211,14 @@ function calendar(fc: FaceContext, d: any, t: number): void {
   const accent = accentOf(fc);
   const off = mix(theme.top, theme.ink, 0.1);
   const used = mix(theme.top, theme.ink, 0.42);
-  const size = 108;
   const gap = 16;
+  ctx.textAlign = 'center';
+  ctx.font = type.body(500, 38 * type.k);
+  // a second line of words moves the month down, into smaller squares
+  const extra = wrapLines(ctx, d.daysLabel, W).length > 1 ? 38 * type.k * TEXT * 1.2 : 0;
+  const y0 = 256 + extra;
+  const size = Math.min(108, (736 - y0 - 3 * gap) / 4);
   const x0 = W / 2 - (7 * size + 6 * gap) / 2;
-  const y0 = 256;
   // first the days it took, one by one, then the change to the days it takes
   const stagger = Math.min(0.065, 1 / Math.max(1, before));
   const turn = easeInOutCubic(win(t, 1.6, 0.6));
@@ -209,8 +245,7 @@ function calendar(fc: FaceContext, d: any, t: number): void {
   sized(fc, days(typed.now), W, 170, (s) => type.display(400, s));
   ctx.fillText(days(shown), W / 2, 132);
   ctx.fillStyle = theme.muted;
-  ctx.font = type.body(500, 38 * type.k);
-  ctx.fillText(ellipsize(ctx, d.daysLabel, W), W / 2, 222);
+  caption(fc, d.daysLabel, W / 2, 222, W, 38 * type.k);
   const k = easeOutCubic(win(t, 2.2, 0.4));
   if (k <= 0 || typed.before === typed.now) return;
   ctx.globalAlpha = k;
@@ -247,67 +282,95 @@ export function funnelShare(first: number, last: number): string {
   return pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
 }
 
-/** How many dots wide each row of the funnel is: three level stretches joined by two drops. */
-export function funnelRows(first: number, middle: number, last: number): number[] {
+/** By number of stages: the rows each stays level for, and the rows of slope down to the next. */
+const SHAPES: Record<number, { level: number[]; slope: number[] }> = {
+  1: { level: [10], slope: [] },
+  2: { level: [3, 3], slope: [4] },
+  3: { level: [3, 2, 2], slope: [2, 1] },
+  4: { level: [2, 2, 2, 2], slope: [1, 1, 1] },
+  5: { level: [2, 2, 2, 2, 2], slope: [1, 1, 1, 1] },
+};
+
+/** How many dots wide each row of the funnel is: a level stretch for each stage, joined by drops. */
+export function funnelRows(values: number[]): number[] {
+  const shape = SHAPES[Math.min(MAX_STAGES, values.length)];
+  if (!shape) return [];
+  const first = values[0];
   // whatever reaches a stage shows at least one dot, and no stage is wider than the first
   const wide = (v: number): number => (first > 0 && v > 0 ? Math.max(1, Math.min(FUNNEL_WIDE, Math.round((v / first) * FUNNEL_WIDE))) : 0);
-  const [a, b, c] = [first > 0 ? FUNNEL_WIDE : 0, wide(middle), wide(last)];
-  const between = (x: number, y: number, k: number): number => Math.round(x + (y - x) * k);
-  return [a, a, a, between(a, b, 1 / 3), between(a, b, 2 / 3), b, b, between(b, c, 0.5), c, c];
+  const widths = shape.level.map((_, i) => wide(values[i]));
+  return shape.level.flatMap((level, i) => {
+    const slope = shape.slope[i] ?? 0;
+    return [
+      ...Array<number>(level).fill(widths[i]),
+      ...Array.from({ length: slope }, (_, k) => Math.round(widths[i] + ((widths[i + 1] - widths[i]) * (k + 1)) / (slope + 1))),
+    ];
+  });
 }
 
 function funnel(fc: FaceContext, d: any, t: number): void {
   const { ctx, theme, type } = fc;
-  const stages = [d.funnelFirst, d.funnelMiddle, d.funnelLast].map((s) => ({ value: Math.max(0, s.value), label: String(s.label) }));
-  const [first, middle, last] = stages;
-  const rows = funnelRows(first.value, middle.value, last.value);
+  const stages: Stage[] = (d.funnelStages as Stage[]).slice(0, MAX_STAGES).map((s) => ({ value: Math.max(0, s.value), label: String(s.label) }));
+  if (!stages.length) return;
+  const count = stages.length;
+  const shape = SHAPES[count];
+  const rows = funnelRows(stages.map((s) => s.value));
   const accent = accentOf(fc);
   const gray = mix(theme.top, theme.ink, 0.36);
-  const step = 60;
+  // more stages take more rows, in the same height
+  const step = Math.min(60, 540 / (rows.length - 1));
+  const unit = step / 60;
   const cx = 340;
   const y0 = 50;
+  const delay = 1.35 / (rows.length - 1);
   rows.forEach((n, r) => {
-    const color = r >= 8 ? accent : gray;
+    const color = r >= rows.length - shape.level[count - 1] && count > 1 ? accent : gray;
     const left = cx - ((n - 1) * step) / 2;
     for (let i = 0; i < n; i++) {
-      const p = win(t, 0.2 + r * 0.15 + (((i * 3) % 5) / 5) * 0.1, 0.35);
+      const p = win(t, 0.2 + r * delay + (((i * 3) % 5) / 5) * 0.1, 0.35);
       if (p <= 0) continue;
       ctx.globalAlpha = clamp01(p * 2);
-      dot(ctx, left + i * step, y0 + r * step - (1 - land(p)) * 70, 23, color);
+      dot(ctx, left + i * step, y0 + r * step - (1 - land(p)) * 70, 23 * unit, color);
       ctx.globalAlpha = 1;
     }
   });
+  /** The row each stage begins on. */
+  const starts = shape.level.reduce<number[]>((out, _, i) => [...out, i ? out[i - 1] + shape.level[i - 1] + shape.slope[i - 1] : 0], []);
   // the ones who stop drift out of the funnel at each drop
-  [[3, 0.7, first.value - middle.value], [7, 1.35, middle.value - last.value]].forEach(([r, start, lost]) => {
-    const p = win(t, start, 0.7);
-    if (p <= 0 || p >= 1 || lost <= 0) return;
+  shape.slope.forEach((_, i) => {
+    const r = starts[i] + shape.level[i];
+    const p = win(t, 0.25 + r * delay, 0.7);
+    if (p <= 0 || p >= 1 || stages[i].value <= stages[i + 1].value) return;
     for (const side of [-1, 1])
       for (let k = 0; k < 2; k++) {
         ctx.globalAlpha = 1 - p;
-        dot(ctx, cx + side * ((rows[r] * step) / 2 + 34 + easeOutCubic(p) * (60 + k * 40)), y0 + (r + k - 0.5) * step + p * p * 80, 15, gray);
+        dot(ctx, cx + side * ((rows[r] * step) / 2 + 34 + easeOutCubic(p) * (60 + k * 40)), y0 + (r + k - 0.5) * step + p * p * 80, 15 * unit, gray);
         ctx.globalAlpha = 1;
       }
   });
-  const x = 700;
-  [1, 5.3, 8.4].forEach((row, i) => {
-    const { value, label } = stages[i];
-    const a = easeOutCubic(win(t, [0.35, 1.1, 1.75][i], 0.3));
+  // up to three stages, the numbers are large and a long name takes a second line
+  const roomy = count <= 3;
+  const x = cx + 4 * step + 120;
+  stages.forEach(({ value, label }, i) => {
+    const row = count === 3 ? [1, 5.3, 8.4][i] : starts[i] + (shape.level[i] - 1) / 2;
+    const start = count === 3 ? [0.35, 1.1, 1.75][i] : 0.35 + (i * 1.4) / Math.max(1, count - 1);
+    const a = easeOutCubic(win(t, start, 0.3));
     const y = y0 + row * step;
     const num = fmt(value, decimalsOf(value));
+    const last = i === count - 1;
     ctx.save();
-    sized(fc, num, W - x, 76, (s) => type.display(400, s));
+    sized(fc, num, W - x, roomy ? 76 : 58, (s) => type.display(400, s));
     const font = ctx.font;
     ctx.restore();
     say(fc, num, x, y + 8, font, theme.ink, 'left', a);
-    // a long name takes a second line
-    ctx.font = type.body(i === 2 ? 600 : 500, 36 * type.k);
-    const lines = wrapLines(ctx, label, W - x);
+    ctx.font = type.body(last ? 600 : 500, (roomy ? 36 : 30) * type.k);
+    const lines = roomy ? wrapLines(ctx, label, W - x) : [label];
     const second = lines.length > 2 ? `${lines[1]} ${lines.slice(2).join(' ')}` : lines[1];
     [lines[0], second].forEach((text, n) => {
-      if (text) say(fc, ellipsize(ctx, text, W - x), x, y + 58 + n * 42 * type.k, ctx.font, i === 2 ? theme.ink : theme.muted, 'left', a);
+      if (text) say(fc, ellipsize(ctx, text, W - x), x, y + (roomy ? 58 : 48) + n * 42 * type.k, ctx.font, last ? theme.ink : theme.muted, 'left', a);
     });
   });
-  const share = funnelShare(first.value, last.value);
+  const share = count > 1 ? funnelShare(stages[0].value, stages[count - 1].value) : '';
   if (!share) return;
   const k = easeOutCubic(win(t, 2.2, 0.45));
   const line = `${share} ${d.funnelResult}`.trim();
@@ -324,7 +387,14 @@ export interface Step {
   stays: boolean;
 }
 
-/** One step a line; a line that starts with a dash is a step that went away. */
+/** The steps that have a name, as the receipt lists them. */
+const stepsIn = (items: unknown): Step[] =>
+  (Array.isArray(items) ? (items as Step[]) : [])
+    .map((s) => ({ name: String(s.name).trim(), stays: s.stays }))
+    .filter((s) => s.name)
+    .slice(0, MAX_STEPS);
+
+/** The receipt as it used to be typed, one step a line; a line that starts with a dash is a step that went away. */
 export function stepsOf(text: string): Step[] {
   return String(text)
     .split('\n')
@@ -339,7 +409,7 @@ export function stepsOf(text: string): Step[] {
 /** The steps as a receipt: the ones that went are crossed out and the paper closes up. */
 function receipt(fc: FaceContext, d: any, t: number): void {
   const { ctx, theme, type } = fc;
-  const steps = stepsOf(d.receiptSteps);
+  const steps = stepsIn(d.receiptItems);
   if (!steps.length) return;
   const before = steps.length;
   const after = steps.filter((s) => s.stays).length;
@@ -445,17 +515,57 @@ const isReceipt = (d: Record<string, unknown>): boolean => d.chartView === 'rece
 const isDays = (d: Record<string, unknown>): boolean => d.chartView === 'calendar';
 const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d) && !isFunnel(d) && !isReceipt(d);
 
-const stage = (key: string, label: string): Field => ({
-  key,
-  label,
-  kind: 'group',
-  columns: '96px 1fr',
-  fields: [
-    { key: 'value', label, kind: 'number', min: 0 },
-    { key: 'label', label: 'Who they are', kind: 'text' },
-  ],
+const funnelStages: Field = {
+  key: 'funnelStages',
+  label: 'Funnel steps',
+  kind: 'list',
+  item: {
+    key: 'stage',
+    label: 'Step',
+    kind: 'group',
+    fields: [
+      { key: 'label', label: 'Who they are', kind: 'text' },
+      { key: 'value', label: 'People', kind: 'number', min: 0 },
+    ],
+  },
+  itemLabel: 'Step',
+  min: MIN_STAGES,
+  max: MAX_STAGES,
+  columns: '1fr 72px',
+  plain: true,
   showIf: isFunnel,
-});
+};
+
+const receiptItems: Field = {
+  key: 'receiptItems',
+  label: 'Receipt steps',
+  kind: 'list',
+  item: {
+    key: 'item',
+    label: 'Step',
+    kind: 'group',
+    fields: [
+      { key: 'stays', label: 'Stays', kind: 'check', on: true },
+      { key: 'name', label: 'Step', kind: 'text' },
+    ],
+  },
+  itemLabel: 'Step',
+  max: MAX_STEPS,
+  columns: '34px 1fr',
+  plain: true,
+  showIf: isReceipt,
+  hint: `Unchecked steps show crossed out. Up to ${MAX_STEPS}.`,
+};
+
+/** A chart saved when the funnel had three set stages and the receipt was one box of text. */
+export function migrateChart(data: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...data };
+  const old = ['funnelFirst', 'funnelMiddle', 'funnelLast'];
+  if (!('funnelStages' in out) && old.some((k) => k in out)) out.funnelStages = old.map((k, i) => ({ ...STAGES[i], ...(out[k] as object | undefined) }));
+  if (!('receiptItems' in out) && typeof out.receiptSteps === 'string') out.receiptItems = stepsOf(out.receiptSteps).map(({ name, stays }) => ({ stays, name }));
+  for (const k of [...old, 'receiptSteps']) delete out[k];
+  return out;
+}
 
 export const chart: LargeBlock = {
   kind: 'chart',
@@ -472,18 +582,14 @@ export const chart: LargeBlock = {
     { key: 'daysBefore', label: 'Days before', kind: 'number', min: 0, max: MONTH, showIf: isDays },
     { key: 'daysNow', label: 'Days now', kind: 'number', min: 0, max: MONTH, showIf: isDays, hint: `Up to ${MONTH} days fit.` },
     { key: 'daysLabel', label: 'What it means', kind: 'text', showIf: isDays },
-    stage('funnelFirst', 'First stage'),
-    stage('funnelMiddle', 'Second'),
-    stage('funnelLast', 'Last'),
-    { key: 'funnelResult', label: 'They…', kind: 'text', showIf: isFunnel, hint: 'Ends the big line, after the share that got through: "12% pay".' },
-    { key: 'receiptSteps', label: 'Steps before', kind: 'multiline', showIf: isReceipt, hint: `One step per line. Start the ones that went away with -. Up to ${MAX_STEPS}.` },
+    funnelStages,
+    { key: 'funnelResult', label: 'They…', kind: 'text', showIf: isFunnel, hint: `${MIN_STAGES} to ${MAX_STAGES} steps.` },
+    receiptItems,
   ],
   defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week', daysBefore: 14, daysNow: 2, daysLabel: 'to ship a change',
-    funnelFirst: { value: 1000, label: 'visited' },
-    funnelMiddle: { value: 400, label: 'signed up' },
-    funnelLast: { value: 120, label: 'paid' },
+    funnelStages: STAGES,
     funnelResult: 'pay',
-    receiptSteps: 'Cart\n- Account\n- Email code\nAddress\n- Shipping\n- Coupon\nPayment\n- Review\n- Confirm' },
+    receiptItems: stepsOf('Cart\n- Account\n- Email code\nAddress\n- Shipping\n- Coupon\nPayment\n- Review\n- Confirm').map(({ name, stays }) => ({ stays, name })) },
   duration: () => 3,
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 520),
   draw(fc, d, _prep, t, box) {
@@ -493,11 +599,8 @@ export const chart: LargeBlock = {
     ctx.translate(box.x + (box.w - W * s) / 2, box.y + Math.max(0, box.h - H * s) / 2);
     ctx.scale(s, s);
     ctx.textBaseline = 'alphabetic';
-    if (isTowers(d)) towers(fc, d, t);
-    else if (isDays(d)) calendar(fc, d, t);
-    else if (isFunnel(d)) funnel(fc, d, t);
-    else if (isReceipt(d)) receipt(fc, d, t);
-    else dots(fc, d, t);
+    const view = isTowers(d) ? towers : isDays(d) ? calendar : isFunnel(d) ? funnel : isReceipt(d) ? receipt : dots;
+    view(larger(fc), d, t);
     ctx.restore();
   },
 };

@@ -7,6 +7,7 @@ import { MiddleColorField } from './MiddleColorField';
 import { defaultFor } from '../project/schema';
 import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
 import { DropZone } from './DropZone';
+import { TrashIcon } from './icons';
 
 /** What the form needs from the app: image storage. */
 export interface FieldContextValue {
@@ -119,6 +120,13 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
               <option key={o}>{o}</option>
             ))}
           </select>
+        </label>
+      );
+    case 'check':
+      return (
+        <label className="row">
+          <span>{field.label}</span>
+          <Input field={field} value={value} onChange={(v) => onChange(v, path)} />
         </label>
       );
     case 'color':
@@ -248,6 +256,7 @@ function Input({ field, value, onChange, label }: { field: Field; value: unknown
       />
     );
   }
+  if (field.kind === 'check') return <input type="checkbox" className="check" aria-label={label} checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
   return field.kind === 'multiline' ? (
     <textarea rows={2} className="para" aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
   ) : (
@@ -419,12 +428,13 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
   };
   const item = field.item;
   const subs = item.kind === 'group' ? item.fields : null;
-  const template = `18px ${field.columns ?? '1fr'} 24px`;
+  const template = `18px ${field.columns ?? '1fr'} ${field.plain ? 28 : 24}px`;
+  const least = items.length <= (field.min ?? 0);
   const name = field.itemLabel ?? 'Item';
   const update = (i: number, v: unknown, k?: string): void => set(items.map((x, j) => (j === i ? v : x)), k);
   return (
     <div className="list">
-      {bare ? null : (
+      {bare || field.plain ? null : (
         <div className="listhead">
           <b>{field.label}</b>
           <small>{field.max !== undefined ? `${items.length} of ${field.max}` : items.length || ''}</small>
@@ -499,8 +509,15 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
           ) : (
             <Input field={item} label={`${name} ${i + 1}`} value={it} onChange={(v) => update(i, v, `${path}[${i}]`)} />
           )}
-          <button type="button" className="del" title="Remove" aria-label={`Remove ${name.toLowerCase()} ${i + 1}`} onClick={() => set(items.filter((_, j) => j !== i))}>
-            ✕
+          <button
+            type="button"
+            className={field.plain ? 'trash' : 'del'}
+            title="Remove"
+            aria-label={`Remove ${name.toLowerCase()} ${i + 1}`}
+            disabled={least}
+            onClick={() => set(items.filter((_, j) => j !== i))}
+          >
+            {field.plain ? <TrashIcon /> : '✕'}
           </button>
         </div>
       ))}
