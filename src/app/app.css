@@ -34,6 +34,9 @@ textarea.para { min-height: calc(2lh + 10px); }
 textarea.line { white-space: pre-wrap; overflow-wrap: anywhere; }
 input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; flex: none; }
 input[type='range'] { accent-color: var(--accent); }
+/* no box around a slider; from the keyboard, a soft glow that follows its shape */
+input[type='range']:focus { outline: none; }
+input[type='range']:focus-visible { filter: drop-shadow(0 0 3px var(--accent)); }
 small, .hint { color: var(--muted); }
 h2 { margin: 0; font-size: 15px; }
 h3 { margin: 0 0 10px; }
