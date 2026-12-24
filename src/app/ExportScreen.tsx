@@ -171,12 +171,14 @@ export function ExportPanel({
 interface Shot {
   name: string;
   url: string;
+  /** The part it shows: a card's id, '@opening' or '@closing' (frames only). */
+  key?: string;
 }
 
 const NONE: Shot[] = [];
 
 /** The video's pictures at rest (or the cards alone), drawn off screen a moment after edits stop. */
-function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Shot[] {
+export function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Shot[] {
   const [made, setMade] = useState<{ format: Project['format']; shots: Shot[] }>({ format: project.format, shots: [] });
   const setShots = (shots: Shot[]): void => setMade({ format: project.format, shots });
   const drawer = useRef<Preview | null>(null);
@@ -209,6 +211,9 @@ function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: numbe
           },
           pngNames(project),
         );
+        // the pictures come in the video's order
+        const keys = [project.intro.hidden ? null : '@opening', ...shownCards(project).map((c) => c.id), project.outro.hidden ? null : '@closing'].filter((k): k is string => k !== null);
+        if (kind === 'frame') out.forEach((s, i) => (s.key = keys[i]));
         if (live) setShots(out);
         else out.forEach((s) => URL.revokeObjectURL(s.url));
       })().catch(() => undefined); // the main preview reports what is wrong with the deck

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DeckGrid } from './DeckGrid';
 import { FromImages } from './FromImages';
 import { NewMenu, TemplateGallery } from './NewFromTemplate';
 import { fromTemplate } from '../project/deck-templates';
@@ -13,7 +14,7 @@ import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
-import { PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
+import { GridIcon, PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
 import { CardContent, Design, EndContent, Tabs, type Tab } from './Inspector';
 import { DurationStrip, ExportPanel, FIRST_CHOICE, GifView, HtmlView, PngView, type ExportChoice } from './ExportScreen';
 import { exportGif, type GifPlan } from './gif';
@@ -303,6 +304,7 @@ export function App(): React.JSX.Element {
   };
   const newProject = (): Promise<void> => startProject(blankProject(), 'New project');
   const [templates, setTemplates] = useState(false);
+  const [grid, setGrid] = useState(false);
 
   const openProject = async (at: string | null = null): Promise<void> => {
     if (!hasApi || (at === null && !(await leave()))) return;
@@ -477,6 +479,8 @@ export function App(): React.JSX.Element {
   const onExportScreen = tab === 'export';
   /** The stage and its controls are for editing and for the MP4; the other exports show their own. */
   const ownView = onExportScreen && choice.as !== 'mp4';
+  // the grid of all cards takes the place of the list and the stage; the export screen has its own strip
+  const gridOn = grid && !onExportScreen;
   useEffect(() => {
     if (ownView) preview?.pause();
   }, [ownView, preview]);
@@ -549,6 +553,8 @@ export function App(): React.JSX.Element {
     } else if (mod && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       hist.redo();
+    } else if (e.key === 'Escape' && gridOn && !typing) {
+      setGrid(false);
     } else if (!typing && !onButton && !mod && e.key === ' ' && !ownView) {
       e.preventDefault();
       release();
@@ -587,7 +593,7 @@ export function App(): React.JSX.Element {
 
   return (
     <FieldContext.Provider value={fieldCtx}>
-      <div className={onExportScreen ? 'app exporting-view' : 'app'}>
+      <div className={onExportScreen ? 'app exporting-view' : gridOn ? 'app grid-view' : 'app'}>
         <header className="topbar" inert={!!exporting}>
           <div className="title">
             <b>cards</b>
@@ -621,12 +627,12 @@ export function App(): React.JSX.Element {
           </button>
         </header>
 
-        <aside className="left" hidden={onExportScreen} inert={!!exporting}>
+        <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
           <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onRetype={changeType} />
         </aside>
 
         <main className="center" inert={!!exporting}>
-          <div className="stage" ref={stageRef} hidden={ownView}>
+          <div className="stage" ref={stageRef} hidden={ownView || gridOn}>
             <canvas ref={canvasRef} />
             {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
             {hiddenStill ? <HiddenStill project={project} position={selectedIndex} /> : null}
@@ -634,11 +640,27 @@ export function App(): React.JSX.Element {
               <div className="empty">Every card is hidden.<br />Turn one on with its eye on the left.</div>
             ) : null}
           </div>
+          {preview && gridOn ? (
+            <DeckGrid
+              project={project}
+              preview={preview}
+              urlOf={fieldCtx.urlOf}
+              selection={shown}
+              edit={edit}
+              onSelect={select}
+              onOpen={(s) => {
+                setGrid(false);
+                select(s);
+              }}
+            />
+          ) : null}
           {preview && !ownView ? (
             <Transport
               preview={preview}
               selectedIndex={videoCards.findIndex((c) => c.id === selectedCard?.id)}
               onUserSeek={release}
+              grid={gridOn}
+              onGrid={onExportScreen ? undefined : () => setGrid((g) => !g)}
             />
           ) : null}
           {preview && onExportScreen ? (
@@ -774,10 +796,15 @@ function Transport({
   preview,
   selectedIndex,
   onUserSeek,
+  grid,
+  onGrid,
 }: {
   preview: Preview;
   selectedIndex: number;
   onUserSeek: () => void;
+  grid: boolean;
+  /** Absent where there is no grid to show. */
+  onGrid?: () => void;
 }): React.JSX.Element {
   useSyncExternalStore(preview.subscribe, () => preview.snapshot);
   const dur = preview.duration || 1;
@@ -823,6 +850,11 @@ function Transport({
       <span className="time">
         {fmtTime(preview.time, preview.duration)} / {fmtTime(preview.duration, preview.duration)}
       </span>
+      {onGrid && (
+        <button className="icon" title={grid ? 'Back to the player (Esc)' : 'See all cards'} aria-label="All cards" aria-pressed={grid} onClick={onGrid}>
+          <GridIcon />
+        </button>
+      )}
     </div>
   );
 }

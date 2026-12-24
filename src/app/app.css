@@ -589,3 +589,31 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   .modal .box.templates { animation: fade 180ms ease; }
 }
+
+/* the whole deck as a grid, in place of the list and the stage */
+.app.grid-view { grid-template-columns: minmax(360px, 1fr) 340px; grid-template-areas: 'top top' 'center right'; }
+.deckgrid { flex: 1; min-height: 0; overflow: auto; padding: 0 13px 20px; animation: fade 140ms ease; }
+.deckgrid header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 14px 2px 12px; background: var(--bg); }
+.deckgrid header b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.deckgrid header span { color: var(--muted); font-size: 12.5px; }
+.deckgrid ul { display: grid; gap: 20px 16px; margin: 0; padding: 5px; list-style: none; }
+.deckgrid ul.wide { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.deckgrid ul.tall { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.deckgrid li { position: relative; min-width: 0; }
+.deckgrid li button { display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; background: #2c2d33; overflow: hidden; }
+.deckgrid .wide li button { aspect-ratio: 16 / 9; }
+.deckgrid .tall li button { aspect-ratio: 9 / 16; }
+.deckgrid li img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.deckgrid li button[draggable='true'] { cursor: grab; }
+.deckgrid li.on button { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deckgrid li.off img { opacity: 0.35; }
+.deckgrid li.dragged { opacity: 0.35; }
+.deckgrid li.before::before, .deckgrid li.after::after { content: ''; position: absolute; top: 0; bottom: 26px; width: 3px; border-radius: 2px; background: var(--accent); }
+.deckgrid li.before::before { left: -10px; }
+.deckgrid li.after::after { right: -10px; }
+.deckgrid .name { display: flex; gap: 8px; align-items: baseline; margin-top: 8px; font-size: 13px; }
+.deckgrid .name i { color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
+.deckgrid li.on .name i { color: var(--accent); }
+.deckgrid .name span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deckgrid .name small { color: var(--muted); font-variant-numeric: tabular-nums; }
+button.icon[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
