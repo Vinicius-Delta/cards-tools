@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
 import { animationsIn, type Animation } from '../cards/picture';
+import { Video } from '../cards/video';
+import { assetOfUrl, fitOf } from '../project/media';
+import { Cinema, type Box, type Veil } from './cinema';
 import type { CardType, FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
@@ -31,7 +34,18 @@ interface Face {
   duration: number;
   /** Animated pictures on the face; empty for most cards. */
   animations: Animation[];
+  video: Video | null;
+  /** Shade and words over the video, drawn when first needed. */
+  veil: Veil | null;
   lastKey: string;
+}
+
+/** A video's turn on the screen, for whoever writes the file. */
+export interface VideoSegment {
+  asset: string;
+  start: number;
+  duration: number;
+  fit: boolean;
 }
 
 /**
@@ -45,6 +59,11 @@ export class DeckScene {
   private readonly cards: Card[];
   private readonly faces: Face[];
   private readonly overlay = new Overlay();
+  private readonly cinema = new Cinema();
+  /** Where the resting card is on screen, in drawing-buffer pixels. */
+  private stage: { card: Box; radius: number } = { card: { x: 0, y: 0, w: 1, h: 1 }, radius: 0 };
+  /** Called when a video frame asked for has arrived and the picture should be drawn again. */
+  onFrame?: () => void;
   private readonly type: Typeface;
   private timeline!: Timeline;
   private width = 0;
@@ -66,7 +85,7 @@ export class DeckScene {
       const type = rendererFor(c);
       const data = resolveData(c);
       const { canvas, ctx } = makeFaceCanvas(spec.format);
-      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], lastKey: '' };
+      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '' };
     });
 
     const back = drawBack(spec.back, maxAniso, spec.format);
@@ -141,6 +160,8 @@ export class DeckScene {
         const theme = this.spec.cards[i].theme;
         f.prepared = f.type.prepare ? await f.type.prepare(f.data, theme) : null;
         f.animations = animationsIn(f.prepared);
+        f.video = f.prepared instanceof Video ? f.prepared : null;
+        if (f.video) f.video.onFrame = () => this.onFrame?.();
         f.duration = Math.max(f.duration, ...f.animations.map((a) => Math.min(a.length, LONGEST_LOOP)));
       }),
     );
@@ -181,8 +202,12 @@ export class DeckScene {
     this.scene.traverse((o) => {
       if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
     });
-    for (const f of this.faces) f.tex.dispose();
+    for (const f of this.faces) {
+      f.tex.dispose();
+      f.video?.stop();
+    }
     this.overlay.dispose();
+    this.cinema.dispose();
   }
 
   get cardCount(): number {
@@ -209,11 +234,25 @@ export class DeckScene {
     this.camera.updateProjectionMatrix();
     this.retime();
     this.overlay.resize(w, h);
+    this.cinema.resize(w, h);
+    const px = h / layout.visH;
+    this.stage = {
+      card: {
+        x: (layout.stageX - layout.cardW / 2 + layout.visW / 2) * px,
+        y: (layout.visH / 2 - layout.stageY - layout.cardH / 2) * px,
+        w: layout.cardW * px,
+        h: layout.cardH * px,
+      },
+      radius: CARD_RADIUS * px,
+    };
   }
 
   private retime(): void {
     const spec = resolveTimelineSpec(this.spec);
-    spec.cards.forEach((c, i) => (c.duration = this.faces[i].duration));
+    spec.cards.forEach((c, i) => {
+      c.duration = this.faces[i].duration;
+      c.video = this.faces[i].video?.duration;
+    });
     this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16'));
   }
 
@@ -242,6 +281,63 @@ export class DeckScene {
     return f.canvas;
   }
 
+  private fitsVideo(i: number): boolean {
+    const v = this.faces[i].video!;
+    return fitOf(this.faces[i].data.videoFit, v.poster.width, v.poster.height, this.spec.format ?? '9:16') === 'fit';
+  }
+
+  /** The videos in the order they play, for the file export. */
+  videoSegments(): VideoSegment[] {
+    return this.timeline.videos.flatMap((slot, i) =>
+      slot ? [{ asset: assetOfUrl(String(this.faces[i].data.image)), start: slot.start, duration: slot.end - slot.start, fit: this.fitsVideo(i) }] : [],
+    );
+  }
+
+  /** Keeps the video elements in step with time `t`: the one on screen shows that moment, the rest wait. */
+  syncVideo(t: number, playing: boolean): void {
+    const active = this.timeline.videos.findIndex((s) => s && t >= s.start && t < s.end);
+    const on = active < 0 ? null : this.faces[active].video;
+    on?.sync(t - this.timeline.videos[active]!.start, playing);
+    for (const f of this.faces) if (f.video && f.video !== on) f.video.stop();
+  }
+
+  private veilOf(i: number): Veil | null {
+    const f = this.faces[i];
+    const veil = f.type.veil;
+    if (!veil) return null;
+    if (!f.veil) {
+      const { w, h } = faceSize(this.spec.format);
+      const words = document.createElement('canvas');
+      words.width = w;
+      words.height = h;
+      veil.words(this.faceContext(i, words.getContext('2d')!), f.data);
+      f.veil = { words, shade: veil.shade };
+    }
+    return f.veil;
+  }
+
+  /** The video that has the screen at `t`, drawn over everything else. */
+  private screen(renderer: THREE.WebGLRenderer, t: number): void {
+    const i = this.timeline.videos.findIndex((s) => s && t > s.grow && t < s.back);
+    const v = i < 0 ? null : this.faces[i].video;
+    if (!v) return;
+    const slot = this.timeline.videos[i]!;
+    const grow = t < slot.start ? (t - slot.grow) / (slot.start - slot.grow) : t < slot.end ? 1 : (slot.back - t) / (slot.back - slot.end);
+    const picture = t < slot.start ? v.poster : t < slot.end ? v.element : v.last;
+    // going back, the cover comes in over the last frame so that the card is as it was
+    const over = t >= slot.end ? { picture: v.poster, alpha: clamp01((1 - grow) * 1.4) } : undefined;
+    this.cinema.draw(renderer, {
+      grow: clamp01(grow),
+      ...this.stage,
+      picture,
+      width: v.element.videoWidth,
+      height: v.element.videoHeight,
+      over,
+      fit: this.fitsVideo(i),
+      veil: this.veilOf(i),
+    });
+  }
+
   render(renderer: THREE.WebGLRenderer, t: number): void {
     const poses = this.timeline.poses(t);
     poses.forEach((p, i) => {
@@ -259,5 +355,6 @@ export class DeckScene {
     this.overlay.draw(this.timeline.shell(t));
     renderer.render(this.scene, this.camera);
     this.overlay.render(renderer);
+    this.screen(renderer, t);
   }
 }

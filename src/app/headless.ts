@@ -18,6 +18,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       if (!opened) throw new Error(`Could not open project ${args.project}`);
       project = parseProject(JSON.parse(opened.json));
       for (const [name, bytes] of Object.entries(opened.assets)) assets.load(name, bytes);
+      assets.loadVideos(opened.media);
     }
     const size = { width: args.width, height: args.height };
     // the cards take the shape of the frame that was asked for

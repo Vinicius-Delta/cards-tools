@@ -1,9 +1,12 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('api', {
   args: () => ipcRenderer.invoke('app:args'),
   exportStart: (opts: unknown) => ipcRenderer.invoke('export:start', opts),
   exportFrame: (rgba: Uint8Array) => ipcRenderer.invoke('export:frame', rgba),
+  exportRepeat: () => ipcRenderer.invoke('export:repeat'),
+  pathForFile: (file: File) => webUtils.getPathForFile(file),
+  addMedia: (path: string) => ipcRenderer.invoke('media:add', path),
   exportEnd: () => ipcRenderer.invoke('export:end'),
   openProject: (dir: string | null) => ipcRenderer.invoke('project:open', dir),
   lastProject: () => ipcRenderer.invoke('project:last'),

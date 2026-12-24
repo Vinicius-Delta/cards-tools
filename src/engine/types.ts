@@ -100,6 +100,8 @@ export interface TimelineCard {
   /** Seconds of content reveal after the card lands. */
   duration: number;
   caption: Caption;
+  /** Seconds of the card's video, which takes the whole screen once the card has landed. */
+  video?: number;
 }
 
 export interface TimelineSpec {

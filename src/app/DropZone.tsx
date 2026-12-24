@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
+import { isVideoName } from '../project/media';
 
 /** What the app can keep as a picture (see project/assets.ts). */
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
+const accepted = (name: string, video?: boolean): boolean => PICTURE.test(name) || (!!video && isVideoName(name));
 
 /** Picture files dropped on whatever gets `handlers`; `take` also serves the file picker. */
-export function useFileDrop(onFiles: (files: File[]) => void, multiple?: boolean) {
+export function useFileDrop(onFiles: (files: File[]) => void, multiple?: boolean, video?: boolean) {
   const [over, setOver] = useState(false);
   const [wrong, setWrong] = useState(false);
   const take = (list: FileList): void => {
-    const files = [...list].filter((f) => PICTURE.test(f.name));
+    const files = [...list].filter((f) => accepted(f.name, video));
     setWrong(list.length > 0 && !files.length);
     if (files.length) onFiles(multiple ? files : files.slice(0, 1));
   };
@@ -43,17 +45,19 @@ export function DropZone({
   title,
   hint,
   multiple,
+  video,
   onFiles,
   children,
 }: {
   title: string;
   hint: string;
   multiple?: boolean;
+  video?: boolean;
   onFiles: (files: File[]) => void;
   children?: (choose: () => void) => React.ReactNode;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
-  const { over, wrong, take, handlers } = useFileDrop(onFiles, multiple);
+  const { over, wrong, take, handlers } = useFileDrop(onFiles, multiple, video);
   const choose = (): void => input.current?.click();
 
   return (
@@ -76,13 +80,13 @@ export function DropZone({
       )}
       {wrong ? (
         <small className="wrong" role="alert">
-          That file is not a picture.
+          {video ? 'That file is not a picture or a video.' : 'That file is not a picture.'}
         </small>
       ) : null}
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept={video ? 'image/*,video/mp4,video/webm,video/quicktime,.m4v,.mov' : 'image/*'}
         multiple={multiple}
         hidden
         onChange={(e) => {

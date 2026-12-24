@@ -10,6 +10,7 @@ import { getCardType, rendererFor, sameBlocks, templateBlocks } from '../cards';
 import { MAX_CHECKS } from '../cards/blocks/checklist';
 import type { BlockKind } from '../cards/blocks';
 import type { Field } from '../cards/types';
+import { isVideoName } from './media';
 import { sanitizeData, type Carried, type ProjectCard } from './schema';
 
 interface ListSlot {
@@ -170,6 +171,11 @@ export function retype(card: ProjectCard, toId: string): Retype {
 
   // ---- everything the new type has no field for ----------------------------------------------
   const toKeys = new Set(to.fields.map((f) => f.key));
+  // only the full image card plays a video: anywhere else it is kept, but not shown
+  if (isVideoName(current.image) && toId !== 'full-image') {
+    hidden.push('Video');
+    moved.add('image');
+  }
   for (const f of from.fields) {
     if (toKeys.has(f.key) || moved.has(f.key)) continue;
     if (f.kind === 'color' || f.kind === 'select') {
@@ -202,7 +208,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
 }
 
 /** A field as the confirmation window names it. */
-const NAMES: Record<string, string> = { checks: 'Checklist items', images: 'Screenshots', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
+const NAMES: Record<string, string> = { image: 'Image', checks: 'Checklist items', images: 'Screenshots', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
 
 function describe(f: Field, v: unknown): string {
   const name = NAMES[f.key] ?? f.block ?? f.label.replace(/ \(.*\)$/, '');

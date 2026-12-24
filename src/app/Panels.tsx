@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { cardTypeName } from '../cards';
+import { clockText, isVideoName } from '../project/media';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { CardMenu, type MenuAt } from './CardMenu';
@@ -45,7 +46,15 @@ export function DeckList({
   }, [selection]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
-  const thumbs = useDeckThumbs(project, useContext(FieldContext).urlOf);
+  const { urlOf, videoInfo } = useContext(FieldContext);
+  const thumbs = useDeckThumbs(project, urlOf);
+  /** The card's type, or for a card that plays a video, that and its length. */
+  const kindOf = (c: ProjectCard): string => {
+    const image = c.data.image;
+    if (c.type !== 'full-image' || !isVideoName(image)) return cardTypeName(c);
+    const info = videoInfo(image);
+    return info ? `Video · ${clockText(info.duration)}` : 'Video';
+  };
   const selected = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
   const addAt = selected >= 0 ? selected + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
   const drop = (targetId: string): void => {
@@ -129,7 +138,7 @@ export function DeckList({
                 <span className="num">{place ?? '–'}</span>
                 <span className="meta">
                   <b>{cardSummary(c)}</b>
-                  <small>{c.hidden ? 'Hidden from the video' : cardTypeName(c)}</small>
+                  <small>{c.hidden ? 'Hidden from the video' : kindOf(c)}</small>
                 </span>
               </button>
               <Eye

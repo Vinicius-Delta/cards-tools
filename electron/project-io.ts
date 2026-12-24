@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { VIDEO_RE } from '../src/project/media';
 
 /** Assets live flat in `<project>/assets/` and are referenced as `assets/<file>`. */
 export const ASSET_RE = /^assets\/[A-Za-z0-9._-]+$/;
@@ -8,19 +9,24 @@ export interface OpenedProject {
   dir: string;
   json: string;
   assets: Record<string, Uint8Array>;
+  /** Names of the videos, which are left on disk. */
+  videos: string[];
 }
 
 export function readProject(dir: string): OpenedProject {
   const json = fs.readFileSync(path.join(dir, 'project.json'), 'utf8');
   const assets: Record<string, Uint8Array> = {};
+  const videos: string[] = [];
   const assetsDir = path.join(dir, 'assets');
   if (fs.existsSync(assetsDir)) {
     for (const f of fs.readdirSync(assetsDir)) {
       const full = path.join(assetsDir, f);
-      if (fs.statSync(full).isFile() && ASSET_RE.test(`assets/${f}`)) assets[`assets/${f}`] = new Uint8Array(fs.readFileSync(full));
+      if (!fs.statSync(full).isFile() || !ASSET_RE.test(`assets/${f}`)) continue;
+      if (VIDEO_RE.test(f)) videos.push(`assets/${f}`);
+      else assets[`assets/${f}`] = new Uint8Array(fs.readFileSync(full));
     }
   }
-  return { dir, json, assets };
+  return { dir, json, assets, videos };
 }
 
 /**

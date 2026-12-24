@@ -19,6 +19,11 @@ const MIN_HOLD = 1.2;
 const REVEAL_LEAD = 0.3;
 const REST_AFTER_REVEAL = 0.9;
 
+/** A video card: it rests, grows to the screen, plays, goes back and rests again. */
+const VIDEO_LEAD = 1.5;
+export const VIDEO_GROW = 0.6;
+const VIDEO_TAIL = 0.45;
+
 const INTRO_SCALE = 0.57;
 const NEIGHBOR_SCALE = 0.93;
 
@@ -33,6 +38,14 @@ export interface ShellState {
   outro: { headline: string; headlineAlpha: number; lead: string; url: string; ctaAlpha: number };
 }
 
+/** Global times of a video's turn on the screen: growing from `grow`, playing from `start` to `end`, small again at `back`. */
+export interface VideoSlot {
+  grow: number;
+  start: number;
+  end: number;
+  back: number;
+}
+
 export interface Timeline {
   duration: number;
   /** Time at which each card's own content starts revealing (its local time 0). */
@@ -43,6 +56,8 @@ export interface Timeline {
   holdEnd: number[];
   /** Moments at which each part of the video is complete and at rest, for still pictures of it. */
   rest: { opening: number | null; cards: number[]; closing: number | null };
+  /** Per card: when its video has the screen; null for a card without one. */
+  videos: (VideoSlot | null)[];
   poses(t: number): Pose[];
   shell(t: number): ShellState;
 }
@@ -114,8 +129,12 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const opening = !spec.intro.hidden;
   const closing = !spec.outro.hidden;
   /** Rest time after landing: at least the spec's hold, and long enough for the content reveal. */
-  const holdOf = (c: number): number =>
-    Math.max(spec.cards[c].hold ?? 0, MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL);
+  const holdOf = (c: number): number => {
+    const { hold = 0, duration, video } = spec.cards[c];
+    if (video) return leadOf(c) + 2 * VIDEO_GROW + video + VIDEO_TAIL;
+    return Math.max(hold, MIN_HOLD, duration - REVEAL_LEAD + REST_AFTER_REVEAL);
+  };
+  const leadOf = (c: number): number => Math.max(spec.cards[c].hold ?? 0, VIDEO_LEAD);
 
   const W = L.cardW;
   const stageY = L.stageY;
@@ -320,5 +339,11 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     cards: holdEnd.map((end) => end - 0.35),
     closing: closing ? duration - 0.05 : null,
   };
-  return { duration, revealAt, landing, holdEnd, rest, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
+  const videos = spec.cards.map((card, c): VideoSlot | null => {
+    if (!card.video) return null;
+    const grow = landing[c] + leadOf(c);
+    const start = grow + VIDEO_GROW;
+    return { grow, start, end: start + card.video, back: start + card.video + VIDEO_GROW };
+  });
+  return { duration, revealAt, landing, holdEnd, rest, videos, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
 }

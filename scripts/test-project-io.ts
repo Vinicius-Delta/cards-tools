@@ -12,6 +12,7 @@ import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
 import { changeLabel } from '../src/cards/blocks/chart';
+import { clockText, fitOf } from '../src/project/media';
 import { deriveTheme, readableBackground, THEME_PRESETS } from '../src/project/theme';
 import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
@@ -304,7 +305,32 @@ try {
   const withPhoto = blankProject();
   withPhoto.cards = [photo.card];
   assert.equal(parseProject(JSON.parse(JSON.stringify(withPhoto))).cards[0].type, 'full-image');
-  // ---- chart block ---------------------------------------------------------------------------
+  // ---- video on the full image card ------------------------------------------------------------
+assert.deepEqual(
+  [fitOf('auto', 1920, 1080, '16:9'), fitOf('auto', 1920, 1080, '9:16'), fitOf('auto', 1080, 1920, '9:16'), fitOf('auto', 1000, 1000, '9:16'), fitOf('fill', 1920, 1080, '9:16')],
+  ['fill', 'fit', 'fill', 'fit', 'fill'],
+);
+assert.equal(clockText(134.4), '2:14');
+const filmed = resolveTimelineSpec(toDeckSpec(DEMO_PROJECT));
+filmed.cards[1].video = 60;
+const before = buildTimeline(resolveTimelineSpec(toDeckSpec(DEMO_PROJECT)), computeLayout(9 / 16));
+const longer = buildTimeline(filmed, computeLayout(9 / 16));
+const slot = longer.videos[1]!;
+assert.equal(longer.videos.filter(Boolean).length, 1);
+assert.ok(slot.grow > longer.landing[1] && Math.abs(slot.end - slot.start - 60) < 1e-9, 'the video plays after the card lands');
+assert.ok(longer.holdEnd[1] > slot.back && longer.rest.cards[1] > slot.back, 'the card rests again after its video');
+assert.ok(longer.duration > before.duration + 60, 'the deck grows by the video');
+const clip = { ...newCard(DEMO_PROJECT, 'full-image'), data: { title: 'Demo', body: '', image: 'assets/demo-1234abcd.mp4' } };
+assert.ok(retype(clip, 'statement').hidden.includes('Video'), 'a type change that drops the video says so');
+assert.ok(usedAssets({ ...DEMO_PROJECT, cards: [clip] }).has('assets/demo-1234abcd.mp4'));
+const videoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-video-'));
+writeProject(videoDir, '{"version":2}', { 'assets/a.png': new Uint8Array([1]) });
+fs.writeFileSync(path.join(videoDir, 'assets', 'demo-1234abcd.mp4'), 'x');
+const withVideo = readProject(videoDir);
+assert.deepEqual([Object.keys(withVideo.assets), withVideo.videos], [['assets/a.png'], ['assets/demo-1234abcd.mp4']]);
+fs.rmSync(videoDir, { recursive: true, force: true });
+
+// ---- chart block ---------------------------------------------------------------------------
 assert.deepEqual(
   [changeLabel(12, 48), changeLabel(2, 5), changeLabel(40, 48), changeLabel(48, 12), changeLabel(0, 7), changeLabel(5, 5)],
   ['4×', '2.5×', '+20%', '−75%', '', ''],

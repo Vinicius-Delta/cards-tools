@@ -24,7 +24,9 @@ export interface FaceContext {
  */
 export type Field = FieldLayout &
   (
-    | { key: string; label: string; kind: 'text' | 'multiline' | 'image' | 'color' }
+    | { key: string; label: string; kind: 'text' | 'multiline' | 'color' }
+    /** `video`: a video file may go here too. */
+    | { key: string; label: string; kind: 'image'; video?: boolean }
     /** `emptyValue`: the stored number that an empty box stands for. */
     | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number }
     /** `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`. */
@@ -73,4 +75,9 @@ export interface CardType<D> {
   draw(fc: FaceContext, data: D, prepared: unknown, t: number): void;
   caption(data: D): Caption;
   sticker?: StickerSpec<D>;
+  /** What lies over a video's picture, for the moments it grows from the card and back. */
+  veil?: {
+    shade(ctx: CanvasRenderingContext2D, box: { x: number; y: number; w: number; h: number }): void;
+    words(fc: FaceContext, data: D): void;
+  };
 }

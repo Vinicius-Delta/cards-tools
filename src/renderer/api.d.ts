@@ -1,8 +1,18 @@
+import type { MediaInfo } from '../project/media';
+
 export interface ExportOptions {
   out: string;
   width: number;
   height: number;
   fps: number;
+}
+
+/** A video that takes the whole screen from `start` seconds of the output, for `duration` seconds. */
+export interface ExportVideo {
+  asset: string;
+  start: number;
+  duration: number;
+  fit: boolean;
 }
 
 export interface LaunchArgs {
@@ -25,6 +35,8 @@ export interface OpenedProject {
   dir: string;
   json: string;
   assets: Record<string, Uint8Array>;
+  /** The project's videos, which stay on disk. */
+  media: MediaInfo[];
 }
 
 export interface SaveRequest {
@@ -36,6 +48,8 @@ export interface SaveRequest {
   json: string;
   /** Assets not on disk yet, keyed `assets/<file>`. */
   assets: Record<string, Uint8Array>;
+  /** Videos the project refers to, copied into its folder if they are not there. */
+  media: string[];
 }
 
 export interface ExportResult {
@@ -47,8 +61,14 @@ export interface ExportResult {
 
 export interface CardsApi {
   args(): Promise<LaunchArgs>;
-  exportStart(opts: ExportOptions): Promise<void>;
+  exportStart(opts: ExportOptions & { videos: ExportVideo[]; seconds: number }): Promise<void>;
   exportFrame(rgba: Uint8Array): Promise<void>;
+  /** Writes the previous frame once more. */
+  exportRepeat(): Promise<void>;
+  /** Where a picked or dropped file is on disk ('' if it is not one). */
+  pathForFile(file: File): string;
+  /** Takes in a video from disk, converting it if the app cannot play it as it is. */
+  addMedia(path: string): Promise<MediaInfo>;
   exportEnd(): Promise<ExportResult>;
   /** Opens a project folder (a dialog when `dir` is null); null if cancelled. */
   openProject(dir: string | null): Promise<OpenedProject | null>;

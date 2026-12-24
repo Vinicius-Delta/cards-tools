@@ -1,16 +1,18 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Field } from '../cards/types';
 import { isHex } from '../project/color';
+import { clockText, isVideoName, type MediaInfo } from '../project/media';
 import { defaultFor } from '../project/schema';
 import { DropZone } from './DropZone';
 
 /** What the form needs from the app: image storage. */
 export interface FieldContextValue {
   urlOf(asset: string): string | undefined;
+  videoInfo(asset: string): MediaInfo | undefined;
   /** Stores a picked file in the project and returns its asset name. */
   addImage(file: File): Promise<string>;
 }
-export const FieldContext = createContext<FieldContextValue>({ urlOf: () => undefined, addImage: async () => '' });
+export const FieldContext = createContext<FieldContextValue>({ urlOf: () => undefined, videoInfo: () => undefined, addImage: async () => '' });
 
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
@@ -109,7 +111,7 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
     case 'color':
       return <ColorRow label={field.label} value={str(value)} onChange={(v) => onChange(v, path)} />;
     case 'image':
-      return <ImageField value={str(value)} onChange={(v) => onChange(v)} />;
+      return <ImageField value={str(value)} video={field.video} onChange={(v) => onChange(v)} />;
     case 'group': {
       const o = obj(value);
       return (
@@ -226,19 +228,24 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
   );
 }
 
-/** A card's one picture: a drop area while it is empty, the picture once it has one. */
-function ImageField({ value, onChange }: { value: string; onChange: (v: string) => void }): React.JSX.Element {
+/** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
+function ImageField({ value, video, onChange }: { value: string; video?: boolean; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
-  const url = value ? ctx.urlOf(value) : undefined;
-  const add = async (files: File[]): Promise<void> => onChange(await ctx.addImage(files[0]));
+  const isVideo = isVideoName(value);
+  // a video left from a card that showed it is not something a picture field can show
+  const url = value && (video || !isVideo) ? ctx.urlOf(value) : undefined;
+  const info = isVideo ? ctx.videoInfo(value) : undefined;
+  // a video that could not be added says why in the top bar
+  const add = async (files: File[]): Promise<void> => ctx.addImage(files[0]).then(onChange, () => undefined);
+  const empty = isVideo && !video ? 'The video is kept for the Full image card' : value && !url ? `Missing: ${value}` : video ? 'PNG, JPG, GIF, SVG, MP4, MOV or WebM' : 'PNG, JPG, GIF, WebP or SVG';
   return (
-    <DropZone title="Drop an image here" hint={value && !url ? `Missing: ${value}` : 'PNG, JPG, GIF, WebP or SVG'} onFiles={(f) => void add(f)}>
+    <DropZone title={video ? 'Drop an image or video here' : 'Drop an image here'} hint={empty} video={video} onFiles={(f) => void add(f)}>
       {url
         ? (choose) => (
             <>
-              <img src={url} alt="" />
+              {isVideo ? <video src={url} muted preload="metadata" /> : <img src={url} alt="" />}
               <div className="bar">
-                <small>Drop another to replace it</small>
+                <small>{info ? `${value.slice('assets/'.length).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '')} · ${clockText(info.duration)}` : 'Drop another to replace it'}</small>
                 <button type="button" onClick={choose}>
                   Replace…
                 </button>

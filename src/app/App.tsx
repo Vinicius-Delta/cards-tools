@@ -5,6 +5,7 @@ import { PasteText, type PasteMode } from './PasteText';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
+import { clockText, isVideoName } from '../project/media';
 import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
@@ -25,7 +26,8 @@ interface Status {
 const AUTOSAVE_MS = 1200;
 const hasApi = typeof window.api !== 'undefined';
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
-const fmtTime = (t: number): string => `${t.toFixed(2)} s`;
+/** Seconds, or minutes once the video is long. */
+const fmtTime = (t: number, of: number): string => (of >= 60 ? clockText(Math.floor(t)) : `${t.toFixed(2)} s`);
 
 /** `focusCard` values for the two ends of the deck (card ids never start with "@"). */
 const OPENING = '@opening';
@@ -270,6 +272,7 @@ export function App(): React.JSX.Element {
       const p = parseProject(JSON.parse(r.json));
       assets.clear();
       for (const [name, bytes] of Object.entries(r.assets)) assets.load(name, bytes);
+      assets.loadVideos(r.media);
       loadProject(p, r.dir);
       say(`Opened ${r.dir}`);
     } catch (err) {
@@ -292,6 +295,7 @@ export function App(): React.JSX.Element {
         name: p.name,
         json: JSON.stringify(p, null, 2),
         assets: written,
+        media: [...usedAssets(p)].filter(isVideoName),
       });
       if (!r) return false;
       assets.markSaved(Object.keys(written));
@@ -431,9 +435,22 @@ export function App(): React.JSX.Element {
   const fieldCtx = useMemo(
     () => ({
       urlOf: (a: string) => assets.urlOf(a),
-      addImage: async (file: File) => assets.addFile(file),
+      videoInfo: (a: string) => assets.videoInfo(a),
+      addImage: async (file: File) => {
+        if (!isVideoName(file.name)) return assets.addFile(file);
+        // one the app has to convert takes a while
+        say(`Reading ${file.name}…`);
+        try {
+          const name = await assets.addFile(file);
+          say(`Added ${file.name}`);
+          return name;
+        } catch (err) {
+          say(`Could not add ${file.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+          throw err;
+        }
+      },
     }),
-    [assets],
+    [assets, say],
   );
 
   const selectedCard = selectedIndex >= 0 ? project.cards[selectedIndex] : null;
@@ -613,7 +630,7 @@ function Transport({
         }}
       />
       <span className="time">
-        {fmtTime(preview.time)} / {fmtTime(preview.duration)}
+        {fmtTime(preview.time, preview.duration)} / {fmtTime(preview.duration, preview.duration)}
       </span>
     </div>
   );

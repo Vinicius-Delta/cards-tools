@@ -118,6 +118,7 @@ export class Preview {
     }
     const prev = this.deck;
     this.deck = next;
+    next.onFrame = () => (this.dirty = true);
     this.applySize();
     prev?.dispose();
     this.t = Math.min(this.t, next.duration);
@@ -224,6 +225,7 @@ export class Preview {
 
   private tick(now: number): void {
     if (this.busy) return;
+    this.deck?.syncVideo(this.t, this.playing);
     if (this.playing) {
       this.t += (now - this.last) / 1000;
       if (this.stopAt !== null && this.t >= this.stopAt) {
@@ -233,6 +235,7 @@ export class Preview {
       } else if (this.t > this.duration) {
         this.t = 0;
       }
+      this.deck?.syncVideo(this.t, this.playing);
       this.dirty = true;
       this.notify();
     }
@@ -256,14 +259,25 @@ export class Preview {
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       this.deck.setSize(width, height);
-      await window.api.exportStart(opts);
+      this.deck.syncVideo(-1, false);
+      // while a video has the whole screen, ffmpeg takes it straight from the file: the frames
+      // underneath are not drawn, the last one is just sent again
+      const videos = this.deck.videoSegments();
+      const covered = videos.map((v) => {
+        const first = Math.ceil(v.start * fps);
+        return { first, end: first + Math.floor(v.duration * fps) };
+      });
+      const frames = Math.round(this.deck.duration * fps);
+      await window.api.exportStart({ ...opts, seconds: frames / fps, videos: videos.map((v, i) => ({ ...v, start: covered[i].first / fps })) });
       const gl = this.renderer.getContext();
       const buf = new Uint8Array(width * height * 4);
-      const frames = Math.round(this.deck.duration * fps);
       for (let i = 0; i < frames; i++) {
-        this.renderAt(i / fps);
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-        await window.api.exportFrame(buf);
+        if (covered.some((c) => i > c.first && i < c.end - 1)) await window.api.exportRepeat();
+        else {
+          this.renderAt(i / fps);
+          gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          await window.api.exportFrame(buf);
+        }
         if (i % 15 === 0) onProgress?.(i, frames);
       }
       onProgress?.(frames, frames);

@@ -135,3 +135,12 @@ Export tab, "Images (PNG)": "Video frame" saves the video's picture at rest for 
 `chart` is a large block with two views. Dots: a 10×10 field where the value's share of the total
 lights up. Towers: before and after as stacks of blocks, one block being a round amount so the taller
 stack has at most 12; the change reads "4×", "+20%" or "−75%".
+
+## Video on the full image card
+
+A Full image card takes a video (MP4, MOV, WebM). The card lands with its first frame, grows to the
+whole frame, plays once with its sound and goes back. Full screen: Auto fills when the video and the
+format are both wide or both tall, else it shows the whole picture over a blurred copy; Fill and Fit
+force it. Videos stay on disk (served to the page as `media://asset/<file>`, copied into `assets/`
+on save); one the page cannot play, such as HEVC, is converted on the way in. In the export, ffmpeg
+lays the video over the app's frames and mixes in the sound.

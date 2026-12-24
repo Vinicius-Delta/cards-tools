@@ -1,3 +1,4 @@
+import { isVideoName, mediaUrl, type MediaInfo } from './media';
 import { ASSET_PREFIX } from './schema';
 
 const MIME: Record<string, string> = {
@@ -33,13 +34,15 @@ function fnv(bytes: Uint8Array): string {
  */
 export class AssetStore {
   private readonly items = new Map<string, Asset>();
+  /** Videos: known by name and size here, their bytes stay on disk. */
+  private readonly videos = new Map<string, MediaInfo>();
 
   has(name: string): boolean {
-    return this.items.has(name);
+    return this.items.has(name) || this.videos.has(name);
   }
 
   urlOf(name: string): string | undefined {
-    return this.items.get(name)?.url;
+    return this.videos.has(name) ? mediaUrl(name) : this.items.get(name)?.url;
   }
 
   /** Adds raw bytes under `assets/<base>-<hash>.<ext>` and returns that name (same file = same name). */
@@ -56,7 +59,21 @@ export class AssetStore {
   }
 
   async addFile(file: File): Promise<string> {
-    return this.add(file.name, new Uint8Array(await file.arrayBuffer()));
+    if (!isVideoName(file.name)) return this.add(file.name, new Uint8Array(await file.arrayBuffer()));
+    const path = window.api?.pathForFile(file);
+    if (!path) throw new Error('Videos need the desktop app and a file on this computer');
+    const info = await window.api.addMedia(path);
+    this.videos.set(info.name, info);
+    return info.name;
+  }
+
+  /** Registers the videos of a project opened from disk. */
+  loadVideos(list: MediaInfo[]): void {
+    for (const v of list) this.videos.set(v.name, v);
+  }
+
+  videoInfo(name: string): MediaInfo | undefined {
+    return this.videos.get(name);
   }
 
   /** Registers an asset loaded from disk under its stored name (keeps the name as saved). */
@@ -89,5 +106,6 @@ export class AssetStore {
   clear(): void {
     for (const a of this.items.values()) URL.revokeObjectURL(a.url);
     this.items.clear();
+    this.videos.clear();
   }
 }
