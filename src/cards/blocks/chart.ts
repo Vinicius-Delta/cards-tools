@@ -4,7 +4,8 @@
  * days it takes now are left, a funnel of dots (two to five stages of the same people), or a receipt
  * of steps that closes up over the ones that went. Two more compare a before and a now: a race that
  * takes as long as the numbers say, and a square that shrinks to its new area. Each is drawn in a
- * 1000 wide space and scaled to its area.
+ * 1000 wide space and scaled to its area, except the curve: a run of 3 to 6 values as a glowing line,
+ * drawn in card pixels down to just above the footer.
  */
 import { contrast, fromOklch, mix, toOklch } from '../../project/color';
 import { clamp01, easeInOutCubic, easeOutCubic, ellipsize, roundRect, win, wrapLines } from '../kit';
@@ -682,13 +683,353 @@ function shrink(fc: FaceContext, d: any, t: number): void {
   legend(fc, label, easeOutCubic(win(t, 2.4, 0.45)));
 }
 
+/**
+ * The box the curve's card-pixel drawing is laid out for. A box much shorter (a long headline in the
+ * upright format) sets the words beside the change instead of under it, so they stay large enough.
+ */
+const CURVE_H = 880;
+const CURVE_SHORT_H = 640;
+const MIN_POINTS = 3;
+const MAX_POINTS = 6;
+
+interface Point {
+  label: string;
+  value: number;
+}
+
+const rgba = (hex: string, a: number): string => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+};
+
+/** A value as its pill shows it: money signs go first, short units stick to the number. */
+export function pointLabel(value: number, unit: string): string {
+  const n = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const u = unit.trim();
+  if (/^(R\$|US\$|[$€£¥])$/.test(u)) return u + n;
+  return !u ? n : /^(%|[kKMB×x])$/.test(u) ? n + u : `${n} ${u}`;
+}
+
+/** A smooth line through the points that never dips or peaks where the numbers do not. */
+export function monotone(xs: number[], ys: number[]): (x: number) => number {
+  const n = xs.length;
+  const d = xs.slice(1).map((x, i) => (ys[i + 1] - ys[i]) / (x - xs[i]));
+  const m = ys.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2));
+  d.forEach((slope, i) => {
+    if (slope === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      return;
+    }
+    const a = m[i] / slope;
+    const b = m[i + 1] / slope;
+    const r = Math.hypot(a, b);
+    if (r > 3) {
+      m[i] = (3 * a * slope) / r;
+      m[i + 1] = (3 * b * slope) / r;
+    }
+  });
+  return (x) => {
+    let i = 0;
+    while (i < n - 2 && x > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i];
+    const u = clamp01((x - xs[i]) / h);
+    const u2 = u * u;
+    const u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h * m[i + 1];
+  };
+}
+
+/** Which points say their value: where the story is (start, the sharpest turn, end); all of three. */
+export function toldPoints(values: number[]): number[] {
+  const n = values.length;
+  if (n <= 3) return values.map((_, i) => i);
+  let turn = -1;
+  let depth = 0;
+  for (let i = 1; i < n - 1; i++) {
+    const a = values[i] - values[i - 1];
+    const b = values[i] - values[i + 1];
+    if (a * b > 0 && Math.min(Math.abs(a), Math.abs(b)) > depth) {
+      turn = i;
+      depth = Math.min(Math.abs(a), Math.abs(b));
+    }
+  }
+  return [0, turn, n - 1].filter((i) => i >= 0);
+}
+
+let areaLayer: HTMLCanvasElement | null = null;
+
+/**
+ * A run of values as one glowing line: the change from first to last in large figures, a sphere that
+ * travels to the last point, and the names of the points along the foot. It is drawn in card pixels
+ * rather than the 1000 wide space, so it fills its column down to just above the footer.
+ */
+function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; w: number; h: number }): void {
+  const { ctx, theme, type } = fc;
+  const pts: Point[] = (d.curvePoints as Point[]).slice(0, MAX_POINTS).map((p) => ({ label: String(p.label), value: Math.max(0, p.value) }));
+  const n = pts.length;
+  if (n < 2) return;
+  // beside the headline it keeps clear of the middle of the card
+  const inset = fc.w > fc.h ? 84 : 0;
+  const short = box.h < 760;
+  const s = Math.min(1, box.h / (short ? CURVE_SHORT_H : CURVE_H));
+  const wide = (box.w - inset) / s;
+  const high = box.h / s;
+  const accent = accentOf(fc);
+  const o = toOklch(accent);
+  const dark = toOklch(theme.top).l < 0.5;
+  const unit = String(d.curveUnit ?? '');
+  const v = pts.map((p) => p.value);
+  const first = v[0];
+  const last = v[n - 1];
+  const run = easeInOutCubic(win(t, 0.3, 1.7));
+  ctx.save();
+  ctx.translate(box.x + inset, box.y);
+  ctx.scale(s, s);
+  ctx.textBaseline = 'alphabetic';
+
+  // the change, which counts along with the line
+  const final = changeLabel(first, last);
+  let head = final || pointLabel(last, unit);
+  if (final.endsWith('×')) {
+    const ratio = last / first;
+    head = `${fmt(1 + (ratio - 1) * run, ratio >= 10 || Number.isInteger(ratio) ? 0 : 1)}×`;
+  } else if (final) {
+    const pct = Math.round((last / first - 1) * 100 * run);
+    head = `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}%`;
+  }
+  const k = easeOutCubic(win(t, 0.15, 0.45));
+  ctx.save();
+  ctx.globalAlpha = k;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = theme.ink;
+  ctx.letterSpacing = '-6px';
+  const headY = short ? 140 : 200;
+  sized(fc, final || pointLabel(last, unit), short ? wide * 0.5 : wide, short ? 180 : 250, (px) => type.display(400, px));
+  ctx.fillText(head, -8, headY + (1 - k) * 30);
+  const headW = ctx.measureText(final || pointLabel(last, unit)).width;
+  ctx.letterSpacing = '0px';
+  ctx.fillStyle = theme.muted;
+  ctx.font = type.body(500, short ? 40 : 46);
+  // under the change, or beside it in a short box
+  const textX = short ? headW + 32 : 0;
+  const room = wide - textX - 80;
+  const all = wrapLines(ctx, String(d.curveLabel ?? ''), room).filter(Boolean);
+  const lines = all.length > 2 ? [all[0], ellipsize(ctx, all.slice(1).join(' '), room)] : all;
+  const lead = short ? 50 : 56;
+  const textY = short ? headY - (lines.length > 1 ? lead : 0) : 278;
+  lines.forEach((line, i) => ctx.fillText(line, textX, textY + i * lead));
+  if (first !== last && lines.length) {
+    // an arrow after the words, up or down with the numbers
+    const up = last > first;
+    const x = textX + ctx.measureText(lines[lines.length - 1]).width + 24;
+    const y = textY + (lines.length - 1) * lead;
+    const size = 30;
+    const [y0, y1] = up ? [y, y - size] : [y - size, y];
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x + size, y1);
+    ctx.moveTo(x + size - 22, y1);
+    ctx.lineTo(x + size, y1);
+    ctx.lineTo(x + size, y1 + (up ? 22 : -22));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const x0 = 42;
+  const x1 = wide - 58;
+  const space = (x1 - x0) / (n - 1);
+  const xs = v.map((_, i) => x0 + i * space);
+  // room above for the words and the last value, below for a value and the names
+  const top = short ? 310 : 458 + (lines.length > 1 ? 40 : 0);
+  const bottom = high - 165;
+  const hi = Math.max(...v);
+  const lo = Math.min(...v);
+  const floor = Math.max(0, lo - (hi - lo) * 0.25);
+  const ys = v.map((q) => (hi === lo ? (top + bottom) / 2 : bottom - ((q - floor) / (hi - floor)) * (bottom - top)));
+  const f = monotone(xs, ys);
+  const xr = x0 + (x1 - x0) * run;
+  const path = (c: CanvasRenderingContext2D): void => {
+    c.beginPath();
+    for (let x = x0; x < xr; x += 3) c.lineTo(x, f(x));
+    c.lineTo(xr, f(xr));
+  };
+
+  // the area under the line, gone before it reaches the names and soft at both sides
+  if (run > 0) {
+    areaLayer ??= document.createElement('canvas');
+    areaLayer.width = ctx.canvas.width;
+    areaLayer.height = ctx.canvas.height;
+    const c = areaLayer.getContext('2d')!;
+    c.setTransform(ctx.getTransform());
+    const foot = high - 34;
+    path(c);
+    c.lineTo(xr, foot);
+    c.lineTo(x0, foot);
+    c.closePath();
+    const g = c.createLinearGradient(0, top, 0, foot);
+    g.addColorStop(0, rgba(accent, dark ? 0.5 : 0.36));
+    g.addColorStop(0.55, rgba(accent, dark ? 0.16 : 0.13));
+    g.addColorStop(1, rgba(accent, 0));
+    c.fillStyle = g;
+    c.fill();
+    c.globalCompositeOperation = 'destination-in';
+    const len = Math.max(1, xr - x0);
+    const fadeIn = Math.min(0.45, 170 / len);
+    const m = c.createLinearGradient(x0, 0, x0 + len, 0);
+    m.addColorStop(0, 'rgba(0,0,0,0)');
+    m.addColorStop(fadeIn, 'rgba(0,0,0,1)');
+    m.addColorStop(Math.max(fadeIn, 1 - 130 / len), 'rgba(0,0,0,1)');
+    m.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = m;
+    c.fillRect(x0 - 10, 0, len + 20, high);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(areaLayer, 0, 0);
+    ctx.restore();
+  }
+
+  // the line: a wide bloom, a near glow, then a crisp core that brightens toward the end
+  if (run > 0) {
+    const tip = dark ? fromOklch(0.86, o.c * 0.6, o.h) : fromOklch(Math.max(0.2, o.l - 0.08), o.c * 1.15, o.h);
+    const stroke = (width: number, alpha: number, blur: number, shadow: number, end: string): void => {
+      ctx.save();
+      const g = ctx.createLinearGradient(x0, 0, x1, 0);
+      g.addColorStop(0, rgba(accent, alpha * 0.3));
+      g.addColorStop(0.55, rgba(accent, alpha));
+      g.addColorStop(1, rgba(end, alpha));
+      ctx.strokeStyle = g;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (blur) {
+        ctx.shadowColor = rgba(accent, shadow);
+        ctx.shadowBlur = blur * s;
+      }
+      path(ctx);
+      ctx.stroke();
+      ctx.restore();
+    };
+    stroke(26, dark ? 0.1 : 0.07, 80, dark ? 1 : 0.55, accent);
+    stroke(12, dark ? 0.55 : 0.35, 30, dark ? 1 : 0.6, accent);
+    stroke(9, 1, 0, 0, tip);
+  }
+
+  const passed = (i: number): number => (run <= 0 ? 0 : clamp01((xr - xs[i]) / 40 + 1));
+  for (let i = 0; i < n - 1; i++) {
+    const p = passed(i);
+    if (p <= 0) continue;
+    ctx.beginPath();
+    ctx.arc(xs[i], ys[i], Math.max(0, 11 * land(p)), 0, Math.PI * 2);
+    ctx.fillStyle = theme.top;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+  }
+
+  // the sphere: a halo, a shadow under it, the body and a highlight
+  const show = win(t, 0.25, 0.2);
+  if (show > 0) {
+    const sx = xr;
+    const sy = f(xr);
+    const r = 38 * show;
+    const lit = 1 + 0.35 * Math.sin(Math.PI * win(t, 2.0, 0.7));
+    const halo = ctx.createRadialGradient(sx, sy, r * 0.5, sx, sy, 130 * lit);
+    halo.addColorStop(0, rgba(accent, dark ? 0.62 : 0.38));
+    halo.addColorStop(0.4, rgba(accent, dark ? 0.2 : 0.13));
+    halo.addColorStop(1, rgba(accent, 0));
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 130 * lit, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,0.55)' : rgba(fromOklch(0.35, o.c, o.h), 0.4);
+    ctx.shadowBlur = 30 * s;
+    ctx.shadowOffsetY = 16 * s;
+    const ball = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.4, r * 0.05, sx, sy, r * 1.05);
+    ball.addColorStop(0, fromOklch(0.99, o.c * 0.05, o.h));
+    ball.addColorStop(0.45, fromOklch(0.86, o.c * 0.55, o.h));
+    ball.addColorStop(0.85, fromOklch(Math.min(0.75, o.l + 0.05), o.c, o.h));
+    ball.addColorStop(1, fromOklch(Math.max(0.2, o.l - 0.05), o.c, o.h));
+    ctx.fillStyle = ball;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath();
+    ctx.ellipse(sx - r * 0.3, sy - r * 0.46, r * 0.26, r * 0.15, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const i of toldPoints(v)) {
+    const a = passed(i);
+    if (a <= 0) continue;
+    const isLast = i === n - 1;
+    const text = pointLabel(v[i], unit);
+    const size = isLast ? 50 : 40;
+    ctx.font = type.body(isLast ? 700 : 600, size);
+    const pw = ctx.measureText(text).width + (isLast ? 56 : 44);
+    const ph = isLast ? 88 : 68;
+    const gap = isLast ? 104 : 66;
+    // a value sits on the side the line does not take; on a slope, above and to the lower side
+    const through = i > 0 && !isLast && (v[i] - v[i - 1]) * (v[i] - v[i + 1]) < 0;
+    let above: boolean;
+    let cx = xs[i];
+    if (i === 0) above = v[1] <= v[0];
+    else if (isLast) above = v[n - 2] <= v[i];
+    else if (through) {
+      above = true;
+      cx = v[i + 1] > v[i] ? xs[i] - pw / 2 + 20 : xs[i] + pw / 2 - 20;
+    } else above = v[i] > v[i - 1];
+    cx = Math.max(pw / 2 - 8, Math.min(wide - pw / 2, cx));
+    const cy = ys[i] + (above ? -gap : gap);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(cx, cy + (1 - land(a)) * (above ? 24 : -24));
+    roundRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
+    ctx.shadowColor = isLast ? rgba(accent, dark ? 0.85 : 0.5) : 'rgba(0,0,0,0.18)';
+    ctx.shadowBlur = (isLast ? 36 : 24) * s;
+    ctx.shadowOffsetY = (isLast ? 0 : 8) * s;
+    ctx.fillStyle = isLast ? accent : dark ? mix(theme.top, theme.ink, 0.13) : mix(theme.top, '#ffffff', 0.85);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isLast ? theme.top : theme.ink;
+    ctx.fillText(text, 0, size * 0.35);
+    ctx.restore();
+  }
+
+  // the names along the foot, above the footer's line, at the largest size that keeps them apart
+  let size = 34;
+  const widest = (): number => {
+    ctx.font = type.body(700, size);
+    return Math.max(...pts.map((p) => ctx.measureText(p.label).width));
+  };
+  while (size > 26 && widest() > space - 20) size--;
+  pts.forEach((p, i) => {
+    const isLast = i === n - 1;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isLast && passed(i) >= 1 ? theme.ink : theme.muted;
+    ctx.font = type.body(isLast ? 700 : 500, size);
+    ctx.fillText(ellipsize(ctx, p.label, space - 16), xs[i], high);
+  });
+  ctx.restore();
+}
+
 const isTowers = (d: Record<string, unknown>): boolean => d.chartView === 'towers';
 const isFunnel = (d: Record<string, unknown>): boolean => d.chartView === 'funnel';
 const isReceipt = (d: Record<string, unknown>): boolean => d.chartView === 'receipt';
 const isDays = (d: Record<string, unknown>): boolean => d.chartView === 'calendar';
 const isRace = (d: Record<string, unknown>): boolean => d.chartView === 'race';
 const isShrink = (d: Record<string, unknown>): boolean => d.chartView === 'shrink';
-const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d) && !isFunnel(d) && !isReceipt(d) && !isRace(d) && !isShrink(d);
+const isCurve = (d: Record<string, unknown>): boolean => d.chartView === 'curve';
+const isDots = (d: Record<string, unknown>): boolean => !isTowers(d) && !isDays(d) && !isFunnel(d) && !isReceipt(d) && !isRace(d) && !isShrink(d) && !isCurve(d);
 
 /** A before and a now, side by side, with their unit and the sentence that goes under the chart. */
 const pair = (key: string, label: string, second: { key: string; label: string }, showIf: (d: Record<string, unknown>) => boolean): Field => ({
@@ -748,6 +1089,28 @@ const receiptItems: Field = {
   hint: `Unchecked steps show crossed out. Up to ${MAX_STEPS}.`,
 };
 
+const curvePoints: Field = {
+  key: 'curvePoints',
+  label: 'Curve points',
+  kind: 'list',
+  item: {
+    key: 'point',
+    label: 'Point',
+    kind: 'group',
+    fields: [
+      { key: 'label', label: 'Point', kind: 'text' },
+      { key: 'value', label: 'Value', kind: 'number', min: 0 },
+    ],
+  },
+  itemLabel: 'Point',
+  min: MIN_POINTS,
+  max: MAX_POINTS,
+  hideFull: true,
+  columns: '1fr 88px',
+  plain: true,
+  showIf: isCurve,
+};
+
 /** A chart saved when the funnel had three set stages and the receipt was one box of text. */
 export function migrateChart(data: Record<string, unknown>): Record<string, unknown> {
   const out = { ...data };
@@ -763,7 +1126,7 @@ export const chart: LargeBlock = {
   label: 'Chart',
   large: true,
   fields: [
-    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt', 'race', 'shrink'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt', 'Race', 'Shrink'], segmented: true },
+    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt', 'race', 'shrink', 'curve'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt', 'Race', 'Shrink', 'Curve'], segmented: true },
     { key: 'dotsValue', label: 'Value', kind: 'number', min: 0, showIf: isDots },
     { key: 'dotsTotal', label: 'Out of', kind: 'number', min: 1, showIf: isDots },
     { key: 'dotsLabel', label: 'What it means', kind: 'text', showIf: isDots },
@@ -778,18 +1141,35 @@ export const chart: LargeBlock = {
     receiptItems,
     pair('race', 'Race', { key: 'now', label: 'Now' }, isRace),
     pair('shrink', 'Shrink', { key: 'after', label: 'After' }, isShrink),
+    curvePoints,
+    { key: 'curveUnit', label: 'Unit', kind: 'text', placeholder: '$, %, k…', showIf: isCurve },
+    {
+      key: 'curveLabel',
+      label: 'What it means',
+      kind: 'multiline',
+      showIf: isCurve,
+      hint: (d) => (Array.isArray(d.curvePoints) && d.curvePoints.length >= MAX_POINTS ? `${MAX_POINTS} points, the most that fit.` : `${MIN_POINTS} to ${MAX_POINTS} points, oldest first.`),
+    },
   ],
   defaults: { chartView: 'dots', dotsValue: 73, dotsTotal: 100, dotsLabel: 'of teams ship every week', towerBefore: 12, towerAfter: 48, towerUnit: 'deploys a week', daysBefore: 14, daysNow: 2, daysLabel: 'to ship a change',
     funnelStages: STAGES,
     funnelResult: 'pay',
     race: { before: 4.8, now: 1.2, unit: 's', label: 'Buyers see the pay button before they think of leaving' },
     shrink: { before: 84, after: 12, unit: 'MB', label: 'Seven times smaller, so it installs even on weak data' },
+    curvePoints: [
+      { label: 'March', value: 1200 },
+      { label: 'April', value: 1850 },
+      { label: 'May', value: 3100 },
+    ],
+    curveUnit: '',
+    curveLabel: 'more signups a month',
     receiptItems: stepsOf('Cart\n- Account\n- Email code\nAddress\n- Shipping\n- Coupon\nPayment\n- Review\n- Confirm').map(({ name, stays }) => ({ stays, name })) },
   // a race is watched to its end, and the sentence comes after it
   duration: (d) => (isRace(d) ? Math.max(3, raceSeconds((d.race as Race).before, (d.race as Race).now) + 1.2) : 3),
   top: (d, landscape) => (landscape || d.title === '' ? 170 : 520),
   draw(fc, d, _prep, t, box) {
     const { ctx } = fc;
+    if (isCurve(d)) return curve(fc, d, t, box);
     const s = Math.min(1, box.w / W, box.h / H);
     ctx.save();
     ctx.translate(box.x + (box.w - W * s) / 2, box.y + Math.max(0, box.h - H * s) / 2);

@@ -68,7 +68,7 @@ export function Fields({
       ) : (
         <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
       )}
-      {f.hint ? <small className="hint">{f.hint}</small> : null}
+      {f.hint ? <small className="hint">{typeof f.hint === 'function' ? f.hint(data) : f.hint}</small> : null}
     </div>
   );
   return (
@@ -258,10 +258,11 @@ function Input({ field, value, onChange, label }: { field: Field; value: unknown
     );
   }
   if (field.kind === 'check') return <input type="checkbox" className="check" aria-label={label} checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+  const placeholder = field.kind === 'text' ? field.placeholder : undefined;
   return field.kind === 'multiline' ? (
     <textarea rows={2} className="para" aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
   ) : (
-    <LineInput label={label} value={str(value)} onChange={onChange} />
+    <LineInput label={label} placeholder={placeholder} value={str(value)} onChange={onChange} />
   );
 }
 
@@ -269,10 +270,11 @@ function Input({ field, value, onChange, label }: { field: Field; value: unknown
  * A one-line value in a box that grows by a line when the text does not fit, so none of it is
  * hidden. It stays one line of text: Enter does nothing and pasted line breaks become spaces.
  */
-export function LineInput({ value, onChange, label, className }: { value: string; onChange: (v: string) => void; label?: string; className?: string }): React.JSX.Element {
+export function LineInput({ value, onChange, label, className, placeholder }: { value: string; onChange: (v: string) => void; label?: string; className?: string; placeholder?: string }): React.JSX.Element {
   return (
     <textarea
       rows={1}
+      placeholder={placeholder}
       className={`line ${className ?? ''}`}
       aria-label={label}
       value={value}
@@ -524,7 +526,7 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
       ))}
       {item.kind === 'image' ? (
         full ? null : <DropZone title={`Drop ${name.toLowerCase()}s here`} hint="Several at once, added in order" multiple onFiles={(f) => void addPictures(f)} />
-      ) : (
+      ) : full && field.hideFull ? null : (
         <button type="button" className="add" disabled={full} onClick={() => set([...items, defaultFor(item)])}>
           + Add {name.toLowerCase()}
         </button>

@@ -132,7 +132,7 @@ Export tab, "Images (PNG)": "Video frame" saves the video's picture at rest for 
 
 ## Chart block
 
-`chart` is a large block with seven views. Dots: a 10×10 field where the value's share of the total
+`chart` is a large block with eight views. Dots: a 10×10 field where the value's share of the total
 lights up. Towers: before and after as stacks of blocks, one block being a round amount so the taller
 stack has at most 12; the change reads "4×", "+20%" or "−75%". Calendar: four weeks where the days
 it took fill in, then fall away to the days it takes now (up to 28). Funnel: two to five stages of the
@@ -141,7 +141,10 @@ editor (name and number). Receipt: the steps a flow had, one row each with a "st
 unticked ones are struck and the paper closes up (up to 12). Race: before and now
 cross at the same time, taking the seconds the numbers say up to five (above that only the proportion
 is kept), and the card waits for it. Shrink: a square of the old size shrinks or grows until its area
-stands for the new one. The chart's words are drawn 1.1 times
+stands for the new one. Curve:
+3 to 6 named values as one glowing line with the change from first to last in large figures; only the
+start, the sharpest turn and the end say their value. It is drawn in card pixels, down to just above
+the footer, and in a short box sets the words beside the change. The chart's words are drawn 1.1 times
 the card's scale, and the line under a number takes a second line when it needs one. Projects saved
 with the older three funnel fields and the text receipt are converted when opened (`migrateChart`).
 

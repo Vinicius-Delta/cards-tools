@@ -24,7 +24,7 @@ export interface FaceContext {
  */
 export type Field = FieldLayout &
   (
-    | { key: string; label: string; kind: 'text' | 'multiline' }
+    | { key: string; label: string; kind: 'text' | 'multiline'; placeholder?: string }
     /** A checkbox; `on`: a new one starts ticked. */
     | { key: string; label: string; kind: 'check'; on?: boolean }
     /** `theme`: one of the theme's five colors, or a hex ('' picks by itself). */
@@ -40,9 +40,10 @@ export type Field = FieldLayout &
     | { key: string; label: string; kind: 'group'; fields: Field[]; columns?: string }
     /**
      * `columns`: grid columns for the sub-fields of each row (object items). `min`: rows that cannot be
-     * removed. `plain`: no list heading, and rows are removed with a trash button.
+     * removed. `plain`: no list heading, and rows are removed with a trash button. `hideFull`: the add
+     * button leaves once the list is full.
      */
-    | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; min?: number; max?: number; columns?: string; plain?: boolean }
+    | { key: string; label: string; kind: 'list'; item: Field; itemLabel?: string; min?: number; max?: number; columns?: string; plain?: boolean; hideFull?: boolean }
   );
 
 /** How the editor arranges a field; nothing here changes what the card draws. */
@@ -50,7 +51,7 @@ export interface FieldLayout {
   /** Heading shown above this field. */
   section?: string;
   /** Short help shown under the field. */
-  hint?: string;
+  hint?: string | ((data: Record<string, unknown>) => string);
   /** Neighbouring fields with the same `block` share one titled block. */
   block?: string;
   showIf?: (data: Record<string, unknown>) => boolean;

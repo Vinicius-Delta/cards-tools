@@ -11,7 +11,7 @@ import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
-import { changeLabel, chart, funnelRows, funnelShare, raceSeconds, stepsOf } from '../src/cards/blocks/chart';
+import { changeLabel, chart, funnelRows, funnelShare, monotone, pointLabel, raceSeconds, stepsOf, toldPoints } from '../src/cards/blocks/chart';
 import { clockText, fitOf, parseTime, tenthsText, trimRange, trimRequest } from '../src/project/media';
 import { pageUrl, secondsFor, shownAddress } from '../src/project/site';
 import { readingTime } from '../src/cards/blocks/reading';
@@ -375,6 +375,12 @@ assert.deepEqual([charted.data.chartView, charted.data.towerBefore, charted.data
 assert.deepEqual([raceSeconds(4.8, 1.2), raceSeconds(1, 2.5), raceSeconds(900, 40), raceSeconds(0, 0)], [4.8, 2.5, 5, 0]);
 const racing = { ...chart.defaults, chartView: 'race', race: { before: 4.8, now: 1.2, unit: 's', label: '' } };
 assert.deepEqual([chart.duration(racing), chart.duration({ ...racing, chartView: 'shrink' })], [6, 3]);
+
+// the curve's values, and the points that show them
+assert.deepEqual(['$', '%', 'k', 'ms', ''].map((u) => pointLabel(2420, u)), ['$2,420', '2,420%', '2,420k', '2,420 ms', '2,420']);
+assert.deepEqual([toldPoints([1, 2, 3]), toldPoints([2420, 3610, 3380, 1990, 4720, 5960]), toldPoints([96, 81, 64, 52])], [[0, 1, 2], [0, 3, 5], [0, 3]]);
+const flat = monotone([0, 1, 2], [5, 5, 9]);
+assert.ok([0.25, 0.5, 0.75].every((x) => flat(x) === 5), 'a level stretch stays level');
 
 // ---- web pages in the device block ---------------------------------------------------------
 assert.deepEqual(
