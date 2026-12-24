@@ -12,6 +12,7 @@ import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
 import type { PngKind, Preview } from './preview';
 import { ThemeColors, ThemePicker } from './ThemeColors';
+import { TileThemeContext } from './ChartPicker';
 import { CardColorContext } from './MiddleColorField';
 
 export type Tab = 'content' | 'design' | 'export';
@@ -112,7 +113,9 @@ export function CardContent({
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
         </section>
       ) : (
-        <BlockEditor card={card} data={data} mut={mut} />
+        <TileThemeContext.Provider value={project.theme.palettes[card.palette]}>
+          <BlockEditor card={card} data={data} mut={mut} />
+        </TileThemeContext.Provider>
       )}
       <Section title="Caption">
         <Fields fields={type.fields.filter((f) => CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />

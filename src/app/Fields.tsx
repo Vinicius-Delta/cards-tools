@@ -6,6 +6,7 @@ import { TrimField } from './TrimField';
 import { MiddleColorField } from './MiddleColorField';
 import { defaultFor } from '../project/schema';
 import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
+import { ChartPicker } from './ChartPicker';
 import { DropZone } from './DropZone';
 import { TrashIcon } from './icons';
 
@@ -107,6 +108,7 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
         </label>
       );
     case 'select':
+      if (field.pictures) return <ChartPicker label={field.label} options={field.options} labels={field.optionLabels} value={str(value)} onChange={onChange} />;
       return field.segmented ? (
         <div className="row">
           <span>{field.label}</span>

@@ -34,8 +34,11 @@ export type Field = FieldLayout &
     /** `emptyValue`: the stored number that an empty box stands for. */
     /** `trim`: the strip that sets which part of a video plays. */
     | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number; trim?: boolean }
-    /** `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`. */
-    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean }
+    /**
+     * `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`.
+     * `pictures`: a button that opens one small picture per option (the chart's views).
+     */
+    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean; pictures?: boolean }
     /** `columns`: CSS grid columns that lay the sub-fields out in one row. */
     | { key: string; label: string; kind: 'group'; fields: Field[]; columns?: string }
     /**

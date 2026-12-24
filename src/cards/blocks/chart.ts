@@ -51,7 +51,7 @@ function caption(fc: FaceContext, text: string, x: number, y: number, maxW: numb
 }
 
 /** The theme's own color, lightened or darkened until it stands clear of the card. */
-function accentOf({ theme }: FaceContext): string {
+export function accentOf({ theme }: Pick<FaceContext, 'theme'>): string {
   const c = toOklch(theme.holo?.color ?? theme.ink);
   const step = toOklch(theme.top).l < 0.5 ? 0.01 : -0.01;
   let l = c.l;
@@ -1126,7 +1126,7 @@ export const chart: LargeBlock = {
   label: 'Chart',
   large: true,
   fields: [
-    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt', 'race', 'shrink', 'curve'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt', 'Race', 'Shrink', 'Curve'], segmented: true },
+    { key: 'chartView', label: 'View', kind: 'select', options: ['dots', 'towers', 'calendar', 'funnel', 'receipt', 'race', 'shrink', 'curve'], optionLabels: ['Dots', 'Towers', 'Calendar', 'Funnel', 'Receipt', 'Race', 'Shrink', 'Curve'], pictures: true },
     { key: 'dotsValue', label: 'Value', kind: 'number', min: 0, showIf: isDots },
     { key: 'dotsTotal', label: 'Out of', kind: 'number', min: 1, showIf: isDots },
     { key: 'dotsLabel', label: 'What it means', kind: 'text', showIf: isDots },
