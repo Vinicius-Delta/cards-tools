@@ -17,6 +17,7 @@ export type Edit = (produce: (draft: Project) => void, coalesceKey?: string) => 
 export function cardSummary(c: ProjectCard): string {
   const d = c.data;
   const pick = (k: string): string => (typeof d[k] === 'string' ? (d[k] as string) : '');
+  if (c.blocks && !c.blocks.length) return 'Untitled card';
   return pick('title') || pick('name') || cardTypeName(c);
 }
 

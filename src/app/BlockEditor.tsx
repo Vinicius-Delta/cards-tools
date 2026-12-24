@@ -4,7 +4,7 @@ import { templateBlocks } from '../cards';
 import { BLOCKS, BLOCK_ORDER, MAX_BLOCKS, canAddBlock, type BlockKind } from '../cards/blocks';
 import type { ProjectCard } from '../project/schema';
 import { Fields, type Meters } from './Fields';
-import { BlockIcon, DotsIcon } from './icons';
+import { BlockIcon, BlocksIcon, DotsIcon } from './icons';
 import { Popover, usePopover } from './Popover';
 
 /** The drag data type of a block, from the list or from its place in the card. */
@@ -74,6 +74,16 @@ export function BlockEditor({
 
   return (
     <>
+      {blocks.length === 0 ? (
+        <div className={`blankcard ${over === 0 ? 'drop' : ''}`} {...target(0)}>
+          <BlocksIcon />
+          <b>This card is empty</b>
+          <span>Add up to {MAX_BLOCKS} blocks.</span>
+          <button type="button" className="primary" aria-haspopup="dialog" aria-expanded={pop.open?.id === 'insert'} onClick={(e) => pop.toggle('insert', e)}>
+            + Add block
+          </button>
+        </div>
+      ) : null}
       {blocks.map((kind, i) => (
         <section key={kind} className={`block mblock ${over === i ? 'drop' : ''}`} {...target(i)}>
           <div className="mhead">
@@ -99,9 +109,8 @@ export function BlockEditor({
             </button>
             <button
               type="button"
-              title={blocks.length > 1 ? 'Remove (its content is kept)' : 'A card needs at least one block'}
+              title="Remove (its content is kept)"
               aria-label={`Remove ${BLOCKS[kind].label}`}
-              disabled={blocks.length < 2}
               onClick={() => remove(kind)}
             >
               ✕
@@ -111,16 +120,18 @@ export function BlockEditor({
         </section>
       ))}
 
-      <div className={`madd ${over === blocks.length ? 'drop' : ''}`} {...target(blocks.length)}>
-        <button type="button" className="add" disabled={full} aria-haspopup="dialog" aria-expanded={pop.open?.id === 'insert'} onClick={(e) => pop.toggle('insert', e)}>
-          + Add block
-        </button>
-        {full ? (
-          <small className="hint">
-            {blocks.length} of {MAX_BLOCKS} blocks. Remove one to add another.
-          </small>
-        ) : null}
-      </div>
+      {blocks.length > 0 ? (
+        <div className={`madd ${over === blocks.length ? 'drop' : ''}`} {...target(blocks.length)}>
+          <button type="button" className="add" disabled={full} aria-haspopup="dialog" aria-expanded={pop.open?.id === 'insert'} onClick={(e) => pop.toggle('insert', e)}>
+            + Add block
+          </button>
+          {full ? (
+            <small className="hint">
+              {blocks.length} of {MAX_BLOCKS} blocks. Remove one to add another.
+            </small>
+          ) : null}
+        </div>
+      ) : null}
       {pop.open && !full ? (
         <Popover anchor={pop.open.anchor} label="Blocks" className="insert" focus={pop.open.focus} onClose={pop.close}>
           {BLOCK_ORDER.map((kind) => {

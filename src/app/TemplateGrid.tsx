@@ -5,7 +5,8 @@ import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
 import { cardFace, faceThumb, type FaceInput } from './thumbs';
 
-export const TEMPLATE_LIST = Object.values(CARD_TYPES);
+/** The templates in the order they are offered. */
+export const TEMPLATE_LIST = ['blank', 'statement', 'device-mock', 'full-image', 'chart', 'checklist', 'cover', 'chips', 'badge', 'board'].map((id) => CARD_TYPES[id]);
 
 /**
  * One picture per template, redrawn whenever `key` changes. `input` says what to draw for each; the

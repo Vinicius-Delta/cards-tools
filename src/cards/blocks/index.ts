@@ -33,5 +33,6 @@ export function parseBlocks(v: unknown): BlockKind[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: BlockKind[] = [];
   for (const k of v) if (typeof k === 'string' && Object.hasOwn(BLOCKS, k) && canAddBlock(out, k as BlockKind)) out.push(k as BlockKind);
-  return out.length ? out : undefined;
+  // a card with no blocks stays blank; a list of nothing but unknown ones falls back to the template
+  return out.length || !v.length ? out : undefined;
 }

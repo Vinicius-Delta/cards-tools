@@ -66,3 +66,14 @@ export const DoneCheck = (): React.JSX.Element => (
     <path d="M7.5 12.4l3.1 3.1 6-6.6" pathLength="100" />
   </svg>
 );
+
+/** Three blocks with nothing in them, for a blank card. */
+export function BlocksIcon(): React.JSX.Element {
+  return (
+    <svg width="64" height="24" viewBox="0 0 64 24" fill="currentColor" aria-hidden="true">
+      <rect x="8" y="0" width="48" height="4" rx="2" />
+      <rect x="0" y="10" width="64" height="4" rx="2" />
+      <rect x="16" y="20" width="32" height="4" rx="2" />
+    </svg>
+  );
+}

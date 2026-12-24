@@ -7,7 +7,9 @@ import type { CardType, Field } from './types';
 
 /** The templates: a name, the blocks it starts with and the example text it starts with. */
 const TEMPLATES: { id: string; label: string; blocks: BlockKind[]; defaults: Record<string, unknown> }[] = [
-  { id: 'statement', label: 'Statement', blocks: ['title', 'text'], defaults: { title: '2 of 5', body: '' } },
+  // header and footer only, for a card put together block by block
+  { id: 'blank', label: 'Blank', blocks: [], defaults: {} },
+  { id: 'statement', label: 'Statement', blocks: ['title', 'text'], defaults: { title: 'Less setup, more shipping', body: '' } },
   {
     id: 'chips',
     label: 'Chips',
@@ -68,6 +70,7 @@ export function rendererFor(card: { type: string; blocks?: BlockKind[] }): CardT
 export function cardTypeName(card: { type: string; blocks?: BlockKind[] }): string {
   const own = templateBlocks(card.type);
   if (!card.blocks || !own || sameBlocks(card.blocks, own)) return getCardType(card.type).label;
+  if (!card.blocks.length) return 'Blank';
   return card.blocks.map((k) => BLOCKS[k].label).join(' + ');
 }
 

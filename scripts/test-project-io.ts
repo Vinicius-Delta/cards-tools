@@ -189,7 +189,10 @@ try {
   // the limits: three blocks, one of them large, no repeats, nothing unknown
   const crowded = parseProject({ version: 2, cards: [{ type: 'statement', blocks: ['title', 'image', 'device', 'title', 'nope', 'stat', 'chips'] }] });
   assert.deepEqual(crowded.cards[0].blocks, ['title', 'image', 'stat']);
-  assert.deepEqual(parseProject({ version: 2, cards: [{ type: 'board', blocks: [] }] }).cards[0].blocks, ['title', 'board']);
+  // a card with every block removed stays blank; one with only unknown blocks gets its template's
+  assert.deepEqual(parseProject({ version: 2, cards: [{ type: 'board', blocks: [] }] }).cards[0].blocks, []);
+  assert.deepEqual(parseProject({ version: 2, cards: [{ type: 'blank', blocks: [] }] }).cards[0].blocks, []);
+  assert.deepEqual(parseProject({ version: 2, cards: [{ type: 'board', blocks: ['nope'] }] }).cards[0].blocks, ['title', 'board']);
   // a card with changed blocks draws and keeps them; going back to a template restores its own
   const custom = structuredClone(DEMO_PROJECT.cards[0]);
   custom.blocks = ['title', 'text', 'image'];
