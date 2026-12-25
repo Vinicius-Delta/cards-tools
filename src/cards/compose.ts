@@ -227,7 +227,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     large: !!large,
   };
   const column: Column = split
-    ? { x: PAD, w: Math.round(fc.w * 0.5 - PAD * 1.5), bottom: fc.h - 120, ...about }
+    ? { x: PAD, w: Math.round(fc.w * 0.5 - PAD * 1.5), bottom: fc.h - 136, ...about }
     : { x: PAD, w: fc.w - PAD * 2, bottom: fc.h - 150, ...about };
   // large block in the column: what is above it may not take the whole card
   const reserve = Math.round(fc.h * (landscape ? 0.55 : 0.62));

@@ -10,6 +10,13 @@ export const FACE_H = 1600;
 export const faceSize = (format: '9:16' | '16:9' = '9:16'): { w: number; h: number } =>
   format === '16:9' ? { w: 1800, h: 1200 } : { w: FACE_W, h: FACE_H };
 export const PAD = 72;
+/** The header and footer on a card, in face pixels: big enough to read with the video on a phone. */
+export const BRAND_SIZE = 48;
+export const NUMBER_SIZE = 44;
+export const FOOTER_SIZE = 44;
+/** Baselines: the header's from the top, the footer's from the bottom. */
+const HEADER_Y = 104;
+const FOOTER_UP = 66;
 // Text fonts are chosen per project (engine/fonts.ts); the board's tiles are always monospace.
 // The first family of the stack ships with the app, the rest only covers glyphs it lacks.
 export const MONO = '"Cascadia Mono", Consolas, "Courier New", monospace';
@@ -94,20 +101,20 @@ export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = theme.ink;
-  ctx.font = fc.type.body(600, 32);
-  ctx.fillText(ellipsize(ctx, fc.brand, (w - PAD * 2) * 0.4), PAD, 100);
+  ctx.font = fc.type.body(600, BRAND_SIZE);
+  ctx.fillText(ellipsize(ctx, fc.brand, (w - PAD * 2) * 0.55), PAD, HEADER_Y);
   ctx.textAlign = 'right';
   ctx.fillStyle = theme.muted;
-  ctx.font = fc.type.body(500, 30);
+  ctx.font = fc.type.body(500, NUMBER_SIZE);
   // the number is the card's place in the video; it is not typed by hand
-  ctx.fillText(`${fc.index + 1}/${fc.total}`, w - PAD, 100);
+  ctx.fillText(`${fc.index + 1}/${fc.total}`, w - PAD, HEADER_Y);
   if (footer) {
     ctx.textAlign = 'left';
-    ctx.font = fc.type.body(500, 28);
+    ctx.font = fc.type.body(500, FOOTER_SIZE);
     const words = ellipsize(ctx, [fc.brand, fc.footer.trim()].filter(Boolean).join(' · '), w - PAD * 2);
-    ctx.fillText(words, PAD, h - 70);
+    ctx.fillText(words, PAD, h - FOOTER_UP);
     const m = ctx.measureText(words);
-    if (words) footers.set(ctx.canvas, { x: PAD, y: h - 70 - m.fontBoundingBoxAscent, w: m.width, h: m.fontBoundingBoxAscent + m.fontBoundingBoxDescent });
+    if (words) footers.set(ctx.canvas, { x: PAD, y: h - FOOTER_UP - m.fontBoundingBoxAscent, w: m.width, h: m.fontBoundingBoxAscent + m.fontBoundingBoxDescent });
     else footers.delete(ctx.canvas);
   }
   ctx.restore();

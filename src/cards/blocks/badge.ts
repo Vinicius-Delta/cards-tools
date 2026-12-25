@@ -255,7 +255,7 @@ export const badge: LargeBlock = {
       ctx.fillStyle = theme.muted;
       const sub = fitText(ctx, d.sub, { maxW: box.w, maxLines: 1, size: 44 * fc.type.k, minSize: 28, font: (s) => fc.type.body(500, s) });
       ctx.textAlign = 'center';
-      ctx.fillText(sub.lines[0] ?? '', at.cx, Math.min(fc.h - 90, at.cy + R * at.s + 130) + (1 - sa) * 16);
+      ctx.fillText(sub.lines[0] ?? '', at.cx, Math.min(fc.h - 134, at.cy + R * at.s + 130) + (1 - sa) * 16);
       ctx.restore();
     }
   },

@@ -100,12 +100,11 @@ export function Fields({
   );
 }
 
-/** "34 / 45": the length typed and the length that is safe on this card. */
+/** "34 / 45": the length typed and about where this card cuts it. It warns only once something is cut. */
 export function Meter({ length, limit, cut, silent }: { length: number; limit?: number; cut: boolean; /** The words are said elsewhere: the numbers alone. */ silent?: boolean }): React.JSX.Element {
-  const over = !cut && limit !== undefined && length > limit;
   return (
-    <div className={`meter ${cut ? 'cut' : over ? 'over' : ''}`}>
-      {silent ? null : <span role="status">{cut ? 'Too long: the card cuts the end' : over ? 'Above the safe length' : ''}</span>}
+    <div className={`meter ${cut ? 'cut' : ''}`}>
+      {silent ? null : <span role="status">{cut ? 'Too long: the card cuts the end' : ''}</span>}
       {limit === undefined ? null : (
         <b>
           {length} / {limit}

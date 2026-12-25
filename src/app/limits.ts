@@ -1,13 +1,13 @@
 /**
- * The character counter of a card's headline and text: whether what is typed is cut, and the length
- * that is safe to type. Both are measured by laying the card out as it is drawn, so they follow the
- * layout, the fonts, the text size and whatever else is on the card.
+ * The character counter of a card's headline and text: whether what is typed is cut, and where. Both
+ * are measured by laying the card out as it is drawn, so they follow the layout, the fonts, the text
+ * size and whatever else is on the card.
  */
 import { rendererFor, templateBlocks } from '../cards';
 import { cutTexts } from '../cards/compose';
 import { fitCoverTitle, fitTagline } from '../cards/cover';
 import { fitBody, fitTitle } from '../cards/full-image';
-import { faceSize, PAD, rng } from '../cards/kit';
+import { BRAND_SIZE, faceSize, FOOTER_SIZE, PAD, rng } from '../cards/kit';
 import type { FaceContext } from '../cards/types';
 import { typeface } from '../engine/fonts';
 import { FORMAT_SIZE, type Format } from '../engine/types';
@@ -74,62 +74,62 @@ const dataOf = (card: ProjectCard): Data => ({ ...(rendererFor(card).defaults as
 
 export const cutNow = (project: Project, card: ProjectCard, key: string): boolean => isCut(faceFor(project, card), card, dataOf(card), key);
 
+/** Texts tried to say how much more fits; the middle one is shown. */
+const GUESSES = 9;
 const known = new Map<string, number>();
 /** How long one stretch of measuring may hold up the typing, in milliseconds. */
 const SLICE = 8;
 
 /**
- * The most characters that are not cut, whatever the words: the shortest of many sample texts that
- * was cut, taken down to a multiple of five. A text above it may still fit. It takes many layouts, so
- * it is worked out a slice at a time; `done` is told once. Returns what stops it.
+ * Where the card cuts this field. A text that is cut: the longest start of it that is whole. A text
+ * that fits: about the length it can reach, found by going on with everyday words until it is cut
+ * (the middle of several tries, to the nearest five, and never below what is typed). It takes many
+ * layouts, so it is worked out a slice at a time; `done` is told once. Returns what stops it.
  */
-export function safeLength(project: Project, card: ProjectCard, key: string, epoch: number, done: (length: number) => void): () => void {
+export function capacity(project: Project, card: ProjectCard, key: string, epoch: number, done: (length: number) => void): () => void {
   const data = dataOf(card);
-  const { [key]: _own, image: _image, kicker: _kicker, line: _line, ...rest } = data;
+  const { image: _image, kicker: _kicker, line: _line, ...rest } = data;
   const at = JSON.stringify([epoch, card.type, blocksOf(card), project.format, project.fonts, key, rest]);
   const found = known.get(at);
   if (found !== undefined) {
     done(found);
     return () => {};
   }
+  const typed = [...String(data[key] ?? '')];
   const random = rng(20261224);
-  let shortest = Infinity;
-  let s = 0;
-  const sample = (fc: FaceContext): void => {
-    const words = Array.from({ length: MOST_WORDS }, () => {
-      const from = random() < 0.3 ? LONG : WORDS;
-      return from[Math.floor(random() * from.length)];
-    });
-    const text = (n: number): string => words.slice(0, n).join(' ').replace(/^./, (c) => c.toUpperCase());
-    // only a text shorter than the shortest cut so far can lower it
-    let high = MOST_WORDS;
-    while (high > 1 && text(high - 1).length >= shortest) high--;
-    if (!isCut(fc, card, { ...data, [key]: text(high) }, key)) return;
-    let low = 1;
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      if (isCut(fc, card, { ...data, [key]: text(mid) }, key)) high = mid;
-      else low = mid + 1;
-    }
-    shortest = Math.min(shortest, text(low).length);
-  };
+  const answers: number[] = [];
   let timer = 0;
-  const slice = (): void => {
-    const until = performance.now() + SLICE;
-    const fc = faceFor(project, card);
-    while (s < SAMPLES && performance.now() < until) {
-      sample(fc);
-      s++;
-    }
-    if (s < SAMPLES) {
-      timer = window.setTimeout(slice, 0);
-      return;
-    }
-    // one step of five in hand, for words longer or wider than the samples'
-    const length = shortest === Infinity ? 0 : Math.max(0, Math.floor((shortest - 1) / 5) * 5 - 5);
+  const finish = (length: number): void => {
     if (known.size > 300) known.clear();
     known.set(at, length);
     done(length);
+  };
+  /** The longest start of `chars` that is not cut, when the whole of it is. */
+  const whole = (fc: FaceContext, chars: string[], from: number): number => {
+    let low = from;
+    let high = chars.length;
+    while (low + 1 < high) {
+      const mid = (low + high) >> 1;
+      if (isCut(fc, card, { ...data, [key]: chars.slice(0, mid).join('') }, key)) high = mid;
+      else low = mid;
+    }
+    return low;
+  };
+  const slice = (): void => {
+    const fc = faceFor(project, card);
+    if (isCut(fc, card, data, key)) return finish(whole(fc, typed, 0));
+    const until = performance.now() + SLICE;
+    while (answers.length < GUESSES && performance.now() < until) {
+      const words = Array.from({ length: MOST_WORDS }, () => WORDS[Math.floor(random() * WORDS.length)]).join(' ');
+      const more = typed.length ? [...typed, ' ', ...words] : [...words.replace(/^./, (c) => c.toUpperCase())];
+      answers.push(isCut(fc, card, { ...data, [key]: more.join('') }, key) ? whole(fc, more, typed.length) : more.length);
+    }
+    if (answers.length < GUESSES) {
+      timer = window.setTimeout(slice, 0);
+      return;
+    }
+    const middle = answers.sort((a, b) => a - b)[GUESSES >> 1];
+    finish(Math.max(typed.length, Math.round(middle / 5) * 5));
   };
   timer = window.setTimeout(slice, 0);
   return () => window.clearTimeout(timer);
@@ -159,11 +159,11 @@ export function chromeCut(project: Project, key: ChromeKey, text: string): 'card
   const room = faceSize(project.format).w - PAD * 2;
   // as the card sets them (cards/kit.ts). A name that passes here is short for the video's header too.
   if (key === 'brand') {
-    ctx.font = type.body(600, 32);
-    return ctx.measureText(text).width > room * 0.4 ? 'card' : null;
+    ctx.font = type.body(600, BRAND_SIZE);
+    return ctx.measureText(text).width > room * 0.55 ? 'card' : null;
   }
   if (key === 'footer') {
-    ctx.font = type.body(500, 28);
+    ctx.font = type.body(500, FOOTER_SIZE);
     return ctx.measureText([brand, text.trim()].filter(Boolean).join(' · ')).width > room ? 'card' : null;
   }
   // the header as a whole is counted on the part after the name, which is the one added to it

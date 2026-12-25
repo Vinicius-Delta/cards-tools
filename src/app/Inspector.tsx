@@ -6,7 +6,7 @@ import type { Format } from '../engine/types';
 import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
-import { countedFields, cutNow, safeLength } from './limits';
+import { capacity, countedFields, cutNow } from './limits';
 import { FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, ImageEditor, type Target } from './ImageEditor';
@@ -93,12 +93,12 @@ function useMeters(project: Project, card: ProjectCard): Meters {
     return () => document.fonts.removeEventListener('loadingdone', again);
   }, []);
   const keys = countedFields(card);
-  // the safe lengths take many layouts: they are worked out in a pause of the typing
+  // where the card cuts takes many layouts: it is worked out in a pause of the typing
   const [limits, setLimits] = useState<Record<string, number>>({});
   useEffect(() => {
     let stops: (() => void)[] = [];
     const timer = window.setTimeout(() => {
-      stops = keys.map((k) => safeLength(project, card, k, epoch, (length) => setLimits((all) => ({ ...all, [k]: length }))));
+      stops = keys.map((k) => capacity(project, card, k, epoch, (length) => setLimits((all) => ({ ...all, [k]: length }))));
     }, 200);
     return () => {
       window.clearTimeout(timer);
