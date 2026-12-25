@@ -7,6 +7,10 @@ import { rendererFor } from '../cards';
 import type { BlockKind } from '../cards/blocks';
 import { backSize, drawBackArt } from '../engine/backs';
 import { faceSize, makeFaceCanvas } from '../engine/faces';
+import { framingOf } from '../cards/framing';
+import { frameOf, loadPicture } from '../cards/picture';
+import { Backdrop, ON_DARK, ON_LIGHT } from '../engine/wallpaper';
+import { FORMAT_SIZE } from '../engine/types';
 import { typeface, type Fonts } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
 import type { DeckSpec, FaceTheme, Format } from '../engine/types';
@@ -78,17 +82,34 @@ export function faceThumb(input: FaceInput): Promise<Picture> {
 }
 
 /** Page text colors, by the same rule the deck uses (see engine/deck.ts). */
-function shellOf(spec: DeckSpec) {
+function shellOf(spec: DeckSpec, wall?: Backdrop | null) {
+  if (wall) return wall.light ? ON_LIGHT : ON_DARK;
   const n = parseInt((spec.background ?? '#e7e4df').slice(1), 16);
   const light = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
   return spec.shell ?? (light < 0.45 ? DARK_SHELL : LIGHT_SHELL);
 }
 
-function page(spec: DeckSpec): ReturnType<typeof small> {
+function page(spec: DeckSpec, wall?: Backdrop | null, k = 0): ReturnType<typeof small> {
   const { w, h } = sizeOf(spec.format);
   const out = small(w, h);
   out.ctx.fillStyle = spec.background ?? '#e7e4df';
   out.ctx.fillRect(0, 0, w, h);
+  if (wall) {
+    wall.paint(k);
+    out.ctx.drawImage(wall.canvas, 0, 0, out.canvas.width, out.canvas.height);
+  }
+  return out;
+}
+
+/** The wallpaper as the two ends show it, if there is one whose picture can be read. */
+async function backdropOf(spec: DeckSpec): Promise<Backdrop | null> {
+  const wall = spec.wallpaper;
+  if (!wall) return null;
+  const picture = await loadPicture(wall.image).catch(() => null);
+  if (!picture) return null;
+  const out = new Backdrop(frameOf(picture), framingOf(wall.frame), wall.blur);
+  const { width, height } = FORMAT_SIZE[spec.format ?? '9:16'];
+  out.resize(width / 4, height / 4);
   return out;
 }
 
@@ -104,12 +125,12 @@ function textBars(ctx: CanvasRenderingContext2D, color: string, y: number, left?
 }
 
 /** The stack with the headline above it, or beside it in a wide video. */
-function openingThumb(spec: DeckSpec): string {
-  const { canvas, ctx } = page(spec);
+function openingThumb(spec: DeckSpec, wall: Backdrop | null): string {
+  const { canvas, ctx } = page(spec, wall);
   const wide = spec.format === '16:9';
   const art = backSize(spec.format);
   const [cw, ch] = wide ? [108, 72] : [84, 112];
-  textBars(ctx, shellOf(spec).text, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
+  textBars(ctx, shellOf(spec, wall).text, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
   for (const [dx, dy, angle] of wide ? [[0, -15, 0.06], [0, 15, -0.02], [0, 4, 0]] : [[-22, 0, -0.16], [22, 0, 0.16], [0, 0, 0]]) {
     ctx.save();
     ctx.translate(wide ? canvas.width - cw / 2 - 16 : canvas.width / 2 + dx, (wide ? canvas.height / 2 : 145) + dy);
@@ -132,10 +153,10 @@ function openingThumb(spec: DeckSpec): string {
 }
 
 /** Every card in a grid under the headline. */
-function closingThumb(spec: DeckSpec, cards: Picture[]): string {
-  const { canvas, ctx } = page(spec);
+function closingThumb(spec: DeckSpec, cards: Picture[], wall: Backdrop | null): string {
+  const { canvas, ctx } = page(spec, wall, 1);
   const wide = spec.format === '16:9';
-  textBars(ctx, shellOf(spec).text, wide ? 14 : 22);
+  textBars(ctx, shellOf(spec, wall).text, wide ? 14 : 22);
   const cols = 3;
   const rows = Math.max(1, Math.ceil(cards.length / cols));
   const gap = 6;
@@ -184,12 +205,14 @@ export function useDeckThumbs(project: Project, urlOf: (asset: string) => string
     const handle = window.setTimeout(() => {
       const spec = toDeckSpec(project, urlOf);
       const shown = shownCards(project);
-      void Promise.all(project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))).then((pics) => {
+      void Promise.all([backdropOf(spec), ...project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))]).then((all) => {
+        const wall = all[0] as Backdrop | null;
+        const pics = all.slice(1) as Picture[];
         if (!live) return;
         setThumbs({
           cards: Object.fromEntries(project.cards.map((c, i) => [c.id, pics[i].url])),
-          opening: openingThumb(spec),
-          closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i]))),
+          opening: openingThumb(spec, wall),
+          closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i])), wall),
         });
       });
     }, 200);

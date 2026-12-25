@@ -1,6 +1,6 @@
 /**
- * "Edit image": the card with its picture, dragged and zoomed in place. Nothing is changed until Done,
- * and the file itself never is.
+ * "Edit image": a card with its picture, or the video with its wallpaper, dragged and zoomed in
+ * place. Nothing is changed until Done, and the file itself never is.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,10 +13,11 @@ import { typeface } from '../engine/fonts';
 import type { Project } from '../project/schema';
 import { cardFace } from './thumbs';
 
-interface Loaded {
+/** What the editor moves pictures on: a card, or the whole video. */
+export interface Surface {
   /** One per picture being framed. */
   stills: Still[];
-  /** Draws the card at rest with picture `i` framed like this; `words` off leaves the picture alone on it. */
+  /** Draws it at rest with picture `i` framed like this; `words` off leaves the picture alone on it. Answers where the picture goes. */
   paint: (i: number, f: Framing, words: boolean) => Box;
   face: HTMLCanvasElement;
 }
@@ -27,6 +28,56 @@ export interface Target {
   side?: Side;
 }
 
+/** A card as a surface, for the pictures of `targets`. `first` is the one it opens on, framed as it is. */
+export async function cardSurface(project: Project, cardId: string, targets: Target[], urlOf: (a: string) => string | undefined, first: [number, Framing]): Promise<Surface> {
+  const position = project.cards.findIndex((c) => c.id === cardId);
+  const input = cardFace(project, cardId, urlOf, position);
+  const type = rendererFor(input);
+  const data: Record<string, unknown> = { ...(type.defaults as Record<string, unknown>), ...input.data };
+  const urls = targets.map(({ asset }) => urlOf(asset));
+  if (urls.some((u) => !u)) throw new Error('missing');
+  const [prepared, ...pictures] = await Promise.all([type.prepare ? type.prepare(data, input.theme) : null, ...urls.map((u) => loadPicture(u!))]);
+  const stills = pictures.map((p) => frameOf(p));
+  const fs = faceSize(input.format);
+  const face = document.createElement('canvas');
+  face.width = fs.w;
+  face.height = fs.h;
+  const ctx = face.getContext('2d')!;
+  let area: Box = { x: 0, y: 0, w: fs.w, h: fs.h };
+  const card = (i: number, f: Framing): void => {
+    const { side } = targets[i];
+    ctx.reset();
+    ctx.imageSmoothingQuality = 'high';
+    type.draw(
+      { ctx, w: fs.w, h: fs.h, theme: input.theme, type: typeface(input.fonts), brand: input.brand, footer: input.footer, index: input.index, total: input.total, onPicture: (b) => (area = { ...b }) },
+      side ? { ...data, [`compare${side}Frame`]: f, compareShow: side } : { ...data, imageFrame: f },
+      prepared,
+      type.duration(data),
+    );
+  };
+  // once first, to learn where on the card the picture is
+  card(...first);
+  const paint = (i: number, f: Framing, words: boolean): Box => {
+    if (words) card(i, f);
+    else {
+      ctx.reset();
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = input.theme.top;
+      ctx.fillRect(0, 0, fs.w, fs.h);
+      ctx.save();
+      if (area.w < fs.w) {
+        ctx.beginPath();
+        ctx.roundRect(area.x, area.y, area.w, area.h, IMAGE_CORNER);
+        ctx.clip();
+      }
+      drawFramed(ctx, stills[i], area, f);
+      ctx.restore();
+    }
+    return area;
+  };
+  return { stills, paint, face };
+}
+
 /** How far past an edge a drag shows, as a share of how far the hand went. */
 const RESIST = 0.35;
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
@@ -34,37 +85,37 @@ const rubber = (v: number): number => (v < 0 ? v * RESIST : v > 1 ? 1 + (v - 1) 
 const percent = (zoom: number): string => `${Math.round(zoom * 100)}%`;
 
 export function ImageEditor({
-  project,
-  cardId,
+  title = 'Edit image',
+  toggle = 'Card text',
+  about = 'Picture on the card',
   targets,
+  initial,
+  load,
   start = 0,
-  urlOf,
   origin,
   onCancel,
   onDone,
 }: {
-  project: Project;
-  cardId: string;
+  title?: string;
+  /** The switch that leaves the picture alone. */
+  toggle?: string;
+  /** What the stage holds, for screen readers. */
+  about?: string;
   /** One picture, or the two screens of a before and after. */
   targets: Target[];
+  /** How each is framed now. */
+  initial: Framing[];
+  /** Gets the surface ready; `first` is the picture shown first and its framing. */
+  load: (first: [number, Framing]) => Promise<Surface>;
   /** Which of them it opens on. */
   start?: number;
-  urlOf: (a: string) => string | undefined;
   /** The button that opened it: the window grows from there. */
   origin: DOMRect | null;
   onCancel: () => void;
   /** A framing for each of the targets, in order. */
   onDone: (frames: Framing[]) => void;
 }): React.JSX.Element {
-  const position = project.cards.findIndex((c) => c.id === cardId);
-  const [frames, setFrames] = useState<Framing[]>(() => {
-    const data = project.cards[position].data;
-    return targets.map(({ asset, side }) => {
-      // a framing left from another picture is not this one's
-      const saved = side ? sideFraming(data, side) : (data.imageFrame as { of?: unknown } | undefined);
-      return saved && (side || saved.of === asset) ? framingOf(saved) : UNFRAMED;
-    });
-  });
+  const [frames, setFrames] = useState<Framing[]>(initial);
   const [at, setAt] = useState(start);
   const shown = useRef(at);
   shown.current = at;
@@ -74,7 +125,7 @@ export function ImageEditor({
     setFrames((all) => all.map((f, k) => (k === i ? (typeof next === 'function' ? next(f) : next) : f)));
   }, []);
   const [words, setWords] = useState(true);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loaded, setLoaded] = useState<Surface | null>(null);
   const [failed, setFailed] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const stage = useRef<HTMLCanvasElement>(null);
@@ -87,54 +138,10 @@ export function ImageEditor({
 
   useEffect(() => {
     let on = true;
-    const load = async (): Promise<void> => {
-      const input = cardFace(project, cardId, urlOf, position);
-      const type = rendererFor(input);
-      const data: Record<string, unknown> = { ...(type.defaults as Record<string, unknown>), ...input.data };
-      const urls = targets.map(({ asset }) => urlOf(asset));
-      if (urls.some((u) => !u)) throw new Error('missing');
-      const [prepared, ...pictures] = await Promise.all([type.prepare ? type.prepare(data, input.theme) : null, ...urls.map((u) => loadPicture(u!))]);
-      const stills = pictures.map((p) => frameOf(p));
-      const fs = faceSize(input.format);
-      const face = document.createElement('canvas');
-      face.width = fs.w;
-      face.height = fs.h;
-      const ctx = face.getContext('2d')!;
-      let area: Box = { x: 0, y: 0, w: fs.w, h: fs.h };
-      const card = (i: number, f: Framing): void => {
-        const { side } = targets[i];
-        ctx.reset();
-        ctx.imageSmoothingQuality = 'high';
-        type.draw(
-          { ctx, w: fs.w, h: fs.h, theme: input.theme, type: typeface(input.fonts), brand: input.brand, footer: input.footer, index: input.index, total: input.total, onPicture: (b) => (area = { ...b }) },
-          side ? { ...data, [`compare${side}Frame`]: f, compareShow: side } : { ...data, imageFrame: f },
-          prepared,
-          type.duration(data),
-        );
-      };
-      // once first, to learn where on the card the picture is
-      card(shown.current, live.current);
-      const paint = (i: number, f: Framing, withWords: boolean): Box => {
-        if (withWords) card(i, f);
-        else {
-          ctx.reset();
-          ctx.imageSmoothingQuality = 'high';
-          ctx.fillStyle = input.theme.top;
-          ctx.fillRect(0, 0, fs.w, fs.h);
-          ctx.save();
-          if (area.w < fs.w) {
-            ctx.beginPath();
-            ctx.roundRect(area.x, area.y, area.w, area.h, IMAGE_CORNER);
-            ctx.clip();
-          }
-          drawFramed(ctx, stills[i], area, f);
-          ctx.restore();
-        }
-        return area;
-      };
-      if (on) setLoaded({ stills, paint, face });
-    };
-    load().catch(() => on && setFailed(true));
+    load([shown.current, live.current]).then(
+      (surface) => on && setLoaded(surface),
+      () => on && setFailed(true),
+    );
     return () => {
       on = false;
     };
@@ -334,9 +341,9 @@ export function ImageEditor({
   const name = targets[at].asset.replace(/^assets\//, '').replace(/-[0-9a-f]{8}(?=\.\w+$)/, '');
   return createPortal(
     <div className="modal imagemodal">
-      <div className="box imageedit" ref={box} role="dialog" aria-modal="true" aria-label="Edit image">
+      <div className="box imageedit" ref={box} role="dialog" aria-modal="true" aria-label={title}>
         <header>
-          <h3>Edit image</h3>
+          <h3>{title}</h3>
           {targets.length > 1 && (
             <div className="pill" role="group" aria-label="Which picture">
               {targets.map((t, i) => (
@@ -358,7 +365,7 @@ export function ImageEditor({
           <canvas
             ref={stage}
             tabIndex={0}
-            aria-label="Picture on the card. Drag or use the arrow keys to move it; plus and minus zoom."
+            aria-label={`${about}. Drag or use the arrow keys to move it; plus and minus zoom.`}
             onPointerDown={(e) => {
               if (e.button !== 0 || !loaded) return;
               cancelAnimationFrame(settling.current);
@@ -410,7 +417,7 @@ export function ImageEditor({
             <small>{percent(frame.zoom)}</small>
           </div>
           <button type="button" role="switch" aria-checked={words} className="switch" onClick={() => setWords(!words)}>
-            Card text
+            {toggle}
             <i />
           </button>
           <button type="button" className="reset" onClick={() => setFrame(UNFRAMED)}>

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
-import { animationsIn, type Animation } from '../cards/picture';
+import { animationsIn, frameOf, loadPicture, type Animation } from '../cards/picture';
+import { framingOf } from '../cards/framing';
 import { Video } from '../cards/video';
 import { assetOfUrl, fitOf } from '../project/media';
 import { Cinema, type Box, type Veil } from './cinema';
@@ -12,7 +13,9 @@ import { CARD_RADIUS, CARD_SHAPES, FOV, computeLayout, groundZ } from './layout'
 import { typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
-import type { DeckSpec } from './types';
+import type { Pose } from './pose';
+import type { DeckSpec, ShellColors } from './types';
+import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
 
 const DEFAULT_BG = '#e7e4df';
 /** Room left around a card drawn by itself, for a sticker curling off it (world units). */
@@ -92,6 +95,10 @@ export class DeckScene {
   /** What the shadow map and the page words were last drawn from: both are kept while nothing moves. */
   private lastShadow = '';
   private lastShell = '';
+  /** The wallpaper, once its picture has loaded, and the blur it was last painted with. */
+  private wall: Backdrop | null = null;
+  private wallTex: THREE.CanvasTexture | null = null;
+  private lastWall = -1;
 
   constructor(
     private readonly spec: DeckSpec,
@@ -178,6 +185,13 @@ export class DeckScene {
 
   /** Loads images and other assets the card types need. Must finish before `render`. */
   async prepare(): Promise<void> {
+    const { wallpaper } = this.spec;
+    // a picture that cannot be read leaves the background color
+    const picture = wallpaper ? await loadPicture(wallpaper.image).catch(() => null) : null;
+    if (wallpaper && picture) {
+      this.wall = new Backdrop(frameOf(picture), framingOf(wallpaper.frame), wallpaper.blur);
+      this.dressWall();
+    }
     await Promise.all(
       this.faces.map(async (f, i) => {
         const theme = this.spec.cards[i].theme;
@@ -246,8 +260,28 @@ export class DeckScene {
       f.tex.dispose();
       f.video?.stop();
     }
+    this.wallTex?.dispose();
     this.overlay.dispose();
     this.cinema.dispose();
+  }
+
+  /** Puts the wallpaper behind the scene at the size of the picture being drawn. */
+  private dressWall(): void {
+    const wall = this.wall!;
+    wall.resize(this.width, this.height);
+    this.wallTex?.dispose();
+    const tex = (this.wallTex = new THREE.CanvasTexture(wall.canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    this.scene.background = tex;
+    this.overlay.colors = wall.light ? ON_LIGHT : ON_DARK;
+    this.lastShell = '';
+    this.lastWall = -1;
+  }
+
+  private blurAt(t: number): number {
+    return this.wall?.blur ? Math.round(this.timeline.backdrop(t) * 100) / 100 : 0;
   }
 
   get cardCount(): number {
@@ -276,6 +310,7 @@ export class DeckScene {
     this.overlay.resize(w, h);
     this.lastShell = '';
     this.cinema.resize(w, h);
+    if (this.wall) this.dressWall();
     const px = h / layout.visH;
     this.stage = {
       card: {
@@ -368,6 +403,7 @@ export class DeckScene {
         return [f.version, this.peelAt(i, t)];
       }),
       this.timeline.shell(t),
+      this.blurAt(t),
       screening ? t : null,
     ]);
   }
@@ -559,7 +595,8 @@ export class DeckScene {
     return v ? { url: String(this.faces[i].data.image), from: v.from, duration: v.duration, fit: this.fitsVideo(i) } : null;
   }
 
-  render(renderer: THREE.WebGLRenderer, t: number): void {
+  /** Puts the cards, their faces and their stickers where they are at `t`. */
+  private place(t: number): Pose[] {
     const poses = this.timeline.poses(t);
     poses.forEach((p, i) => {
       const card = this.cards[i];
@@ -572,6 +609,11 @@ export class DeckScene {
       const peel = this.peelAt(i, t);
       if (card.sticker && peel !== null) card.sticker.setPeel(peel);
     });
+    return poses;
+  }
+
+  render(renderer: THREE.WebGLRenderer, t: number): void {
+    const poses = this.place(t);
     // the soft shadow only changes when a card (or a sticker lifting off one) moves
     const shadow = JSON.stringify([poses, this.faces.map((_, i) => this.peelAt(i, t))]);
     renderer.shadowMap.needsUpdate = shadow !== this.lastShadow;
@@ -582,8 +624,49 @@ export class DeckScene {
       this.overlay.draw(shell);
       this.lastShell = words;
     }
+    if (this.wall) {
+      const k = this.blurAt(t);
+      if (k !== this.lastWall) {
+        this.wall.paint(k);
+        this.wallTex!.needsUpdate = true;
+        this.lastWall = k;
+      }
+    }
     renderer.render(this.scene, this.camera);
     this.overlay.render(renderer);
     this.screen(renderer, t);
+  }
+
+  /**
+   * The picture at `t` apart from anything behind it, to lay over a wallpaper that is still being
+   * placed: the cards with their shadows, and the page's words in the colors asked for.
+   */
+  layers(renderer: THREE.WebGLRenderer, t: number): { cards: HTMLCanvasElement; words: (colors: ShellColors) => HTMLCanvasElement } {
+    const { background } = this.scene;
+    this.scene.background = null;
+    this.place(t);
+    renderer.setClearColor(0, 0);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(this.scene, this.camera);
+    this.scene.background = background;
+    this.lastShadow = '';
+    const copy = (from: HTMLCanvasElement): HTMLCanvasElement => {
+      const c = document.createElement('canvas');
+      c.width = from.width;
+      c.height = from.height;
+      c.getContext('2d')!.drawImage(from, 0, 0);
+      return c;
+    };
+    const cards = copy(renderer.domElement);
+    const words = (colors: ShellColors): HTMLCanvasElement => {
+      const usual = this.overlay.colors;
+      this.overlay.colors = colors;
+      this.overlay.draw(this.timeline.shell(t));
+      const out = copy(this.overlay.picture);
+      this.overlay.colors = usual;
+      this.lastShell = '';
+      return out;
+    };
+    return { cards, words };
   }
 }

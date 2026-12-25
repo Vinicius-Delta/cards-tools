@@ -37,6 +37,8 @@ const WIDE_STACK_NX = 0.685;
 const SPREAD_SCALE = 0.382;
 const SPREAD_MOVE = 0.8;
 const SPREAD_REST = 0.45;
+/** Seconds a wallpaper takes to blur, from when the first card sets off. */
+const BLUR_IN = 0.9;
 const NEIGHBOR_SCALE = 0.93;
 
 /**
@@ -95,6 +97,8 @@ export interface Timeline {
   loop: { start: number; end: number; reset: number[] } | null;
   poses(t: number): Pose[];
   shell(t: number): ShellState;
+  /** How far a wallpaper is into its blur: 0 sharp, as under the opening, to 1. */
+  backdrop(t: number): number;
 }
 
 const win = (t: number, a: number, b: number): number => clamp01((t - a) / (b - a));
@@ -458,6 +462,13 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     };
   };
 
+  const backdrop = (t: number): number => {
+    if (!opening) return 1;
+    const k = easeInOutCubic(win(t, transStart[0], transStart[0] + BLUR_IN));
+    // a loop ends on the sharp picture it began with
+    return looping && t > played ? k * (1 - easeInOutCubic(win(t, played, duration))) : k;
+  };
+
   const revealAt = landing.map((l) => l - REVEAL_LEAD);
   const holdEnd = landing.map((_, c) => (c < N - 1 ? transStart[c + 1] : tp));
   // the opening with its headline in, each card just before it leaves, the finished grid. For the
@@ -487,5 +498,5 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     closing: closing ? fixed(tp, played, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
   };
   const loop = looping ? { start: played, end: duration, reset } : null;
-  return { duration, revealAt, landing, holdEnd, rest, videos, parts, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell };
+  return { duration, revealAt, landing, holdEnd, rest, videos, parts, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
 }

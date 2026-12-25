@@ -8,8 +8,9 @@ import { applyColors, shownCards, type Project, type ProjectCard } from '../proj
 import { BlockEditor } from './BlockEditor';
 import { countedFields, cutNow, safeLength } from './limits';
 import { FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
-import { isUnframed, type Side } from '../cards/framing';
-import { ImageEditor, type Target } from './ImageEditor';
+import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
+import { cardSurface, ImageEditor, type Target } from './ImageEditor';
+import { WallpaperSection } from './Wallpaper';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
@@ -190,11 +191,14 @@ export function CardContent({
       </ImageEditContext.Provider>
       {editing?.card === card.id && targets.length > 0 && (
         <ImageEditor
-          project={project}
-          cardId={card.id}
           targets={targets}
+          initial={targets.map(({ asset, side }) => {
+            // a framing left from another picture is not this one's
+            const saved = side ? sideFraming(card.data, side) : (card.data.imageFrame as { of?: unknown } | undefined);
+            return saved && (side || saved.of === asset) ? framingOf(saved) : UNFRAMED;
+          })}
+          load={(first) => cardSurface(project, card.id, targets, fields.urlOf, first)}
           start={Math.max(0, targets.findIndex((t) => t.side === editing.side))}
-          urlOf={fields.urlOf}
           origin={editing.from}
           onCancel={closeEditor}
           onDone={(frames) => {
@@ -321,6 +325,7 @@ export function Design({ project, card, edit }: { project: Project; card: Projec
       />
       <h4 className="sec">Colors</h4>
       <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
+      <WallpaperSection project={project} edit={edit} />
       <Section title="Fonts">
         <FontPicker fonts={project.fonts} onChange={(fonts) => edit((d) => (d.fonts = fonts))} />
       </Section>

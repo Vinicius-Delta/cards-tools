@@ -489,6 +489,20 @@ const accents = (data: object): string[] => {
 };
 assert.deepEqual([accents({ accent: '#d8668a' }), accents({ accent: '#336699' }), accents({ accent: '#336699', middle: 'B' })], [[''], ['#336699'], ['B']]);
 
+// ---- the wallpaper -------------------------------------------------------------------------
+{
+  const walled = { ...blankProject(), wallpaper: { image: 'assets/dusk-1.jpg', frame: { fit: false, zoom: 9, x: 0.2, y: 0.5 }, blur: true, amount: 0 } };
+  const back = parseProject(JSON.parse(JSON.stringify(walled)));
+  assert.deepEqual(back.wallpaper, { image: 'assets/dusk-1.jpg', frame: { fit: false, zoom: 4, x: 0.2, y: 0.5 }, blur: true, amount: 1 });
+  assert.ok(usedAssets(back).has('assets/dusk-1.jpg'), 'the wallpaper is saved with the project');
+  assert.equal(parseProject({ version: 2, cards: [], wallpaper: { image: 'https://example.com/x.png' } }).wallpaper, undefined, 'only a picture of the project');
+  assert.equal(toDeckSpec(back).wallpaper, undefined, 'a missing picture leaves the color');
+  assert.equal(toDeckSpec(back, (a) => a).wallpaper?.blur, 0.01);
+  // sharp under the opening, blurred from the first card on, and sharp again where a loop ends
+  const tl = buildTimeline(resolveTimelineSpec({ ...toDeckSpec(back), loop: true }), computeLayout(9 / 16));
+  assert.deepEqual([tl.backdrop(0), tl.backdrop(tl.landing[0]), tl.backdrop(tl.duration)].map((k) => Math.round(k * 100) / 100), [0, 1, 0]);
+}
+
 console.log('project io + schema + retype + timeline + theme: ok');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

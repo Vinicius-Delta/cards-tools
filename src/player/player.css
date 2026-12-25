@@ -63,3 +63,10 @@
   .cards-player .cp-holder.cp-in { animation: none; }
   .cards-player .cp-arrow { transition: none; }
 }
+
+/* a wallpaper: behind everything, soft around the two ends (which draw it themselves) and, if it blurs, behind a card */
+.cards-player { isolation: isolate; }
+.cards-player .cp-wall { position: absolute; inset: -72px; z-index: -1; background-size: cover; background-position: center; transition: filter 900ms ease; }
+.cards-player[data-kind='card'] .cp-wall { filter: blur(var(--blur)); }
+.cards-player[data-kind='opening'] .cp-wall, .cards-player[data-kind='closing'] .cp-wall { filter: blur(24px); }
+@media (prefers-reduced-motion: reduce) { .cards-player .cp-wall { transition: none; } }

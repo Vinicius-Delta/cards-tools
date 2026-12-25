@@ -1,3 +1,4 @@
+import type { Framing } from '../cards/framing';
 import type { BlockKind } from '../cards/blocks/types';
 import type { CardBack } from './backs';
 import type { Fonts } from './fonts';
@@ -80,11 +81,22 @@ export interface Closing {
   hidden?: boolean;
 }
 
+/** A picture behind the video in place of its background color. */
+export interface Wallpaper {
+  image: string;
+  /** How the picture sits in the video (see `cards/framing`). */
+  frame?: Framing;
+  /** How blurred it gets once the cards come in: 0 not at all, up to 1. */
+  blur: number;
+}
+
 export interface DeckSpec {
   /** Decides the shape of the cards; 9:16 when absent. */
   format?: Format;
   /** Page background (#rrggbb); the shell text color follows its brightness. */
   background?: string;
+  /** Covers `background`; the page's words then take their color from the picture. */
+  wallpaper?: Wallpaper;
   /** Page text colors; when absent they follow the background's brightness. */
   shell?: ShellColors;
   /** Title and body fonts and text size; the default set when absent. */

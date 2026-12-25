@@ -2,7 +2,7 @@ import { CLOSING_HOLD } from '../engine/timeline';
 import { ALL_BLOCK_FIELDS, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
 import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
-import { sideFraming } from '../cards/framing';
+import { framingOf, sideFraming, type Framing } from '../cards/framing';
 import type { Field } from '../cards/types';
 import { TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
@@ -54,12 +54,24 @@ export function applyColors(p: Project, colors: string[], back: BackPattern = p.
   p.theme = { background, palettes, colors: [...colors], back };
 }
 
+/** The picture behind the video, when there is one in place of the first color. */
+export interface ProjectWallpaper {
+  image: string;
+  frame: Framing;
+  blur: boolean;
+  /** How strong the blur is when on, 1 to 100. */
+  amount: number;
+}
+
+export const BLUR_AMOUNT = 60;
+
 export interface Project {
   /** 2: cards are made of blocks and arrive all in the same way. */
   version: 2;
   name: string;
   format: Format;
   theme: ProjectTheme;
+  wallpaper?: ProjectWallpaper;
   fonts: Fonts;
   /** How the cards arrive. The first one always flips in from the opening. */
   transition: TransitionKind;
@@ -181,6 +193,7 @@ export function usedAssets(p: Project): Set<string> {
     } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
   };
   for (const c of p.cards) walk(c.data);
+  walk(p.wallpaper?.image);
   return used;
 }
 
@@ -219,9 +232,12 @@ export const shownCards = (p: Project): ProjectCard[] => p.cards.filter((c) => !
 
 /** Project → engine deck (hidden cards left out). `urlOf` turns an `assets/...` name into a loadable URL. */
 export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefined = () => undefined): DeckSpec {
+  const wall = p.wallpaper;
+  const image = wall && urlOf(wall.image);
   return {
     format: p.format,
     background: p.theme.background,
+    wallpaper: wall && image ? { image, frame: wall.frame, blur: wall.blur ? wall.amount / 100 : 0 } : undefined,
     shell: deriveTheme(p.theme.colors).shell,
     fonts: p.fonts,
     back: { pattern: p.theme.back, colors: p.theme.colors },
@@ -262,6 +278,12 @@ function coerce(f: Field, v: unknown, def: unknown): unknown {
 const seconds = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+function parseWallpaper(v: unknown): ProjectWallpaper | undefined {
+  if (!isObj(v) || typeof v.image !== 'string' || !v.image.startsWith(ASSET_PREFIX)) return undefined;
+  const amount = typeof v.amount === 'number' && Number.isFinite(v.amount) ? Math.min(100, Math.max(1, Math.round(v.amount))) : BLUR_AMOUNT;
+  return { image: v.image, frame: framingOf(v.frame), blur: v.blur === true, amount };
+}
 
 function parseCarried(v: unknown): Carried | undefined {
   if (!isObj(v)) return undefined;
@@ -341,6 +363,7 @@ export function parseProject(json: unknown): Project {
     name: typeof json.name === 'string' ? json.name : base.name,
     format: json.format === '16:9' ? '16:9' : '9:16',
     theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },
+    wallpaper: parseWallpaper(json.wallpaper),
     fonts: parseFonts(json.fonts),
     header: parseHeader(json.header, base.header),
     intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hold: seconds(json.intro.hold), hidden: json.intro.hidden === true } : base.intro,

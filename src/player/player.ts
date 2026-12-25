@@ -4,7 +4,10 @@
  * app's preview of it both use this.
  */
 import * as THREE from 'three';
+import { framingOf } from '../cards/framing';
+import { frameOf, loadPicture } from '../cards/picture';
 import { DeckScene } from '../engine/deck';
+import { Backdrop, ON_DARK, ON_LIGHT } from '../engine/wallpaper';
 import { fontStack } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
 import { FORMAT_SIZE, type DeckSpec } from '../engine/types';
@@ -30,6 +33,19 @@ const arrow = (dir: 'prev' | 'next', parent: HTMLElement): HTMLButtonElement => 
   return b;
 };
 
+/** The wallpaper framed and shaded for the page, and which way the words go on it. */
+async function wallOf(spec: DeckSpec): Promise<{ url: string; light: boolean } | null> {
+  const wall = spec.wallpaper;
+  if (!wall) return null;
+  const picture = await loadPicture(wall.image).catch(() => null);
+  if (!picture) return null;
+  const { width, height } = FORMAT_SIZE[spec.format ?? '9:16'];
+  const out = new Backdrop(frameOf(picture), framingOf(wall.frame), 0);
+  out.resize(width, height);
+  out.paint(0);
+  return { url: out.canvas.toDataURL('image/jpeg', 0.9), light: out.light };
+}
+
 export interface Player {
   go(page: number): void;
   destroy(): void;
@@ -40,8 +56,16 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
   const format = spec.format ?? '9:16';
   const page = document.createElement('div');
   page.className = 'cards-player';
-  const shell = spec.shell ?? (isDark(spec.background) ? DARK_SHELL : LIGHT_SHELL);
+  const wall = await wallOf(spec);
+  const shell = wall ? (wall.light ? ON_LIGHT : ON_DARK) : (spec.shell ?? (isDark(spec.background) ? DARK_SHELL : LIGHT_SHELL));
   page.style.setProperty('--bg', spec.background ?? '#e7e4df');
+  if (wall) {
+    // the two ends draw the wallpaper themselves; around them, and behind a card alone, the page does
+    const behind = page.appendChild(document.createElement('div'));
+    behind.className = 'cp-wall';
+    behind.style.backgroundImage = `url("${wall.url}")`;
+    behind.style.setProperty('--blur', `${spec.wallpaper!.blur * 36}px`);
+  }
   page.style.setProperty('--strong', shell.strong);
   page.style.setProperty('--text', shell.text);
   page.style.setProperty('--muted', shell.muted);

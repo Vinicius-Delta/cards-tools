@@ -82,6 +82,11 @@ export class Overlay {
     });
   }
 
+  /** The canvas the words were last drawn on. */
+  get picture(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
   resize(w: number, h: number): void {
     if (this.canvas.width === w && this.canvas.height === h) return;
     this.canvas.width = w;

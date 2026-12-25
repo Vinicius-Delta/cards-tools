@@ -157,7 +157,9 @@ export function ThemeColors({ project, onChange }: { project: Project; onChange:
         const set = paletteName(i);
         const used = cardsUsing(project, set);
         const unused = project.cards.some((c) => c.palette === set) ? 'Only on hidden cards' : 'Not on any card';
-        const title = i === 0 ? 'Video background' : used ? capital(used) : unused;
+        // with a wallpaper the first color is a card color only
+        const behind = i === 0 && !project.wallpaper;
+        const title = behind ? 'Video background' : used ? capital(used) : unused;
         const id = `color${i}`;
         const open = pop.open?.id === id;
         return (
@@ -177,7 +179,7 @@ export function ThemeColors({ project, onChange }: { project: Project; onChange:
               </span>
               <span className="names">
                 <b>{title}</b>
-                {i === 0 && used ? <small>Also {used}</small> : null}
+                {behind && used ? <small>Also {used}</small> : null}
               </span>
             </button>
             <HexInput label={`Color ${letterOf(project, set)} hex`} value={color} onChange={(v) => onChange(i, v)} />
