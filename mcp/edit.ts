@@ -123,6 +123,8 @@ export function makeCard(p: Project, input: CardInput, images: Set<string>): Pro
   const typeId = input.type ?? (input.blocks ? 'blank' : 'statement');
   if (!CARD_TYPES[typeId]) bad(`There is no card type "${typeId}". Types: ${Object.keys(CARD_TYPES).join(', ')}.`);
   const card = newCard(p, typeId);
+  // the sample sentence is for the person picking a template, not for a card an agent writes
+  if (typeId === 'statement') card.data.body = '';
   apply(p, card, input, images);
   return card;
 }

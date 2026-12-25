@@ -175,8 +175,8 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .cardflyout { z-index: 10; padding: 10px; }
 .cardflyout > b { font-size: 13px; font-weight: 600; line-height: 18px; margin-bottom: 6px; }
 /* every template in sight: they only shrink, then scroll, in a window too small for them */
-.cardflyout .tgrid { --tile: min(120px, calc((100vw - 100px) / 4), calc((100vh - 200px) / 4)); grid-template-columns: repeat(4, var(--tile)); gap: 10px; }
-.cardflyout .tgrid.wide { --tile: min(120px, calc((100vw - 100px) / 4), calc((100vh - 200px) / 2)); }
+.cardflyout .tgrid { --tile: min(120px, calc((100vw - 100px) / 5), calc((100vh - 200px) / 4)); grid-template-columns: repeat(5, var(--tile)); gap: 10px; }
+.cardflyout .tgrid.wide { --tile: min(120px, calc((100vw - 100px) / 5), calc((100vh - 200px) / 2)); }
 .cardflyout .tgrid button, .cardflyout .tgrid img, .cardflyout .tgrid i { width: var(--tile); }
 .cardflyout .tgrid img, .cardflyout .tgrid i { height: calc(var(--tile) * 4 / 3); }
 .cardflyout .tgrid.wide img, .cardflyout .tgrid.wide i { height: calc(var(--tile) * 2 / 3); }

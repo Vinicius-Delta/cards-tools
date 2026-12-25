@@ -57,7 +57,7 @@ export function CardMenu(props: Props): React.JSX.Element | null {
 }
 
 /** The templates beside the menu are all in sight, so they are wider than the gallery's: four across. */
-const COLUMNS = 4;
+const COLUMNS = 5;
 /** Pixels across of their pictures: twice the size they show at, for dense screens. */
 const PIC = 240;
 
