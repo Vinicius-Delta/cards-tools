@@ -135,6 +135,24 @@ export function capacity(project: Project, card: ProjectCard, key: string, epoch
   return () => window.clearTimeout(timer);
 }
 
+/** What a card loses the end of, as it is drawn: field names, for someone who cannot see it. */
+export function cutsOf(project: Project, card: ProjectCard): string[] {
+  const fc = faceFor(project, card);
+  const data = dataOf(card);
+  const blocks = blocksOf(card);
+  const out: string[] = [];
+  if (blocks) {
+    const cuts = cutTexts(fc, data, blocks);
+    if (cuts.title) out.push('title');
+    if (cuts.body) out.push('body');
+    if (cuts.list) out.push(blocks.includes('checklist') ? 'checks' : 'stat.label');
+  } else out.push(...countedFields(card).filter((key) => isCut(fc, card, data, key)));
+  const { brand, suffix, footer } = project.header;
+  const chrome: [ChromeKey, string][] = [['brand', brand], ['suffix', suffix], ['footer', footer]];
+  for (const [key, text] of chrome) if (chromeCut(project, key, text)) out.push(`header.${key}`);
+  return out;
+}
+
 // ---- the deck's header and footer ----------------------------------------------------------------
 
 export type ChromeKey = 'brand' | 'suffix' | 'footer';

@@ -261,6 +261,6 @@ export function describe(): Data {
     fonts: Object.keys(FONT_FAMILIES),
     transitions: TRANSITIONS,
     templates: ['blank', ...DECK_TEMPLATES.map((t) => `${t.name}: ${t.about}`)],
-    lengths: 'The server cannot draw a card, so it cannot tell whether text fits. Keep headlines under 60 characters, body text under 180, list items under 30, the header name under 20 (9:16) or 35 (16:9) and the footer under 50.',
+    lengths: 'preview_cards shows whether text fits. As a first guess keep headlines under 60 characters, body text under 180, list items under 30, the header name under 20 (9:16) or 35 (16:9) and the footer under 50.',
   };
 }

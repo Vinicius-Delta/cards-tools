@@ -51,7 +51,7 @@ try {
   for (let i = 0; i < 40 && connectedAgents(data)[0] !== 'Claude Code'; i++) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(connectedAgents(data), ['Claude Code']);
   const tools = (await rpc('tools/list', {})).tools.map((t: { name: string }) => t.name);
-  assert.deepEqual(tools.sort(), ['add_cards', 'add_image', 'add_video', 'create_project', 'describe_cards', 'export_video', 'finish_editing', 'list_projects', 'move_card', 'read_project', 'remove_card', 'update_card', 'update_project']);
+  assert.deepEqual(tools.sort(), ['add_cards', 'add_image', 'add_video', 'create_project', 'describe_cards', 'export_video', 'finish_editing', 'list_projects', 'move_card', 'preview_cards', 'read_project', 'remove_card', 'update_card', 'update_project']);
   assert.ok((await must('describe_cards')).cards.blocks.length > 8);
 
   // a new project, then cards into it
@@ -121,6 +121,9 @@ try {
   await must('add_video', { project: asFolder, revision: before.revision, card: full, file: clip });
   assert.equal(fs.statSync(path.join(asFolder, clipped.video.name)).size, fs.statSync(clip).size);
   await must('finish_editing', { project: asFolder });
+
+  // pictures need the app and a screen: here only what is refused before drawing
+  await refused('preview_cards', { project: file, cards: [99] }, /no card 99/);
 
   // outside the folder: refused, unless it is what the app opened last
   const outside = path.join(root, 'elsewhere.cards');

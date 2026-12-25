@@ -42,6 +42,12 @@ name; it turns orange while the agent edits the open project.
 - Before each change the project file is copied to `agent-backups` in the app's data folder
   (`%APPDATA%\cards` on Windows). The last 10 copies of each project are kept.
 
+## Previews
+
+`preview_cards` draws up to 6 cards with the app itself, which may be closed, and returns each picture
+with the fields whose text is cut (title, body, tagline, list items, header and footer). Chips and
+names on charts can be shortened without being listed. The opening and closing are not drawn.
+
 ## Videos and export
 
 - `add_video` puts an mp4, m4v, mov or webm (up to 500 MB) on a full-image card, converting one the
@@ -53,4 +59,4 @@ name; it turns orange while the agent edits the open project.
 - Both use what `npm install` brought: if ffmpeg is missing, `npm rebuild ffmpeg-static`; if Electron
   is, `npm install` again.
 
-Not in this version: a picture of a card, recording a web page, GIF, web page and PNG export.
+Not in this version: recording a web page, GIF, web page and PNG export.

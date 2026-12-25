@@ -41,6 +41,8 @@ export interface LaunchArgs {
   fps: number;
   /** Folder for --stills=<dir> (review PNGs); null when not capturing stills. */
   stills: string | null;
+  /** Folder for --preview=<dir>: a picture of each card in `pick`, and what of it is cut. */
+  preview: string | null;
   /** Scene times (seconds) to capture, from --times=a,b,c. */
   times: number[];
   /** Card-face local times (seconds) to dump for every card, from --faces=a,b,c. */

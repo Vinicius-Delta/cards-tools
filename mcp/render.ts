@@ -1,12 +1,13 @@
 /**
- * The video of a project, made by the app itself in a window nobody sees: the same code as Export in
- * the app, so the two videos match. The app may be open or closed; this run keeps to a data folder of
- * its own and does not touch what the open one remembers.
+ * The video of a project and pictures of its cards, made by the app itself in a window nobody sees:
+ * the same code as in the app, so they match it. The app may be open or closed; these runs keep to
+ * data folders of their own and do not touch what the open one remembers.
  *
  * CARDS_ELECTRON_FLAGS  extra switches for that run (a computer without a graphics card)
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Refusal } from './store';
 
@@ -14,6 +15,14 @@ import { Refusal } from './store';
 const WAIT_MS = Number(process.env.CARDS_RENDER_WAIT_MS) || 45_000;
 /** A render that takes longer than this is stuck. */
 const MOST_MS = 30 * 60_000;
+/** Pictures take seconds. */
+const PICTURES_MS = 90_000;
+
+export interface Pictured {
+  card: number;
+  png: Buffer;
+  cut: string[];
+}
 
 export type Rendered = { state: 'done'; file: string; seconds: number; bytes: number } | { state: 'rendering'; file: string; note: string };
 
@@ -48,8 +57,25 @@ function newFile(folder: string, name: string): string {
   return file;
 }
 
+/** The app in a hidden window, told what to make; what it says comes on its standard output. */
+function run(args: string[], userData: string): ChildProcess {
+  const program = electron();
+  const env = { ...process.env };
+  // set by agents that are Electron apps themselves; it would start plain Node instead of the app
+  delete env.ELECTRON_RUN_AS_NODE;
+  const flags = (process.env.CARDS_ELECTRON_FLAGS ?? '').split(' ').filter(Boolean);
+  return spawn(program, [root(), ...args, `--user-data-dir=${userData}`, ...flags], { env, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+}
+
+const answerIn = (said: string): { ok?: string; failed?: string } => ({
+  ok: /\[export\] ok (\{.*\})/.exec(said)?.[1],
+  failed: /\[export\] FAILED (.*)/.exec(said)?.[1],
+});
+
 export class Renderer {
   private job: Job | null = null;
+  /** One run for pictures at a time. */
+  private pictures: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly data: string) {}
 
@@ -75,6 +101,33 @@ export class Renderer {
     }
   }
 
+  /** Cards of `project` (numbers from 1) as the app draws them, and what each loses the end of. */
+  preview(project: string, cards: number[]): Promise<Pictured[]> {
+    const next = this.pictures.catch(() => {}).then(() => this.picture(project, cards));
+    this.pictures = next;
+    return next;
+  }
+
+  private async picture(project: string, cards: number[]): Promise<Pictured[]> {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-preview-'));
+    try {
+      const child = run([`--project=${project}`, `--preview=${dir}`, `--pick=${cards.join(',')}`], path.join(this.data, 'preview'));
+      let said = '';
+      child.stdout!.on('data', (d: Buffer) => (said = (said + d.toString()).slice(-8000)));
+      const stuck = setTimeout(() => child.kill(), PICTURES_MS);
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.on('error', reject);
+        child.on('close', resolve);
+      }).finally(() => clearTimeout(stuck));
+      const { ok, failed } = answerIn(said);
+      if (!ok) throw new Refusal(`The cards could not be drawn: ${failed ?? `the app closed early (${code})`}`);
+      const made = JSON.parse(ok) as { cards: { card: number; file: string; cut: string[] }[] };
+      return made.cards.map((c) => ({ card: c.card, cut: c.cut, png: fs.readFileSync(path.join(dir, path.basename(c.file))) }));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   /** The server is closing: a render nobody can ask about is not left running. */
   stop(): void {
     if (!this.job || this.job.over) return;
@@ -83,18 +136,10 @@ export class Renderer {
   }
 
   private start(project: string, format: string, folder: string, name: string): Job {
-    const program = electron();
+    electron(); // before anything is made
     fs.mkdirSync(folder, { recursive: true });
     const file = newFile(folder, name);
-    const env = { ...process.env };
-    // set by agents that are Electron apps themselves; it would start plain Node instead of the app
-    delete env.ELECTRON_RUN_AS_NODE;
-    const flags = (process.env.CARDS_ELECTRON_FLAGS ?? '').split(' ').filter(Boolean);
-    const child = spawn(program, [root(), `--project=${project}`, `--export=${file}`, `--format=${format}`, `--user-data-dir=${path.join(this.data, 'render')}`, ...flags], {
-      env,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    });
+    const child = run([`--project=${project}`, `--export=${file}`, `--format=${format}`], path.join(this.data, 'render'));
     let said = '';
     child.stdout!.on('data', (d: Buffer) => (said = (said + d.toString()).slice(-4000)));
     const job = { project, file, process: child, over: false } as Job;
@@ -108,13 +153,13 @@ export class Renderer {
       };
       child.on('error', (e) => fail(e.message));
       child.on('close', (code) => {
-        const ok = /\[export\] ok (\{.*\})/.exec(said);
-        if (!ok || !fs.existsSync(file)) return fail(/\[export\] FAILED (.*)/.exec(said)?.[1] ?? `the app closed early (${code})`);
+        const { ok, failed } = answerIn(said);
+        if (!ok || !fs.existsSync(file)) return fail(failed ?? `the app closed early (${code})`);
         job.over = true;
         clearTimeout(stuck);
         // the list of frames the app writes beside a video is for checking the app itself
         fs.rmSync(`${file}.frames.json`, { force: true });
-        const result = JSON.parse(ok[1]) as { duration: number; bytes: number };
+        const result = JSON.parse(ok) as { duration: number; bytes: number };
         resolve({ state: 'done', file, seconds: Math.round(result.duration * 100) / 100, bytes: result.bytes });
       });
     });

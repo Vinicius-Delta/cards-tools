@@ -146,7 +146,7 @@ async function main(): Promise<void> {
   // Canvas text does not trigger a font download by itself: load every bundled face before drawing.
   await Promise.all([...document.fonts].map((f) => f.load()));
   const args = typeof window.api !== 'undefined' ? await window.api.args() : null;
-  if (args && (args.export || args.stills || args.gif || args.html)) {
+  if (args && (args.export || args.stills || args.preview || args.gif || args.html)) {
     await runHeadless(args);
     return;
   }

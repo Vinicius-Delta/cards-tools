@@ -2,13 +2,17 @@ import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
 import { isVideoName } from '../project/media';
-import { parseProject, toDeckSpec, usedAssets, type Project } from '../project/schema';
+import { cardSpec, parseProject, shownCards, toDeckSpec, usedAssets, type Project } from '../project/schema';
 import { ASSET_REF } from '../player/data';
 import { exportGif, sequenceSpec, type GifPlan } from './gif';
+import { cutsOf } from './limits';
+import { faceThumb } from './thumbs';
 import type { LaunchArgs } from '../renderer/api';
 import { pngOf, Preview } from './preview';
 
-/** Command-line modes: `--export=<mp4>` and `--stills=<dir>`, for the demo or `--project=<dir>`. */
+const PREVIEW_WIDTH = { '9:16': 540, '16:9': 720 };
+
+/** Command-line modes: `--export=<mp4>`, `--stills=<dir>` and `--preview=<dir>`, for the demo or `--project=<dir>`. */
 export async function runHeadless(args: LaunchArgs): Promise<void> {
   const canvas = document.createElement('canvas');
   document.body.appendChild(canvas);
@@ -22,6 +26,34 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       project = parseProject(JSON.parse(opened.json));
       for (const [name, bytes] of Object.entries(opened.assets)) assets.load(name, bytes);
       assets.loadVideos(opened.media);
+    }
+    if (args.preview) {
+      // cards as they rest in the video, one picture each, and what of their words is cut
+      const shown = shownCards(project);
+      const out: { card: number; file: string; cut: string[] }[] = [];
+      for (const n of args.pick) {
+        const card = project.cards[n - 1];
+        if (!card) throw new Error(`There is no card ${n}`);
+        const spec = cardSpec(project, card, (a) => assets.urlOf(a));
+        const picture = await faceThumb({
+          type: spec.type,
+          blocks: spec.blocks,
+          format: project.format,
+          data: spec.data,
+          theme: spec.theme,
+          fonts: project.fonts,
+          brand: project.header.brand,
+          footer: project.header.footer,
+          index: Math.max(0, shown.indexOf(card)),
+          total: Math.max(1, shown.length),
+          width: PREVIEW_WIDTH[project.format],
+        });
+        const file = `card-${n}.png`;
+        await window.api.saveStill(file, await pngOf(picture.canvas));
+        out.push({ card: n, file, cut: cutsOf(project, card) });
+      }
+      await window.api.quit(0, JSON.stringify({ cards: out }));
+      return;
     }
     const size = { width: args.width, height: args.height };
     if (args.gif || args.html) {
