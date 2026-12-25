@@ -46,8 +46,9 @@ name; it turns orange while the agent edits the open project.
 
 `preview_cards` draws up to 8 cards, `"opening"` and `"closing"` with the app itself, which may be
 closed, and returns each picture with what does not fit: on a card, the fields whose text is cut
-(title, body, tagline, list items, header and footer); on the opening and closing, the words that
-leave the frame or run into the cards. Chips and names on charts can be shortened without being
+(title, body, tagline, list items, header and footer). The words of the opening and closing get
+smaller to stay in the frame and clear of the cards; they are listed when even the smallest size
+ends in "…", and so is a header that does not fit. Chips and names on charts can be shortened without being
 listed, and the captions under cards are not drawn.
 
 ## Videos and export

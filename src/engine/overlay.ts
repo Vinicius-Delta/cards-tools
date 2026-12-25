@@ -43,6 +43,15 @@ function columnOf(W: number, H: number, u: number): Column {
   return { x: 56 * u, w: cardLeft - 56 * u - 36 * u };
 }
 
+/** How far the cards at rest reach into the two ends, as fractions of the picture's height. */
+export interface Room {
+  /** Top of the opening's stack, under the words of a tall video. */
+  stackTop: number;
+  /** Top and bottom of the closing's grid. */
+  gridTop: number;
+  gridBottom: number;
+}
+
 /**
  * Screen-space layer (header, captions, intro/outro text) drawn with Canvas2D and composited
  * over the 3D scene by a full-screen quad, so it ends up in exported frames too.
@@ -55,6 +64,9 @@ export class Overlay {
   type: Typeface = typeface();
   /** The words of the header and the two ends as last drawn, for whoever checks that they fit. */
   spots: TextSpot[] = [];
+  /** Words of the two ends that did not fit even at their smallest, and end in "…". */
+  cut = new Set<TextSpot['key']>();
+  room: Room = { stackTop: 1, gridTop: 1, gridBottom: 0 };
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly canvas = document.createElement('canvas');
@@ -117,6 +129,41 @@ export class Overlay {
     this.spots.push({ key, x: ctx.textAlign === 'center' ? x - w / 2 : x, y: y - px * 0.75, w, h: px * 0.95 });
   }
 
+  /**
+   * The words on lines no wider than `maxW`, at the largest size from `px` down to `least` whose
+   * number of lines `fits`. Past that the rest is cut. Leaves the font set.
+   */
+  private fitted(
+    key: TextSpot['key'],
+    text: string,
+    set: { font: (px: number) => string; px: number; least: number; step: number; maxW: number; fits: (lines: number, px: number) => boolean },
+  ): { px: number; lines: string[] } {
+    const { ctx } = this;
+    const { font, least, step, maxW, fits } = set;
+    let px = set.px;
+    for (;;) {
+      ctx.font = font(px);
+      const lines = wrapLines(ctx, text, maxW);
+      if (fits(lines.length, px) && lines.every((ln) => ctx.measureText(ln).width <= maxW)) return { px, lines };
+      if (px <= least) break;
+      px = Math.max(least, px - step);
+    }
+    const all = wrapLines(ctx, text, maxW);
+    let n = all.length;
+    while (n > 1 && !fits(n, px)) n--;
+    const lines = all.slice(0, n).map((ln, i) => {
+      let short = ln;
+      let more = i === n - 1 && n < all.length;
+      while (short && ctx.measureText(more ? `${short}…` : short).width > maxW) {
+        short = short.slice(0, -1).trimEnd();
+        more = true;
+      }
+      if (more) this.cut.add(key);
+      return more ? `${short}…` : short;
+    });
+    return { px, lines };
+  }
+
   /** A caption in the column of a wide video, ending near the bottom of the card. */
   private sideCaption(c: { kicker: string; line: string }, column: Column, H: number, u: number, k: number): void {
     const { ctx, colors: col, type } = this;
@@ -147,29 +194,36 @@ export class Overlay {
     const x = 56 * u;
     const maxW = 640 * u;
     ctx.textAlign = 'left';
+    const kicker = intro.kicker.trim()
+      ? this.fitted('intro.kicker', intro.kicker, { font: (px) => type.body(500, px), px: 40 * u * k, least: 30 * u, step: 2 * u, maxW, fits: (n) => n <= 3 })
+      : null;
+    const above = kicker ? 76 * u * k : 0;
+    const rise = kicker ? (kicker.lines.length - 1) * kicker.px * 1.2 : 0;
+    // under the header, which starts this video in the same column
+    const ceiling = 0.13 * H + 90 * u;
+    const topOf = (n: number, px: number): number => (H - above - (n * px * 104) / 94) / 2;
     // smaller until the headline fits the column in a handful of lines
-    let size = 94 * u * k;
-    let lines: string[] = [];
-    for (;;) {
-      ctx.font = type.title(500, size);
-      lines = wrapLines(ctx, intro.headline, maxW);
-      if (size <= 44 * u || (lines.length <= 5 && lines.every((ln) => ctx.measureText(ln).width <= maxW))) break;
-      size -= 2 * u;
-    }
-    const step = (size * 104) / 94;
-    const above = intro.kicker.trim() ? 76 * u * k : 0;
-    const top = (H - above - lines.length * step) / 2;
+    const head = this.fitted('intro.headline', intro.headline, {
+      font: (px) => type.title(500, px),
+      px: 94 * u * k,
+      least: 44 * u,
+      step: 2 * u,
+      maxW,
+      fits: (n, px) => (px <= 44 * u || n <= 5) && topOf(n, px) + (above ? 32 * u * k - rise - kicker!.px * 0.75 : px * 0.15) >= ceiling,
+    });
+    const step = (head.px * 104) / 94;
+    const top = topOf(head.lines.length, head.px);
     if (intro.headlineAlpha > 0.001) {
       ctx.globalAlpha = intro.headlineAlpha;
       ctx.fillStyle = col.text;
-      lines.forEach((ln, i) => this.say('intro.headline', ln, x, top + above + size * 0.9 + i * step, size));
+      ctx.font = type.title(500, head.px);
+      head.lines.forEach((ln, i) => this.say('intro.headline', ln, x, top + above + head.px * 0.9 + i * step, head.px));
     }
-    if (above && intro.kickerAlpha > 0.001) {
+    if (kicker && intro.kickerAlpha > 0.001) {
       ctx.globalAlpha = intro.kickerAlpha;
       ctx.fillStyle = col.muted;
-      ctx.font = type.body(500, 40 * u * k);
-      const kicker = wrapLines(ctx, intro.kicker, maxW);
-      kicker.forEach((ln, i) => this.say('intro.kicker', ln, x, top + 32 * u * k - (kicker.length - 1 - i) * 48 * u * k, 40 * u * k));
+      ctx.font = type.body(500, kicker.px);
+      kicker.lines.forEach((ln, i) => this.say('intro.kicker', ln, x, top + 32 * u * k - rise + i * kicker.px * 1.2, kicker.px));
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'center';
@@ -236,6 +290,7 @@ export class Overlay {
     const u = Math.min(W, H) / 1080;
     ctx.clearRect(0, 0, W, H);
     this.spots = [];
+    this.cut.clear();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
@@ -259,17 +314,26 @@ export class Overlay {
     if (land) {
       if (s.intro.kickerAlpha > 0.001 || s.intro.headlineAlpha > 0.001) this.sideIntro(s.intro, H, u, k);
     } else {
-      if (s.intro.kickerAlpha > 0.001) {
+      if (s.intro.kickerAlpha > 0.001 && s.intro.kicker.trim()) {
+        // a second line goes above the first, under the header
+        const kicker = this.fitted('intro.kicker', s.intro.kicker, { font: (px) => type.body(500, px), px: 40 * u * k, least: 30 * u, step: 2 * u, maxW, fits: (n) => n <= 3 });
         ctx.globalAlpha = s.intro.kickerAlpha;
         ctx.fillStyle = col.muted;
-        ctx.font = type.body(500, 40 * u * k);
-        this.say('intro.kicker', s.intro.kicker, W / 2, 0.195 * H, 40 * u * k);
+        kicker.lines.forEach((ln, i) => this.say('intro.kicker', ln, W / 2, 0.195 * H - (kicker.lines.length - 1 - i) * kicker.px * 1.2, kicker.px));
       }
       if (s.intro.headlineAlpha > 0.001) {
+        const floor = this.room.stackTop * H - 24 * u;
+        const head = this.fitted('intro.headline', s.intro.headline, {
+          font: (px) => type.title(500, px),
+          px: 94 * u * k,
+          least: 48 * u,
+          step: 2 * u,
+          maxW,
+          fits: (n, px) => 0.26 * H + (n - 1) * ((px * 104) / 94) + px * 0.2 <= floor,
+        });
         ctx.globalAlpha = s.intro.headlineAlpha;
         ctx.fillStyle = col.text;
-        ctx.font = type.title(500, 94 * u * k);
-        wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => this.say('intro.headline', ln, W / 2, 0.26 * H + i * 104 * u * k, 94 * u * k));
+        head.lines.forEach((ln, i) => this.say('intro.headline', ln, W / 2, 0.26 * H + (i * head.px * 104) / 94, head.px));
       }
     }
 
@@ -290,20 +354,41 @@ export class Overlay {
 
     // Outro: headline on top, CTA below the grid.
     if (s.outro.headlineAlpha > 0.001) {
+      // between the header and the grid: more lines start higher, then they get smaller
+      const floor = this.room.gridTop * H - 20 * u;
+      const ceiling = 0.058 * H + 24 * u;
+      const firstOf = (n: number, px: number): number => Math.min(0.135 * H, floor - (n - 1) * ((px * 76) / 66) - px * 0.2);
+      const head = this.fitted('outro.headline', s.outro.headline, {
+        font: (px) => type.title(500, px),
+        px: 66 * u * k,
+        least: 40 * u,
+        step: 2 * u,
+        maxW,
+        fits: (n, px) => firstOf(n, px) - px * 0.75 >= ceiling,
+      });
+      const first = firstOf(head.lines.length, head.px);
       ctx.globalAlpha = s.outro.headlineAlpha;
       ctx.fillStyle = col.text;
-      ctx.font = type.title(500, 66 * u * k);
-      wrapLines(ctx, s.outro.headline, maxW).forEach((ln, i) => this.say('outro.headline', ln, W / 2, 0.135 * H + i * 76 * u * k, 66 * u * k));
+      head.lines.forEach((ln, i) => this.say('outro.headline', ln, W / 2, first + (i * head.px * 76) / 66, head.px));
     }
     if (s.outro.ctaAlpha > 0.001) {
       ctx.globalAlpha = s.outro.ctaAlpha;
-      ctx.fillStyle = col.muted;
-      ctx.font = type.body(500, 36 * u * k);
       // a wide frame is short, so the two lines need a bigger share of its height
-      this.say('outro.lead', s.outro.lead, W / 2, (land ? 0.85 : 0.862) * H, 36 * u * k);
+      const leadY = (land ? 0.85 : 0.862) * H;
+      const floor = this.room.gridBottom * H + 16 * u;
+      const lead = this.fitted('outro.lead', s.outro.lead, {
+        font: (px) => type.body(500, px),
+        px: 36 * u * k,
+        least: 28 * u,
+        step: 2 * u,
+        maxW,
+        fits: (n, px) => n === 1 || (n === 2 && leadY - px * 1.95 >= floor),
+      });
+      ctx.fillStyle = col.muted;
+      lead.lines.forEach((ln, i) => this.say('outro.lead', ln, W / 2, leadY - (lead.lines.length - 1 - i) * lead.px * 1.2, lead.px));
+      const url = this.fitted('outro.url', s.outro.url, { font: (px) => type.body(600, px), px: 54 * u * k, least: 32 * u, step: 2 * u, maxW, fits: (n) => n === 1 });
       ctx.fillStyle = col.text;
-      ctx.font = type.body(600, 54 * u * k);
-      this.say('outro.url', s.outro.url, W / 2, (land ? 0.918 : 0.9) * H, 54 * u * k);
+      this.say('outro.url', url.lines[0] ?? '', W / 2, (land ? 0.918 : 0.9) * H, url.px);
     }
     ctx.globalAlpha = 1;
     this.texture.needsUpdate = true;

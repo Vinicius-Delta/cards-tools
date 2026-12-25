@@ -333,7 +333,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
     'preview_cards',
     {
       description:
-        'Pictures of up to 8 parts of the video as the app draws them, at rest: cards (by id or position), "opening" and "closing", each with what does not fit in "cut". On a card those fields end in "…"; on the opening and closing (intro.*, outro.*, header.*) the words leave the frame or run into the cards. Use it after writing, shorten what is listed and look again. Chips and names on charts can be shortened without being listed: read the picture. Captions under cards are not shown.',
+        'Pictures of up to 8 parts of the video as the app draws them, at rest: cards (by id or position), "opening" and "closing", each with what does not fit in "cut". On a card those fields end in "…"; the words of the opening and closing (intro.*, outro.*) get smaller to fit, and are listed when even the smallest size ends in "…"; header.* leaves the frame or runs into something. Use it after writing, shorten what is listed and look again. Chips and names on charts can be shortened without being listed: read the picture. Captions under cards are not shown.',
       inputSchema: z.object({ project: projectArg, cards: z.array(cardRef).min(1).max(8) }),
       annotations: { readOnlyHint: true },
     },

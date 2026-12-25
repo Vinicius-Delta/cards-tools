@@ -336,6 +336,26 @@ export class DeckScene {
     };
   }
 
+  /** How far up and down the cards in the frame reach at `t`, as fractions of its height. */
+  private reach(t: number): { top: number; bottom: number } {
+    const { w, h } = CARD_SHAPES[this.spec.format ?? '9:16'];
+    this.camera.updateMatrixWorld();
+    const place = new THREE.Matrix4();
+    const turn = new THREE.Quaternion();
+    let top = 1;
+    let bottom = 0;
+    for (const p of this.timeline.poses(t)) {
+      place.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromEuler(new THREE.Euler(p.rx, p.ry, p.rz)), new THREE.Vector3(p.s, p.s, p.s));
+      const corners = [0, 1, 2, 3].map((c) => new THREE.Vector3(((c % 2) - 0.5) * w, (0.5 - (c >> 1)) * h, 0).applyMatrix4(place).project(this.camera));
+      if (corners.every((c) => c.x < -1) || corners.every((c) => c.x > 1)) continue;
+      for (const c of corners) {
+        top = Math.min(top, (1 - c.y) / 2);
+        bottom = Math.max(bottom, (1 - c.y) / 2);
+      }
+    }
+    return { top, bottom };
+  }
+
   private retime(): void {
     const spec = resolveTimelineSpec(this.spec);
     spec.cards.forEach((c, i) => {
@@ -343,6 +363,11 @@ export class DeckScene {
       c.video = this.faces[i].video?.duration;
     });
     this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16', hasCaptions(this.spec)));
+    const { opening, closing } = this.timeline.rest;
+    const stack = opening === null ? null : this.reach(opening);
+    const grid = closing === null ? null : this.reach(closing);
+    this.overlay.room = { stackTop: stack?.top ?? 1, gridTop: grid?.top ?? 1, gridBottom: grid?.bottom ?? 0 };
+    this.lastShell = '';
   }
 
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
@@ -568,7 +593,8 @@ export class DeckScene {
 
   /**
    * Which words of the header, the opening and the closing do not fit in the picture of `t`: they
-   * leave the frame, or run into a card or into the header. These are never cut with "…".
+   * leave the frame, or run into a card or into the header. The two ends make their words smaller to
+   * fit, and past the smallest size cut them with "…": those are listed too.
    */
   misfitsAt(t: number): string[] {
     this.place(t);
@@ -593,7 +619,7 @@ export class DeckScene {
       if (s.x < 16 * u || s.x + s.w > W - 16 * u || s.y < 0 || s.y + s.h > H) return true;
       return !s.key.startsWith('header.') && [...cards, ...header].some((b) => touches(s, b));
     });
-    return [...new Set(out.map((s) => s.key))];
+    return [...new Set([...out.map((s) => s.key), ...this.overlay.cut])];
   }
 
   // ---- before and after: the viewer takes the divider -------------------------------------------
