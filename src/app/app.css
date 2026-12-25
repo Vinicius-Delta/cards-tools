@@ -179,29 +179,33 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .tgrid button[aria-pressed='true'] img { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tgrid button:hover img, .tgrid button:focus-visible img { outline: 2px solid var(--text); outline-offset: 2px; }
 
-.cardmenu, .cardflyout { position: fixed; z-index: 9; max-height: calc(100vh - 16px); overflow-y: auto; background: #2a2b30; border: 1px solid #45464e; border-radius: 11px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: fade 120ms ease; }
-.cardmenu { width: 272px; padding: 6px; }
+.cardmenu, .cardflyout { position: fixed; z-index: 9; max-height: calc(100vh - 16px); overflow-y: auto; background: #2a2b30; border: 1px solid #45464e; border-radius: 8px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: fade 120ms ease; }
+.cardmenu { width: 208px; padding: 4px; }
 .cardmenu:focus { outline: 0; }
-.cardflyout { z-index: 10; padding: 12px; }
+.cardflyout { z-index: 10; padding: 8px; }
+.cardflyout > b { color: var(--muted); font-size: 11px; font-weight: 600; line-height: 14px; margin-bottom: 6px; }
 /* every template in sight: they only shrink, then scroll, in a window too small for them */
-.cardflyout .tgrid { --tile: min(132px, calc((100vw - 100px) / 4), calc((100vh - 215px) / 4)); grid-template-columns: repeat(4, var(--tile)); }
-.cardflyout .tgrid.wide { --tile: min(132px, calc((100vw - 100px) / 4), calc((100vh - 215px) / 2)); }
+.cardflyout .tgrid { --tile: min(112px, calc((100vw - 90px) / 4), calc((100vh - 175px) / 4)); grid-template-columns: repeat(4, var(--tile)); gap: 8px; }
+.cardflyout .tgrid.wide { --tile: min(112px, calc((100vw - 90px) / 4), calc((100vh - 175px) / 2)); }
 .cardflyout .tgrid button, .cardflyout .tgrid img, .cardflyout .tgrid i { width: var(--tile); }
 .cardflyout .tgrid img, .cardflyout .tgrid i { height: calc(var(--tile) * 4 / 3); }
 .cardflyout .tgrid.wide img, .cardflyout .tgrid.wide i { height: calc(var(--tile) * 2 / 3); }
-.cardmenu .item { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: none; text-align: left; font-size: 13px; }
+.cardflyout .tgrid img, .cardflyout .tgrid i { border-radius: 5px; }
+.cardflyout .tgrid span { margin-top: 4px; }
+.cardmenu .item { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: none; text-align: left; font-size: 12px; }
 .cardmenu .item:hover:not(:disabled), .cardmenu .item:focus-visible, .cardmenu .item[aria-expanded='true'] { background: #3a3b42; outline: 0; }
 .cardmenu .item:disabled { opacity: 0.4; }
-.cardmenu .item svg, .cardmenu .noicon { flex: none; width: 16px; }
+.cardmenu .item svg, .cardmenu .noicon { flex: none; width: 14px; }
+.cardmenu .item svg { height: 14px; }
 .cardmenu .item span:not(.noicon) { flex: 1; min-width: 0; }
-.cardmenu .item kbd { color: var(--muted); font: inherit; font-size: 12px; }
+.cardmenu .item kbd { color: var(--muted); font: inherit; font-size: 11px; }
 .cardmenu .item.danger { color: var(--danger); }
-.cardmenu hr { margin: 6px 4px; border: 0; border-top: 1px solid #45464e; }
-.cardmenu .colors { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 7px 0 10px; font-size: 13px; }
+.cardmenu hr { margin: 4px; border: 0; border-top: 1px solid #45464e; }
+.cardmenu .colors { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; font-size: 12px; }
 .cardmenu .colors > span:not(.noicon) { flex: 1; }
-.cardmenu .bigswatches { display: flex; gap: 7px; }
-.cardmenu .bigswatches button { width: 22px; height: 22px; border-radius: 6px; }
-.cardmenu .bigswatches .sw { border-radius: 6px; font-size: 11px; }
+.cardmenu .bigswatches { display: flex; gap: 5px; }
+.cardmenu .bigswatches button { width: 16px; height: 16px; border-radius: 4px; }
+.cardmenu .bigswatches .sw { border-radius: 4px; font-size: 8px; }
 /* the colors are the quick choice: bigger targets than the thumbnails' rows, and first */
 .bigswatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .bigswatches button { height: 38px; padding: 0; border: 0; border-radius: 9px; background: none; }
