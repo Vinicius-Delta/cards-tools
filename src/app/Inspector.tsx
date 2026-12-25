@@ -99,7 +99,7 @@ function useMeters(project: Project, card: ProjectCard): Meters {
     let stops: (() => void)[] = [];
     const timer = window.setTimeout(() => {
       stops = keys.map((k) => capacity(project, card, k, epoch, (length) => setLimits((all) => ({ ...all, [k]: length }))));
-    }, 200);
+    }, 500);
     return () => {
       window.clearTimeout(timer);
       stops.forEach((stop) => stop());

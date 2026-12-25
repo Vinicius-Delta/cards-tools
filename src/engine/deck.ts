@@ -35,8 +35,14 @@ const luminance = (hex: string): number => {
   return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 };
 
+/** Counts the fonts that finished loading: a face drawn before one is not drawn the same after it. */
+let fontsSeen = 0;
+document.fonts.addEventListener('loadingdone', () => fontsSeen++);
+
 /** A card's front face: a canvas redrawn as a pure function of local time, uploaded when it changes. */
 interface Face {
+  /** Everything it is drawn from: a deck with the same takes the face over as it is. */
+  made: string;
   type: CardType<Record<string, unknown>>;
   data: Record<string, unknown>;
   canvas: HTMLCanvasElement;
@@ -113,9 +119,19 @@ export class DeckScene {
   private wallTex: THREE.CanvasTexture | null = null;
   private lastWall = -1;
 
+  /** Faces and the back shared with the deck this one is replacing: not this one's to free yet. */
+  private lent = new Set<Face>();
+  private backLent: THREE.CanvasTexture | null = null;
+  private readonly back: { made: string; tex: THREE.CanvasTexture };
+
+  /**
+   * `previous` is the deck on screen. Cards that did not change keep their face, pictures and texture,
+   * so an edit costs one card and not all of them.
+   */
   constructor(
     private readonly spec: DeckSpec,
     maxAniso: number,
+    previous?: DeckScene,
   ) {
     const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
     this.scene.background = new THREE.Color(bg);
@@ -124,14 +140,26 @@ export class DeckScene {
     this.type = typeface(spec.fonts);
     this.overlay.type = this.type;
 
-    this.faces = spec.cards.map((c) => {
+    const spare = new Map<string, Face>(previous?.ready ? previous.faces.map((f) => [f.made, f]) : []);
+    this.faces = spec.cards.map((c, i) => {
+      const made = JSON.stringify([fontsSeen, spec.format, spec.fonts, c.type, c.blocks, c.data, c.theme, spec.header.brand, spec.header.footer, c.number?.index ?? i, c.number?.total ?? spec.cards.length]);
+      const same = spare.get(made);
+      if (same) {
+        // one deck cannot show one face twice
+        spare.delete(made);
+        this.lent.add(same);
+        return same;
+      }
       const type = rendererFor(c);
       const data = resolveData(c);
       const { canvas, ctx } = makeFaceCanvas(spec.format);
-      return { type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
+      return { made, type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
     });
 
-    const back = drawBack(spec.back, maxAniso, spec.format);
+    const backMade = JSON.stringify([spec.back, spec.format]);
+    if (previous?.back.made === backMade) this.backLent = previous.back.tex;
+    this.back = { made: backMade, tex: this.backLent ?? drawBack(spec.back, maxAniso, spec.format) };
+    const back = this.back.tex;
     const size = faceSize(spec.format);
     const shape = CARD_SHAPES[spec.format ?? '9:16'];
     this.cards = spec.cards.map((c, i) => {
@@ -207,6 +235,7 @@ export class DeckScene {
     }
     await Promise.all(
       this.faces.map(async (f, i) => {
+        if (this.lent.has(f)) return;
         const theme = this.spec.cards[i].theme;
         f.prepared = f.type.prepare ? await f.type.prepare(f.data, theme) : null;
         f.animations = animationsIn(f.prepared);
@@ -222,6 +251,20 @@ export class DeckScene {
 
   get duration(): number {
     return this.timeline.duration;
+  }
+
+  /** This deck is the one on screen now: what it shared with `previous` is its own to keep. */
+  takeOver(previous: DeckScene | null): void {
+    if (previous) {
+      previous.lent = this.lent;
+      previous.backLent = this.backLent;
+    }
+    this.lent = new Set();
+    this.backLent = null;
+    for (const f of this.faces) {
+      if (f.compare) f.compare.split = null;
+      if (f.video) f.video.onFrame = () => this.onFrame?.();
+    }
   }
 
   /** When each part of the video is complete, for still pictures. */
@@ -254,14 +297,20 @@ export class DeckScene {
 
   /** Frees GPU resources; the scene cannot be used afterwards. */
   dispose(): void {
+    // what another deck shows stays
+    const keep = new Set<THREE.Texture>([...this.lent].map((f) => f.tex));
+    if (this.backLent) keep.add(this.backLent);
+    const free = (t: THREE.Texture): void => {
+      if (!keep.has(t)) t.dispose();
+    };
     this.scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
-        for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+        for (const v of Object.values(m)) if (v instanceof THREE.Texture) free(v);
         if (m instanceof THREE.ShaderMaterial) {
-          for (const u of Object.values(m.uniforms)) if (u.value instanceof THREE.Texture) u.value.dispose();
+          for (const u of Object.values(m.uniforms)) if (u.value instanceof THREE.Texture) free(u.value);
         }
         m.dispose();
       }
@@ -270,6 +319,7 @@ export class DeckScene {
       if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
     });
     for (const f of this.faces) {
+      if (this.lent.has(f)) continue;
       f.tex.dispose();
       f.video?.stop();
     }
@@ -392,11 +442,13 @@ export class DeckScene {
       const c = f.compare;
       const held = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
       f.type.draw({ ...this.faceContext(i, ctx), ...held, clock }, f.data, f.prepared, at);
+      const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
       // same. Those are told apart, so the texture and the frame are not sent again.
       const arriving = !f.animations.length && at < f.duration;
-      const pixels = arriving || f.pixels ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
+      // (a first drawing has nothing to be compared with, and reading it back is slow)
+      const pixels = !first && (arriving || f.pixels) ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
       if (!pixels || !f.pixels || !samePixels(pixels, f.pixels)) {
         f.version++;
         f.tex.needsUpdate = true;

@@ -60,6 +60,7 @@ export class Preview {
   private shown = ''; // what is on the canvas, to leave it alone while playing through a still moment
   private last = performance.now();
   private gen = 0;
+  private retired: DeckScene | null = null;
   private built = 0; // counts the decks shown, so the UI can tell a new one
   private busy = false; // exporting: the preview loop must not touch the canvas
   private raf = 0;
@@ -143,7 +144,7 @@ export class Preview {
   async setDeck(spec: DeckSpec): Promise<void> {
     await this.idle;
     const my = ++this.gen;
-    const next = new DeckScene(spec, this.renderer.capabilities.getMaxAnisotropy());
+    const next = new DeckScene(spec, this.renderer.capabilities.getMaxAnisotropy(), this.deck ?? undefined);
     try {
       await next.prepare();
     } catch (err) {
@@ -155,11 +156,14 @@ export class Preview {
       return;
     }
     const prev = this.deck;
+    next.takeOver(prev);
     this.deck = next;
     this.built++;
     next.onFrame = () => (this.dirty = true);
     this.applySize();
-    prev?.dispose();
+    // freed after the new one has drawn, so that the shaders they have in common stay compiled
+    this.retire();
+    this.retired = prev;
     this.t = Math.min(this.t, next.duration);
     this.dirty = true;
     this.notify();
@@ -168,6 +172,7 @@ export class Preview {
   /** Drops the current deck (the project has no cards) and blanks the canvas. */
   clear(): void {
     this.gen++;
+    this.retire();
     this.deck?.dispose();
     this.deck = null;
     this.t = 0;
@@ -256,6 +261,7 @@ export class Preview {
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.resizeObs?.disconnect();
+    this.retire();
     this.deck?.dispose();
     this.renderer.dispose();
   }
@@ -313,6 +319,11 @@ export class Preview {
     return d ? { count: d.cardCount, typeOf: (i) => d.typeOf(i) } : null;
   }
 
+  private retire(): void {
+    this.retired?.dispose();
+    this.retired = null;
+  }
+
   private tick(now: number): void {
     if (this.busy) return;
     this.deck?.syncVideo(this.t, this.playing);
@@ -336,6 +347,7 @@ export class Preview {
       this.renderAt(this.t);
       this.shown = this.deck.signature(this.t);
       this.dirty = false;
+      this.retire();
     }
   }
 

@@ -105,32 +105,41 @@ export function capacity(project: Project, card: ProjectCard, key: string, epoch
     known.set(at, length);
     done(length);
   };
+  // one layout at a time: a long text takes a while to lay out, and typing must not wait for many
   /** The longest start of `chars` that is not cut, when the whole of it is. */
-  const whole = (fc: FaceContext, chars: string[], from: number): number => {
+  function* whole(fc: FaceContext, chars: string[], from: number): Generator<void, number> {
     let low = from;
     let high = chars.length;
     while (low + 1 < high) {
       const mid = (low + high) >> 1;
       if (isCut(fc, card, { ...data, [key]: chars.slice(0, mid).join('') }, key)) high = mid;
       else low = mid;
+      yield;
     }
     return low;
-  };
-  const slice = (): void => {
-    const fc = faceFor(project, card);
-    if (isCut(fc, card, data, key)) return finish(whole(fc, typed, 0));
-    const until = performance.now() + SLICE;
-    while (answers.length < GUESSES && performance.now() < until) {
+  }
+  function* measure(): Generator<void, number> {
+    let fc = faceFor(project, card);
+    if (isCut(fc, card, data, key)) return yield* whole(fc, typed, 0);
+    while (answers.length < GUESSES) {
+      yield;
+      // the context is shared with the other counters, so it is set up again after a pause
+      fc = faceFor(project, card);
       const words = Array.from({ length: MOST_WORDS }, () => WORDS[Math.floor(random() * WORDS.length)]).join(' ');
       const more = typed.length ? [...typed, ' ', ...words] : [...words.replace(/^./, (c) => c.toUpperCase())];
-      answers.push(isCut(fc, card, { ...data, [key]: more.join('') }, key) ? whole(fc, more, typed.length) : more.length);
-    }
-    if (answers.length < GUESSES) {
-      timer = window.setTimeout(slice, 0);
-      return;
+      answers.push(isCut(fc, card, { ...data, [key]: more.join('') }, key) ? yield* whole(fc, more, typed.length) : more.length);
     }
     const middle = answers.sort((a, b) => a - b)[GUESSES >> 1];
-    finish(Math.max(typed.length, Math.round(middle / 5) * 5));
+    return Math.max(typed.length, Math.round(middle / 5) * 5);
+  }
+  const work = measure();
+  const slice = (): void => {
+    const until = performance.now() + SLICE;
+    do {
+      const step = work.next();
+      if (step.done) return finish(step.value);
+    } while (performance.now() < until);
+    timer = window.setTimeout(slice, 0);
   };
   timer = window.setTimeout(slice, 0);
   return () => window.clearTimeout(timer);

@@ -41,6 +41,7 @@ interface Status {
 
 /** How long after the last change a saved project writes itself. */
 const AUTOSAVE_MS = 1200;
+const REBUILD_MS = 120;
 const hasApi = typeof window.api !== 'undefined';
 /** Seconds, or minutes once the video is long. */
 const fmtTime = (t: number, of: number): string => (of >= 60 ? clockText(Math.floor(t)) : `${t.toFixed(2)} s`);
@@ -132,7 +133,9 @@ export function App(): React.JSX.Element {
 
   // on the export screen the player shows the video as it will be written, loop and all
   const previewLoop = tab === 'export' && choice.as === 'mp4' && choice.loopMp4;
-  // Rebuild the 3D deck shortly after the project stops changing.
+  // Rebuild the 3D deck as the project changes, typing included: at once after a quiet moment, and
+  // no more often than every REBUILD_MS while changes keep coming.
+  const rebuilt = useRef(0);
   useEffect(() => {
     if (!preview) return;
     if (shownCards(project).length === 0) {
@@ -140,6 +143,7 @@ export function App(): React.JSX.Element {
       return;
     }
     const handle = window.setTimeout(() => {
+      rebuilt.current = performance.now();
       preview
         .setDeck({ ...toDeckSpec(project, (a) => assets.urlOf(a)), loop: previewLoop })
         .then(() => {
@@ -147,7 +151,7 @@ export function App(): React.JSX.Element {
           setStatus((s) => (s?.kind === 'error' ? null : s));
         })
         .catch((err: unknown) => say(`Preview: ${why(err)}`, 'error'));
-    }, 140);
+    }, Math.max(0, rebuilt.current + REBUILD_MS - performance.now()));
     return () => window.clearTimeout(handle);
   }, [preview, project, assets, say, showFocusedCard, previewLoop]);
 
