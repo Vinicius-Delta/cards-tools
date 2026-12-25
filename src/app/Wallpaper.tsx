@@ -84,7 +84,7 @@ export function WallpaperSection({ project, edit }: { project: Project; edit: Ed
   const cards = shownCards(project).length;
 
   return (
-    <div className="wallpaper">
+    <section className="block wallpaper">
       <h4 className="sec">
         Background <small>Optional</small>
       </h4>
@@ -151,6 +151,6 @@ export function WallpaperSection({ project, edit }: { project: Project; edit: Ed
           }}
         />
       ) : null}
-    </div>
+    </section>
   );
 }

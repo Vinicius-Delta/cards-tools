@@ -129,3 +129,16 @@ export interface TimelineSpec {
   outro: DeckSpec['outro'];
   loop?: boolean;
 }
+
+/** A rectangle, in the units of whatever it was measured in. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Where one of the deck's header or footer words is in a picture, as fractions of its width and height. */
+export interface ChromeSpot extends Box {
+  key: 'brand' | 'suffix' | 'footer';
+}

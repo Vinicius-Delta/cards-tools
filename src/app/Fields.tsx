@@ -300,10 +300,31 @@ function Input({ field, value, onChange, label }: { field: Field; value: unknown
  * A one-line value in a box that grows by a line when the text does not fit, so none of it is
  * hidden. It stays one line of text: Enter does nothing and pasted line breaks become spaces.
  */
-export function LineInput({ value, onChange, label, className, placeholder }: { value: string; onChange: (v: string) => void; label?: string; className?: string; placeholder?: string }): React.JSX.Element {
+export function LineInput({
+  value,
+  onChange,
+  label,
+  className,
+  placeholder,
+  name,
+  onFocus,
+  onBlur,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  className?: string;
+  placeholder?: string;
+  name?: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
+}): React.JSX.Element {
   return (
     <textarea
       rows={1}
+      name={name}
+      onFocus={onFocus}
+      onBlur={onBlur}
       placeholder={placeholder}
       className={`line ${className ?? ''}`}
       aria-label={label}

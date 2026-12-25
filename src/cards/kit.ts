@@ -1,6 +1,6 @@
 import { clamp01, easeInOutCubic, easeOutCubic } from '../engine/ease';
 import { wrapLines } from '../engine/overlay';
-import type { FaceTheme } from '../engine/types';
+import type { Box, FaceTheme } from '../engine/types';
 import type { FaceContext } from './types';
 
 export const FACE_W = 1200;
@@ -83,6 +83,10 @@ export function drawBase(fc: FaceContext, opts: { gradient?: boolean; footer?: b
   drawChrome(fc, 1, opts.footer !== false);
 }
 
+/** Where each face's footer was last drawn, in face pixels, for whoever points at it. */
+const footers = new WeakMap<object, Box>();
+export const footerOn = (canvas: HTMLCanvasElement): Box | null => footers.get(canvas) ?? null;
+
 export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   const { ctx, w, h, theme } = fc;
   ctx.save();
@@ -100,7 +104,11 @@ export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   if (footer) {
     ctx.textAlign = 'left';
     ctx.font = fc.type.body(500, 28);
-    ctx.fillText(ellipsize(ctx, [fc.brand, fc.footer.trim()].filter(Boolean).join(' · '), w - PAD * 2), PAD, h - 70);
+    const words = ellipsize(ctx, [fc.brand, fc.footer.trim()].filter(Boolean).join(' · '), w - PAD * 2);
+    ctx.fillText(words, PAD, h - 70);
+    const m = ctx.measureText(words);
+    if (words) footers.set(ctx.canvas, { x: PAD, y: h - 70 - m.fontBoundingBoxAscent, w: m.width, h: m.fontBoundingBoxAscent + m.fontBoundingBoxDescent });
+    else footers.delete(ctx.canvas);
   }
   ctx.restore();
 }

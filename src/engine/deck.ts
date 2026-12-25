@@ -3,6 +3,7 @@ import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
 import { animationsIn, frameOf, loadPicture, type Animation } from '../cards/picture';
 import { framingOf } from '../cards/framing';
 import { Video } from '../cards/video';
+import { footerOn } from '../cards/kit';
 import { assetOfUrl, fitOf } from '../project/media';
 import { Cinema, type Box, type Veil } from './cinema';
 import type { CardType, FaceContext } from '../cards/types';
@@ -14,7 +15,7 @@ import { typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
 import type { Pose } from './pose';
-import type { DeckSpec, ShellColors } from './types';
+import type { ChromeSpot, DeckSpec, ShellColors } from './types';
 import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
 
 const DEFAULT_BG = '#e7e4df';
@@ -511,6 +512,46 @@ export class DeckScene {
     this.camera.aspect = aspect;
     this.camera.position.copy(at);
     this.camera.updateProjectionMatrix();
+  }
+
+  // ---- the header and footer, for whoever points at them ----------------------------------------
+  /**
+   * Where the header's parts and each footer in sight are in the picture `render` drew at `t`, as
+   * fractions of it. The footer nearest to the viewer comes first among the footers.
+   */
+  chromeAt(t: number): ChromeSpot[] {
+    // a video that has the screen hides everything else
+    if (this.timeline.videos.some((s) => s && t > s.grow && t < s.back)) return [];
+    const size = faceSize(this.spec.format);
+    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    const footers: (ChromeSpot & { far: number })[] = [];
+    this.cards.forEach((card, i) => {
+      const box = footerOn(this.faces[i].canvas);
+      if (!box || !card.group.visible) return;
+      card.face.updateWorldMatrix(true, false);
+      const corners = [0, 1, 2, 3].map((c) => {
+        const fx = box.x + (c % 2) * box.w;
+        const fy = box.y + (c >> 1) * box.h;
+        return new THREE.Vector3((fx / size.w - 0.5) * shape.w, (0.5 - fy / size.h) * shape.h, 0).applyMatrix4(card.face.matrixWorld).project(this.camera);
+      });
+      const xs = corners.map((p) => (p.x + 1) / 2);
+      const ys = corners.map((p) => (1 - p.y) / 2);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      const w = Math.max(...xs) - x;
+      const h = Math.max(...ys) - y;
+      const mid = [x + w / 2, y + h / 2] as const;
+      if (mid[0] < 0 || mid[0] > 1 || mid[1] < 0 || mid[1] > 1) return;
+      // seen from the front, with no other card over it
+      const at = this.pointOnFace(i, ...mid);
+      const over = at && this.cards.some((_, j) => {
+        const o = j === i ? null : this.pointOnFace(j, ...mid);
+        return !!o && o.fx >= 0 && o.fx <= size.w && o.fy >= 0 && o.fy <= size.h && o.far < at.far - 0.001;
+      });
+      if (at && !over) footers.push({ key: 'footer', x, y, w, h, far: at.far });
+    });
+    footers.sort((a, b) => a.far - b.far);
+    return [...this.overlay.headerSpots(this.timeline.shell(t)), ...footers.map(({ far: _far, ...spot }) => spot)];
   }
 
   // ---- before and after: the viewer takes the divider -------------------------------------------

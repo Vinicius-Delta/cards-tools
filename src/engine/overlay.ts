@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { typeface, type Typeface } from './fonts';
 import { CARD_SHAPES } from './layout';
 import type { ShellState } from './timeline';
-import type { ShellColors } from './types';
+import type { ChromeSpot, ShellColors } from './types';
 
 
 export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -155,6 +155,59 @@ export class Overlay {
     ctx.textAlign = 'center';
   }
 
+  /**
+   * Header: bold brand + regular grey suffix, centered. In a wide video it moves to the column on
+   * the left while the cards show, on two lines if one does not fit there.
+   */
+  private header(s: ShellState): { px: number; alpha: number; lead: { text: string; x: number; y: number }; suffix: { text: string; x: number; y: number } } {
+    const { ctx, type } = this;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const u = Math.min(W, H) / 1080;
+    const column = W > H ? columnOf(W, H, u) : null;
+    const side = column ? s.side : 0;
+    // with one of the two left empty, the other sits alone in the middle
+    const brand = s.header.brand.trim();
+    const suffix = s.header.suffix.trim();
+    const lead = brand && suffix ? brand + ' ' : brand;
+    const full = 46 * u;
+    ctx.font = type.title(700, full);
+    const leadW = ctx.measureText(lead).width;
+    const brandW = ctx.measureText(brand).width;
+    ctx.font = type.body(400, full);
+    const sufW = ctx.measureText(suffix).width;
+    const two = !!column && !!brand && !!suffix && leadW + sufW > column.w;
+    const fit = column ? Math.min(1, column.w / Math.max(1, two ? Math.max(brandW, sufW) : leadW + sufW)) : 1;
+    const mix = (a: number, b: number): number => a + (b - a) * side;
+    const px = mix(full, full * fit);
+    const k0 = px / full;
+    const x0 = W / 2 - (leadW + sufW) / 2;
+    const y0 = 0.058 * H;
+    const left = column?.x ?? 0;
+    const top = 0.13 * H;
+    return {
+      px,
+      alpha: column ? s.headerAlpha : 1,
+      lead: { text: lead, x: mix(x0, left), y: mix(y0, top) },
+      suffix: { text: suffix, x: mix(x0 + leadW, two ? left : left + leadW * k0), y: mix(y0, two ? top + px * 1.15 : top) },
+    };
+  }
+
+  /** Where the header's two parts are in the picture of `s`, as fractions of it. */
+  headerSpots(s: ShellState): ChromeSpot[] {
+    const { ctx, type } = this;
+    const head = this.header(s);
+    if (head.alpha < 0.3) return [];
+    const { width: W, height: H } = this.canvas;
+    const spot = (key: 'brand' | 'suffix', part: { text: string; x: number; y: number }, font: string): ChromeSpot[] => {
+      ctx.font = font;
+      const words = part.text.trim();
+      if (!words) return [];
+      return [{ key, x: part.x / W, y: (part.y - head.px * 0.82) / H, w: ctx.measureText(words).width / W, h: (head.px * 1.08) / H }];
+    };
+    return [...spot('brand', head.lead, type.title(700, head.px)), ...spot('suffix', head.suffix, type.body(400, head.px))];
+  }
+
   draw(s: ShellState): void {
     const { ctx, colors: col, type } = this;
     const k = type.k; // text size for headlines and captions; the header stays put
@@ -165,42 +218,19 @@ export class Overlay {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
-    // Header: bold brand + regular grey suffix, centered. In a wide video it moves to the column on
-    // the left while the cards show, on two lines if one does not fit there.
     const land = W > H;
     const column = land ? columnOf(W, H, u) : null;
-    {
-      const side = column ? s.side : 0;
-      // with one of the two left empty, the other sits alone in the middle
-      const brand = s.header.brand.trim();
-      const suffix = s.header.suffix.trim();
-      const lead = brand && suffix ? brand + ' ' : brand;
-      const full = 46 * u;
-      ctx.font = type.title(700, full);
-      const leadW = ctx.measureText(lead).width;
-      const brandW = ctx.measureText(brand).width;
-      ctx.font = type.body(400, full);
-      const sufW = ctx.measureText(suffix).width;
-      const two = !!column && !!brand && !!suffix && leadW + sufW > column.w;
-      const fit = column ? Math.min(1, column.w / Math.max(1, two ? Math.max(brandW, sufW) : leadW + sufW)) : 1;
-      const mix = (a: number, b: number): number => a + (b - a) * side;
-      const px = mix(full, full * fit);
-      const k0 = px / full;
-      const x0 = W / 2 - (leadW + sufW) / 2;
-      const y0 = 0.058 * H;
-      const left = column?.x ?? 0;
-      const top = 0.13 * H;
-      ctx.textAlign = 'left';
-      ctx.globalAlpha = column ? s.headerAlpha : 1;
-      ctx.fillStyle = col.strong;
-      ctx.font = type.title(700, px);
-      ctx.fillText(lead, mix(x0, left), mix(y0, top));
-      ctx.fillStyle = col.muted;
-      ctx.font = type.body(400, px);
-      ctx.fillText(suffix, mix(x0 + leadW, two ? left : left + leadW * k0), mix(y0, two ? top + px * 1.15 : top));
-      ctx.textAlign = 'center';
-      ctx.globalAlpha = 1;
-    }
+    const head = this.header(s);
+    ctx.textAlign = 'left';
+    ctx.globalAlpha = head.alpha;
+    ctx.fillStyle = col.strong;
+    ctx.font = type.title(700, head.px);
+    ctx.fillText(head.lead.text, head.lead.x, head.lead.y);
+    ctx.fillStyle = col.muted;
+    ctx.font = type.body(400, head.px);
+    ctx.fillText(head.suffix.text, head.suffix.x, head.suffix.y);
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = 1;
 
     const maxW = Math.min(0.86 * W, 980 * u);
 

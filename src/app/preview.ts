@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CARD_RADIUS, CARD_SHAPES } from '../engine/layout';
 import { DeckScene } from '../engine/deck';
-import { FORMAT_SIZE, type DeckSpec, type Format } from '../engine/types';
+import { FORMAT_SIZE, type ChromeSpot, type DeckSpec, type Format } from '../engine/types';
 import type { ExportOptions, ExportResult } from '../renderer/api';
 
 export type PngKind = 'frame' | 'card';
@@ -291,6 +291,11 @@ export class Preview {
   /** Draws the scene at time `t` (the single path used by preview, stills and export). */
   renderAt(t: number): void {
     this.deck?.render(this.renderer, t);
+  }
+
+  /** Where the header and footer are in the picture on screen, as fractions of it. */
+  chromeAt(): ChromeSpot[] {
+    return this.busy ? [] : (this.deck?.chromeAt(this.t) ?? []);
   }
 
   /** Face canvas of card i at local time `lt` (for review stills). */

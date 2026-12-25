@@ -27,6 +27,8 @@ import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
 import { useHistory } from './history';
 import { useThemes } from './useThemes';
+import type { ChromeKey } from './limits';
+import { PreviewChrome } from './PreviewChrome';
 
 interface Status {
   text: string;
@@ -66,6 +68,10 @@ export function App(): React.JSX.Element {
     const timer = window.setTimeout(() => setDeleted(null), TOAST_MS);
     return () => window.clearTimeout(timer);
   }, [deleted]);
+  /** The header or footer field being typed in, and one the preview asked for. */
+  const [chromeEditing, setChromeEditing] = useState<ChromeKey | null>(null);
+  const [chromeWanted, setChromeWanted] = useState<{ key: ChromeKey; all?: boolean } | null>(null);
+  const gotChrome = useCallback(() => setChromeWanted(null), []);
   /** The export that just finished, with where it went. */
   const [done, setDone] = useState<{ text: string; path: string } | null>(null);
   /** Cancels the running video or GIF export. */
@@ -178,6 +184,20 @@ export function App(): React.JSX.Element {
     },
     [preview, showFocusedCard],
   );
+
+  // the footer is on the cards: with none in sight, typing in it shows one
+  useEffect(() => {
+    if (chromeEditing !== 'footer' || !preview) return;
+    const frame = requestAnimationFrame(() => {
+      if (preview.chromeAt().some((s) => s.key === 'footer')) return;
+      const card = selection.kind === 'card' ? project.cards.find((c) => c.id === selection.id && !c.hidden) : undefined;
+      const id = (card ?? shownCards(project)[0])?.id;
+      if (id) select({ kind: 'card', id });
+    });
+    return () => cancelAnimationFrame(frame);
+    // on coming into the field only: what is typed there does not move the video
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chromeEditing, preview]);
 
   /** Puts `card` in the deck, after `afterId` or by the selection, and picks it. */
   const insertCard = (card: ProjectCard, afterId?: string): void => {
@@ -521,9 +541,8 @@ export function App(): React.JSX.Element {
   /** Goes to where an example text is typed. */
   const fixExample = (where: Example['where']): void => {
     if (where !== 'brand') return select(where);
-    setTab('content');
-    // the left panel is back on screen after the next paint
-    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('[aria-label="Header name"]')?.select(), 50);
+    setTab('design');
+    setChromeWanted({ key: 'brand', all: true });
   };
 
   const onExport = (): void => {
@@ -726,6 +745,18 @@ export function App(): React.JSX.Element {
         <main className="center" inert={!!exporting}>
           <div className="stage" ref={stageRef} hidden={ownView || gridOn}>
             <canvas ref={canvasRef} />
+            {preview && canvasRef.current ? (
+              <PreviewChrome
+                preview={preview}
+                canvas={canvasRef.current}
+                editing={chromeEditing}
+                off={!!hiddenStill || !!exporting || ownView || gridOn || project.cards.length === 0}
+                onPick={(key) => {
+                  setTab('design');
+                  setChromeWanted({ key });
+                }}
+              />
+            ) : null}
             {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
             {hiddenStill ? <HiddenStill project={project} position={selectedIndex} /> : null}
             {!hiddenStill && project.cards.length > 0 && videoCards.length === 0 ? (
@@ -785,7 +816,9 @@ export function App(): React.JSX.Element {
               preview={preview}
             />
           ) : null}
-          {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} library={library} /> : null}
+          {tab === 'design' ? (
+            <Design project={project} card={selectedCard} edit={edit} library={library} header={{ wanted: chromeWanted, onWanted: gotChrome, onEditing: setChromeEditing }} />
+          ) : null}
           {tab === 'export' && preview ? (
             <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
           ) : null}

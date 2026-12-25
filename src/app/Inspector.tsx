@@ -13,6 +13,7 @@ import { cardSurface, ImageEditor, type Target } from './ImageEditor';
 import type { ThemeLibrary } from './useThemes';
 import { WallpaperSection } from './Wallpaper';
 import { FontPicker } from './FontPicker';
+import { HeaderFooter } from './HeaderFooter';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
@@ -292,7 +293,24 @@ const FORMATS: { id: Format; use: string }[] = [
   { id: '16:9', use: 'Slides' },
 ];
 
-/** Video format, as two buttons in the shape of the video. In Design and at the top of Export. */
+/** Video format on one line, for Design. */
+function FormatRow({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
+  return (
+    <div className="row formatrow">
+      <span>Format</span>
+      <div className="seg" role="group" aria-label="Format">
+        {FORMATS.map((f) => (
+          <button key={f.id} type="button" title={f.use} aria-pressed={project.format === f.id} onClick={() => edit((d) => (d.format = f.id))}>
+            <i className={f.id === '9:16' ? 'tall' : 'wide'} aria-hidden="true" />
+            {f.id}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Video format, as two buttons in the shape of the video. At the top of Export. */
 export function FormatPicker({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
   return (
     <div className="formats">
@@ -310,14 +328,29 @@ export function FormatPicker({ project, edit }: { project: Project; edit: Edit }
   );
 }
 
-export function Design({ project, card, edit, library }: { project: Project; card: ProjectCard | null; edit: Edit; library: ThemeLibrary }): React.JSX.Element {
+export function Design({
+  project,
+  card,
+  edit,
+  library,
+  header,
+}: {
+  project: Project;
+  card: ProjectCard | null;
+  edit: Edit;
+  library: ThemeLibrary;
+  header: Omit<React.ComponentProps<typeof HeaderFooter>, 'project' | 'edit'>;
+}): React.JSX.Element {
   return (
-    <div className="inspector-body">
-      <FormatPicker project={project} edit={edit} />
-      <h4 className="sec">Theme</h4>
-      <ThemePicker project={project} edit={edit} library={library} />
-      <h4 className="sec">Colors</h4>
-      <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
+    <div className="inspector-body design">
+      <FormatRow project={project} edit={edit} />
+      <HeaderFooter project={project} edit={edit} {...header} />
+      <Section title="Theme">
+        <ThemePicker project={project} edit={edit} library={library} />
+      </Section>
+      <Section title="Colors">
+        <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
+      </Section>
       <WallpaperSection project={project} edit={edit} />
       <Section title="Fonts">
         <FontPicker fonts={project.fonts} onChange={(fonts) => edit((d) => (d.fonts = fonts))} />
