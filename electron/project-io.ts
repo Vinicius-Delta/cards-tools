@@ -49,7 +49,7 @@ function keepOldVersion(dir: string, next: string): void {
 }
 
 /** Writes new assets first, then project.json (so a failure never leaves a json pointing at nothing). */
-export function writeProject(dir: string, json: string, assets: Record<string, Uint8Array>): void {
+export function writeProject(dir: string, json: string, assets: Record<string, Uint8Array>, tmp = path.join(dir, 'project.json.tmp')): void {
   for (const name of Object.keys(assets)) if (!ASSET_RE.test(name)) throw new Error(`Bad asset name: ${name}`);
   JSON.parse(json); // refuse to write something that is not JSON
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
@@ -57,7 +57,6 @@ export function writeProject(dir: string, json: string, assets: Record<string, U
     fs.writeFileSync(path.join(dir, name), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   }
   keepOldVersion(dir, json);
-  const tmp = path.join(dir, 'project.json.tmp');
   fs.writeFileSync(tmp, json);
   fs.renameSync(tmp, path.join(dir, 'project.json'));
 }

@@ -29,6 +29,8 @@ import { useHistory } from './history';
 import { useThemes } from './useThemes';
 import type { ChromeKey } from './limits';
 import { PreviewChrome } from './PreviewChrome';
+import { AgentBar } from './AgentBar';
+import { useAgent } from './useAgent';
 
 interface Status {
   text: string;
@@ -165,7 +167,14 @@ export function App(): React.JSX.Element {
   }, [preview]);
 
   // ---- project actions ------------------------------------------------------------------------
-  const edit = hist.edit;
+  /** True while an agent has its turn: nothing on screen changes the project. */
+  const lockedRef = useRef(false);
+  const edit = useCallback(
+    (produce: (draft: Project) => void, coalesceKey?: string): void => {
+      if (!lockedRef.current) hist.edit(produce, coalesceKey);
+    },
+    [hist.edit],
+  );
 
   const select = useCallback(
     (s: Selection) => {
@@ -238,7 +247,7 @@ export function App(): React.JSX.Element {
     const fn = (e: ClipboardEvent): void => {
       // a paste into a text box is that box's, and nothing opens over another dialog or popover
       if (e.target instanceof HTMLElement && e.target.closest('textarea, input:not([type=range], [type=checkbox], [type=radio]), [contenteditable]')) return;
-      if (document.querySelector('.modal, .pop, .gallery, .cardmenu')) return;
+      if (lockedRef.current || document.querySelector('.modal, .pop, .gallery, .cardmenu')) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
       // a copied card leaves its name on the clipboard: anything else copied since is text for new cards
       if (clipRef.current && (!text.trim() || text === clipRef.current.marker)) {
@@ -538,6 +547,51 @@ export function App(): React.JSX.Element {
     }
   };
 
+  const agent = useAgent({
+    dir,
+    current: () => projectRef.current,
+    save: async () => !dirtyRef.current || saveProject(false, true),
+    reload: async () => {
+      if (!dir) return null;
+      try {
+        const r = await window.api.reloadProject(dir);
+        const p = parseProject(JSON.parse(r.json));
+        // pictures already here stay: undoing may want them back
+        for (const [name, bytes] of Object.entries(r.assets)) if (!assets.has(name)) assets.load(name, bytes);
+        assets.loadVideos(r.media);
+        hist.outside(p);
+        setSaved(p);
+        projectRef.current = p;
+        return p;
+      } catch (err) {
+        say(`Could not read the project again: ${why(err)}`, 'error');
+        return null;
+      }
+    },
+    settle: hist.settle,
+  });
+  const locked = agent.locked;
+  lockedRef.current = locked;
+  // what was open to change the project closes; the export screen is left
+  useEffect(() => {
+    if (!locked) return;
+    setMenu(null);
+    setPaste(null);
+    setFromImages(false);
+    setPending(null);
+    setTab((t) => (t === 'export' ? 'content' : t));
+  }, [locked]);
+
+  /** Puts the project back as it was before the agent's turn. */
+  const undoAgent = (): void => {
+    const was = agent.undoAll();
+    if (!was) return;
+    edit((d) => {
+      for (const key of Object.keys(d)) delete (d as unknown as Record<string, unknown>)[key];
+      Object.assign(d, structuredClone(was));
+    });
+  };
+
   /** Goes to where an example text is typed. */
   const fixExample = (where: Example['where']): void => {
     if (where !== 'brand') return select(where);
@@ -640,6 +694,11 @@ export function App(): React.JSX.Element {
     }
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    // while an agent edits: look, play and open, nothing that writes or changes
+    if (locked && mod && ['s', 'z', 'y', 'd', 'x', 'v'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      return;
+    }
     const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
     if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
@@ -654,7 +713,7 @@ export function App(): React.JSX.Element {
     } else if (mod && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       hist.redo();
-    } else if (!typing && !onExportScreen && selectedIndex >= 0 && !document.querySelector('.modal, .pop, .gallery, .cardmenu') && cardShortcut(e, project.cards[selectedIndex].id)) {
+    } else if (!typing && !onExportScreen && selectedIndex >= 0 && !locked && !document.querySelector('.modal, .pop, .gallery, .cardmenu') && cardShortcut(e, project.cards[selectedIndex].id)) {
       e.preventDefault();
     } else if (e.key === 'Escape' && gridOn && !typing) {
       setGrid(false);
@@ -696,10 +755,10 @@ export function App(): React.JSX.Element {
 
   return (
     <FieldContext.Provider value={fieldCtx}>
-      <div className={onExportScreen ? 'app exporting-view' : gridOn ? 'app grid-view' : 'app'}>
+      <div className={`${onExportScreen ? 'app exporting-view' : gridOn ? 'app grid-view' : 'app'}${locked ? ' agent-editing' : ''}`}>
         <header className="topbar" inert={!!exporting}>
           <div className="lead">
-            <div className="title">
+            <div className="title" inert={locked}>
               <b>cards</b>
               <span className="sep" aria-hidden="true">
                 ·
@@ -712,19 +771,19 @@ export function App(): React.JSX.Element {
               <button onClick={() => void openProject()} disabled={!hasApi} title={hasApi ? 'Open a project (Ctrl+O)' : 'Needs the desktop app'}>
                 Open…
               </button>
-              <button onClick={() => void saveProject(false)} disabled={!hasApi} title={hasApi ? 'Save (Ctrl+S)' : 'Needs the desktop app'}>
+              <button onClick={() => void saveProject(false)} disabled={!hasApi || locked} title={hasApi ? 'Save (Ctrl+S)' : 'Needs the desktop app'}>
                 Save
               </button>
-              <button onClick={() => void saveProject(true)} disabled={!hasApi} title="Save as a new file (Ctrl+Shift+S)">
+              <button onClick={() => void saveProject(true)} disabled={!hasApi || locked} title="Save as a new file (Ctrl+Shift+S)">
                 Save as…
               </button>
             </div>
           </div>
           <div className="history">
-            <button className="icon" onClick={hist.undo} disabled={!hist.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+            <button className="icon" onClick={hist.undo} disabled={!hist.canUndo || locked} title="Undo (Ctrl+Z)" aria-label="Undo">
               <UndoIcon />
             </button>
-            <button className="icon" onClick={hist.redo} disabled={!hist.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+            <button className="icon" onClick={hist.redo} disabled={!hist.canRedo || locked} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
               <RedoIcon />
             </button>
           </div>
@@ -732,14 +791,14 @@ export function App(): React.JSX.Element {
             <div className={`status ${status?.kind ?? ''}`} title={status?.text}>
               {status?.text ?? (dir ? dir : 'Unsaved project')}
             </div>
-            <button className="primary" onClick={() => setTab('export')} title="Export options">
+            <button className="primary" onClick={() => setTab('export')} title="Export options" disabled={locked}>
               Export
             </button>
           </div>
         </header>
 
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onMenu={setMenu} />
+          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
         </aside>
 
         <main className="center" inert={!!exporting}>
@@ -750,7 +809,7 @@ export function App(): React.JSX.Element {
                 preview={preview}
                 canvas={canvasRef.current}
                 editing={chromeEditing}
-                off={!!hiddenStill || !!exporting || ownView || gridOn || project.cards.length === 0}
+                off={locked || !!hiddenStill || !!exporting || ownView || gridOn || project.cards.length === 0}
                 onPick={(key) => {
                   setTab('design');
                   setChromeWanted({ key });
@@ -771,7 +830,8 @@ export function App(): React.JSX.Element {
               selection={shown}
               edit={edit}
               onSelect={select}
-              onMenu={setMenu}
+              onMenu={(at) => !locked && setMenu(at)}
+              locked={locked}
               onOpen={(s) => {
                 setGrid(false);
                 select(s);
@@ -801,7 +861,8 @@ export function App(): React.JSX.Element {
         </main>
 
         <aside className="right" inert={!!exporting}>
-          <Tabs tab={tab} onTab={setTab} />
+          <Tabs tab={tab} onTab={setTab} off={locked ? 'export' : undefined} />
+          <div className="panelbody" inert={locked}>
           {tab === 'content' && shown.kind !== 'card' ? <EndContent project={project} edit={edit} end={shown.kind} /> : null}
           {tab === 'content' && selectedCard ? (
             <CardContent
@@ -822,6 +883,7 @@ export function App(): React.JSX.Element {
           {tab === 'export' && preview ? (
             <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
           ) : null}
+          </div>
         </aside>
 
         {menu ? (
@@ -844,6 +906,7 @@ export function App(): React.JSX.Element {
           />
         ) : null}
         <div className="toasts">
+          <AgentBar state={agent.state} project={project} onTake={agent.take} onResume={agent.resume} onUndo={undoAgent} onDismiss={agent.dismiss} />
           {done ? (
             <div className="toast" role="status">
               <DoneCheck />

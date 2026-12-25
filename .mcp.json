@@ -3,6 +3,12 @@
     "motion": {
       "type": "http",
       "url": "https://mcp.motion.dev"
+    },
+    "cards": {
+      "command": "node",
+      "args": [
+        "dist-electron/mcp.cjs"
+      ]
     }
   }
 }

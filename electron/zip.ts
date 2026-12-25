@@ -45,8 +45,7 @@ function stamp(d: Date): { time: number; date: number } {
 }
 
 /** Writes the whole archive beside `target` and then puts it in its place, so a failure keeps the old file. */
-export async function writeZip(target: string, sources: ZipSource[]): Promise<void> {
-  const tmp = `${target}.tmp`;
+export async function writeZip(target: string, sources: ZipSource[], tmp = `${target}.tmp`): Promise<void> {
   const { time, date } = stamp(new Date());
   const out = await fs.promises.open(tmp, 'w');
   try {

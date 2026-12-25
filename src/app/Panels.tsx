@@ -30,6 +30,8 @@ export function DeckList({
   onFromText,
   onFromImages,
   onMenu,
+  locked,
+  marked,
 }: {
   project: Project;
   selection: Selection;
@@ -39,12 +41,20 @@ export function DeckList({
   onFromText: () => void;
   onFromImages: () => void;
   onMenu: (at: MenuAt) => void;
+  /** An agent is editing: cards can be picked and looked at, nothing else. */
+  locked?: boolean;
+  /** The card the agent changed last. */
+  marked?: string;
 }): React.JSX.Element {
   const activeRow = useRef<HTMLButtonElement>(null);
   // the selection follows the video while it plays: keep the picked row in view
   useEffect(() => {
     activeRow.current?.scrollIntoView({ block: 'nearest' });
   }, [selection]);
+  const markedRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    markedRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [marked]);
   const { urlOf, videoInfo } = useContext(FieldContext);
   const thumbs = useDeckThumbs(project, urlOf);
   /** The card's type, or for a card that plays a video, that and its length. */
@@ -81,6 +91,7 @@ export function DeckList({
           active={selection.kind === 'intro'}
           onClick={() => onSelect({ kind: 'intro' })}
           onToggle={() => edit((d) => (d.intro.hidden = !d.intro.hidden))}
+          locked={locked}
         />
         {project.cards.map((c, i) => {
           // the same number the card shows in the video; a hidden card has none
@@ -89,10 +100,11 @@ export function DeckList({
           return (
             <div
               key={c.id}
-              className={`cardrow ${c.hidden ? 'off' : ''}`}
+              ref={c.id === marked ? markedRow : undefined}
+              className={`cardrow ${c.hidden ? 'off' : ''} ${c.id === marked ? 'marked' : ''}`}
               data-flip={c.id}
               data-drag={c.id}
-              onPointerDown={startDrag}
+              onPointerDown={locked ? undefined : startDrag}
             >
               <button
                 ref={active ? activeRow : undefined}
@@ -116,6 +128,7 @@ export function DeckList({
               <Eye
                 name={`Card ${i + 1}`}
                 hidden={!!c.hidden}
+                locked={locked}
                 onToggle={() =>
                   edit((d) => {
                     const x = d.cards.find((y) => y.id === c.id);
@@ -134,17 +147,20 @@ export function DeckList({
           active={selection.kind === 'outro'}
           onClick={() => onSelect({ kind: 'outro' })}
           onToggle={() => edit((d) => (d.outro.hidden = !d.outro.hidden))}
+          locked={locked}
         />
       </div>
-      <AddCard project={project} at={addAt} onAdd={addCard} onFromText={onFromText} onFromImages={onFromImages} />
+      <div inert={locked} className="addwrap">
+        <AddCard project={project} at={addAt} onAdd={addCard} onFromText={onFromText} onFromImages={onFromImages} />
+      </div>
     </div>
   );
 }
 
 /** Whether this part is in the video. Always visible, so what is left out can be seen at a glance. */
-function Eye({ name, hidden, onToggle }: { name: string; hidden: boolean; onToggle: () => void }): React.JSX.Element {
+function Eye({ name, hidden, onToggle, locked }: { name: string; hidden: boolean; onToggle: () => void; locked?: boolean }): React.JSX.Element {
   return (
-    <button type="button" className="eye" aria-pressed={!hidden} aria-label={`${name} in video`} title={hidden ? 'Show in video' : 'Hide from video'} onClick={onToggle}>
+    <button type="button" disabled={locked} className="eye" aria-pressed={!hidden} aria-label={`${name} in video`} title={hidden ? 'Show in video' : 'Hide from video'} onClick={onToggle}>
       <EyeIcon off={hidden} />
     </button>
   );
@@ -159,6 +175,7 @@ function BookendItem({
   active,
   onClick,
   onToggle,
+  locked,
 }: {
   label: string;
   text: string;
@@ -167,6 +184,7 @@ function BookendItem({
   active: boolean;
   onClick: () => void;
   onToggle: () => void;
+  locked?: boolean;
 }): React.JSX.Element {
   return (
     <div className={`cardrow ${hidden ? 'off' : ''}`}>
@@ -178,7 +196,7 @@ function BookendItem({
           <small>{hidden ? 'Hidden from the video' : text}</small>
         </span>
       </button>
-      <Eye name={label} hidden={hidden} onToggle={onToggle} />
+      <Eye name={label} hidden={hidden} onToggle={onToggle} locked={locked} />
     </div>
   );
 }

@@ -27,6 +27,14 @@ function fnv(bytes: Uint8Array): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+/** `assets/<base>-<hash>.<ext>` for a picture: the same file gets the same name. */
+export function assetName(fileName: string, bytes: Uint8Array): string {
+  const m = /^(.*?)(?:\.([a-z0-9]+))?$/i.exec(fileName.split(/[\\/]/).pop() ?? 'image');
+  const ext = (m?.[2] ?? 'png').toLowerCase();
+  const base = (m?.[1] ?? 'image').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'image';
+  return `${ASSET_PREFIX}${base}-${fnv(bytes)}.${ext}`;
+}
+
 /**
  * Images belonging to the open project. They live in memory as bytes and are served to the engine as
  * blob: URLs (same origin, so the canvas stays untainted and WebGL can upload it). Written to
@@ -47,10 +55,8 @@ export class AssetStore {
 
   /** Adds raw bytes under `assets/<base>-<hash>.<ext>` and returns that name (same file = same name). */
   add(fileName: string, bytes: Uint8Array, saved = false): string {
-    const m = /^(.*?)(?:\.([a-z0-9]+))?$/i.exec(fileName.split(/[\\/]/).pop() ?? 'image');
-    const ext = (m?.[2] ?? 'png').toLowerCase();
-    const base = (m?.[1] ?? 'image').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'image';
-    const name = `${ASSET_PREFIX}${base}-${fnv(bytes)}.${ext}`;
+    const name = assetName(fileName, bytes);
+    const ext = name.slice(name.lastIndexOf('.') + 1);
     if (!this.items.has(name)) {
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: MIME[ext] ?? 'application/octet-stream' }));
       this.items.set(name, { bytes, url, saved });

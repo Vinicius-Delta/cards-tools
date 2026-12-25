@@ -32,6 +32,7 @@ export function DeckGrid({
   onSelect,
   onOpen,
   onMenu,
+  locked,
 }: {
   project: Project;
   preview: Preview;
@@ -42,6 +43,8 @@ export function DeckGrid({
   /** Leave the grid with this part on the player. */
   onOpen: (s: Selection) => void;
   onMenu: (at: MenuAt) => void;
+  /** An agent is editing: nothing is dragged. */
+  locked?: boolean;
 }): React.JSX.Element {
   const shots = useShots(project, urlOf, 'frame', 480);
   // a hidden card has no frame in the video: its own face stands for it
@@ -139,7 +142,7 @@ export function DeckGrid({
               className={[chosen(t) ? 'on' : '', hidden ? 'off' : '', t.card ? 'movable' : ''].filter(Boolean).join(' ')}
               data-flip={t.key}
               data-drag={t.card ? t.key : undefined}
-              onPointerDown={t.card ? startDrag : undefined}
+              onPointerDown={t.card && !locked ? startDrag : undefined}
             >
               <button
                 type="button"

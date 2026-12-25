@@ -7,8 +7,10 @@ import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import { FORMAT_SIZE, type Format } from '../src/engine/types';
 import { isProjectFile, PROJECT_EXT, readProjectFile, workDirFor, writeProjectFile } from './project-file';
-import { readProject, writeProject } from './project-io';
+import { readProject, writeProject, type OpenedProject } from './project-io';
+import type { MediaInfo } from '../src/project/media';
 import { readThemes, writeThemes, type ThemeFiles } from './themes';
+import { AgentWatch } from './agent-watch';
 import { recordPage } from './capture';
 import { setGifLength } from './gif-timing';
 import { fontFaces, pageHtml } from './page';
@@ -106,6 +108,16 @@ function createWindow(): void {
     });
   }
   void win.loadFile(path.join(root, 'dist', 'index.html'));
+  // an export run without a window has nothing to show a turn in, and opens no project to edit
+  if (!exportArg && !stillsArg && !gifArg && !htmlArg && !shotArg) {
+    agents = new AgentWatch(app.getPath('userData'), app.getPath('documents'), (event) => {
+      if (!win.isDestroyed()) win.webContents.send('agent:event', event);
+    });
+    win.on('closed', () => {
+      agents?.close();
+      agents = null;
+    });
+  }
 }
 
 ipcMain.handle('app:args', () => ({
@@ -138,6 +150,23 @@ function rememberProject(dir: string): void {
   }
 }
 
+/** Turns with an agent's server; only with a window to show them in. */
+let agents: AgentWatch | null = null;
+
+async function openFrom(target: string): Promise<OpenedProject & { media: MediaInfo[] }> {
+  const work = isProjectFile(target) ? workDirFor(workRoot(), target) : target;
+  const { videos, ...project } = isProjectFile(target) ? await readProjectFile(target, work) : readProject(target);
+  const media = (await Promise.all(videos.map((name) => openMedia(work, name)))).filter((m) => m !== null);
+  return { ...project, videos, media };
+}
+
+/** The open project as an agent left it: read again, with nothing else changed. */
+ipcMain.handle('project:reload', (_e, dir: string) => openFrom(dir));
+ipcMain.handle('agent:watch', (_e, dir: string | null) => agents?.watch(dir));
+ipcMain.handle('agent:ack', (_e, token: string, ok: boolean) => agents?.ack(token, ok));
+ipcMain.handle('agent:take', () => agents?.take());
+ipcMain.handle('agent:resume', () => agents?.resume());
+
 ipcMain.handle('project:open', async (_e, dir: string | null) => {
   let target = dir;
   if (!target) {
@@ -155,11 +184,11 @@ ipcMain.handle('project:open', async (_e, dir: string | null) => {
     const folder = fs.existsSync(target) && fs.statSync(target).isDirectory();
     throw new Error(folder ? 'That folder has no project in it' : 'That file is not a cards project');
   }
-  const work = isProjectFile(target) ? workDirFor(workRoot(), target) : target;
-  const { videos, ...project } = isProjectFile(target) ? await readProjectFile(target, work) : readProject(target);
+  const opened = await openFrom(target);
   rememberProject(target);
-  const media = (await Promise.all(videos.map((name) => openMedia(work, name)))).filter((m) => m !== null);
-  return { ...project, media };
+  // opening a project again lets an agent the user had stopped go on
+  agents?.resume(target);
+  return opened;
 });
 
 ipcMain.handle('media:add', (_e, file: string) => addMedia(file));
@@ -195,6 +224,7 @@ ipcMain.handle(
       if (r.canceled || !r.filePath) return null;
       dir = isProjectFile(r.filePath) ? r.filePath : `${r.filePath}.${PROJECT_EXT}`;
     }
+    if (agents?.barred(dir)) throw new Error('An agent is editing this project. Wait for it to finish, or take over.');
     saving++;
     try {
       if (isProjectFile(dir)) {

@@ -76,7 +76,7 @@ const queue = new Map<string, Promise<void>>();
  * Writes the whole project: `assets` are the pictures (all of them, not only new ones), `videos`
  * where each video is on disk now.
  */
-export function writeProjectFile(file: string, json: string, assets: Record<string, Uint8Array>, videos: { name: string; path: string }[]): Promise<void> {
+export function writeProjectFile(file: string, json: string, assets: Record<string, Uint8Array>, videos: { name: string; path: string }[], tmp?: string): Promise<void> {
   for (const name of [...Object.keys(assets), ...videos.map((v) => v.name)]) if (!isAsset(name)) throw new Error(`Bad asset name: ${name}`);
   JSON.parse(json); // refuse to write something that is not JSON
   const sources: ZipSource[] = [
@@ -88,7 +88,7 @@ export function writeProjectFile(file: string, json: string, assets: Record<stri
     .catch(() => {})
     .then(() => {
       keepOldVersion(file, json);
-      return writeZip(file, sources);
+      return writeZip(file, sources, tmp);
     });
   queue.set(file, run);
   return run;

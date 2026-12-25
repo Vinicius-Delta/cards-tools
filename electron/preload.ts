@@ -14,6 +14,16 @@ contextBridge.exposeInMainWorld('api', {
   savePage: (o: unknown) => ipcRenderer.invoke('html:save', o),
   openProject: (dir: string | null) => ipcRenderer.invoke('project:open', dir),
   lastProject: () => ipcRenderer.invoke('project:last'),
+  reloadProject: (dir: string) => ipcRenderer.invoke('project:reload', dir),
+  onAgent: (listen: (event: unknown) => void) => {
+    const heard = (_e: unknown, event: unknown): void => listen(event);
+    ipcRenderer.on('agent:event', heard);
+    return () => ipcRenderer.removeListener('agent:event', heard);
+  },
+  watchAgent: (dir: string | null) => ipcRenderer.invoke('agent:watch', dir),
+  ackAgent: (token: string, ok: boolean) => ipcRenderer.invoke('agent:ack', token, ok),
+  takeOverAgent: () => ipcRenderer.invoke('agent:take'),
+  resumeAgent: () => ipcRenderer.invoke('agent:resume'),
   loadThemes: () => ipcRenderer.invoke('themes:load'),
   saveThemes: (files: unknown) => ipcRenderer.invoke('themes:save', files),
   saveProject: (o: unknown) => ipcRenderer.invoke('project:save', o),

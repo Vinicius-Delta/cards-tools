@@ -99,6 +99,15 @@ export interface CardsApi {
   /** Opens a project file or folder (a dialog when `dir` is null); null if cancelled. */
   openProject(dir: string | null): Promise<OpenedProject | null>;
   lastProject(): Promise<string | null>;
+  /** The open project read again, as an agent left it. */
+  reloadProject(dir: string): Promise<OpenedProject>;
+  /** Hears about an agent's turn on the project given to `watchAgent`; returns how to stop hearing. */
+  onAgent(listen: (event: AgentEvent) => void): () => void;
+  watchAgent(dir: string | null): Promise<void>;
+  /** Says the user's changes are saved (`ok`) and the app is only looking. */
+  ackAgent(token: string, ok: boolean): Promise<void>;
+  takeOverAgent(): Promise<void>;
+  resumeAgent(): Promise<void>;
   /** The user's own themes (`json`: the list) and the pictures they use. */
   loadThemes(): Promise<{ json: string; assets: Record<string, Uint8Array> }>;
   saveThemes(files: { json: string; assets: Record<string, Uint8Array> }): Promise<void>;
@@ -113,6 +122,18 @@ export interface CardsApi {
   /** Writes a PNG into the --stills folder. */
   saveStill(name: string, png: Uint8Array): Promise<void>;
   quit(code: number, message: string): Promise<void>;
+}
+
+/** Where the open project stands with an agent's server. */
+export interface AgentEvent {
+  project: string | null;
+  /** `taken`: the user took it back and the agent may not write until let. */
+  status: 'free' | 'editing' | 'finished' | 'stopped' | 'taken';
+  token?: string;
+  agent?: string;
+  /** The project as the agent last wrote it. */
+  revision?: string;
+  changed?: { id: string; number: number; title: string };
 }
 
 declare global {

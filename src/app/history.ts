@@ -64,5 +64,17 @@ export function useHistory<T>(initial: T | (() => T)) {
     });
   }, []);
 
-  return { value: h.present, canUndo: h.past.length > 0, canRedo: h.future.length > 0, edit, replace, undo, redo, restore };
+  /** A state that came from outside (an agent editing the file): shown, and no step of its own yet. */
+  const outside = useCallback((next: T) => {
+    last.current = null;
+    setH((cur) => ({ past: cur.past, present: next, future: [] }));
+  }, []);
+
+  /** Makes all that came from outside since `before` one step, so that undo goes back to it. */
+  const settle = useCallback((before: T) => {
+    last.current = null;
+    setH((cur) => (cur.present === before ? cur : { past: [...cur.past.filter((s) => s !== before), before].slice(-MAX_UNDO), present: cur.present, future: [] }));
+  }, []);
+
+  return { value: h.present, canUndo: h.past.length > 0, canRedo: h.future.length > 0, edit, replace, undo, redo, restore, outside, settle };
 }

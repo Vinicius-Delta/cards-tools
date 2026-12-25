@@ -33,14 +33,14 @@ const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
 /** Fields every card type has for the caption under the video. */
 const CAPTION_KEYS = ['kicker', 'line'];
 
-export function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }): React.JSX.Element {
+export function Tabs({ tab, onTab, off }: { tab: Tab; onTab: (t: Tab) => void; /** A tab that cannot be picked for now. */ off?: Tab }): React.JSX.Element {
   const bar = useRef<HTMLDivElement>(null);
   const was = useRef(tab);
   // what the panel shows fades in on a change of tab only: picking another card does not
   useLayoutEffect(() => {
     if (was.current === tab) return;
     was.current = tab;
-    for (let el = bar.current?.nextElementSibling; el; el = el.nextElementSibling) el.animate({ opacity: [0, 1] }, { duration: 180, easing: 'ease-out' });
+    for (const el of bar.current?.nextElementSibling?.children ?? []) el.animate({ opacity: [0, 1] }, { duration: 180, easing: 'ease-out' });
   }, [tab]);
   return (
     <div className="tabs" ref={bar}>
@@ -51,6 +51,7 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }): Rea
           const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
           if (!d) return;
           const next = TABS[(TABS.findIndex((t) => t.id === tab) + d + TABS.length) % TABS.length].id;
+          if (next === off) return;
           onTab(next);
           e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
         }}
@@ -58,7 +59,7 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }): Rea
         {/* the grey highlight, which slides to the tab picked */}
         <span className="thumb" aria-hidden="true" style={{ transform: `translateX(calc(${TABS.findIndex((t) => t.id === tab)} * (100% + 4px)))` }} />
         {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" role="tab" data-tab={id} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => onTab(id)}>
+          <button key={id} type="button" role="tab" data-tab={id} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} disabled={id === off} onClick={() => onTab(id)}>
             <Icon />
             {label}
           </button>

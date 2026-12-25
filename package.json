@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "check:clip:sizes": "esbuild scripts/check-intersections.ts --bundle --platform=node --format=esm --outfile=out/check-intersections.mjs --log-level=warning && node -e \"process.env.MATRIX=1;import('./out/check-intersections.mjs')\"",
     "test:io": "esbuild scripts/test-project-io.ts --bundle --platform=node --format=esm --outfile=out/test-project-io.mjs --log-level=warning && node out/test-project-io.mjs",
+    "test:mcp": "npm run build:electron && esbuild scripts/test-mcp.ts --bundle --platform=node --format=esm --outfile=out/test-mcp.mjs --log-level=warning && node out/test-mcp.mjs",
     "make:demo-project": "esbuild scripts/make-demo-project.ts --bundle --platform=node --format=esm --outfile=out/make-demo-project.mjs --log-level=warning && node out/make-demo-project.mjs",
     "check:clip": "esbuild scripts/check-intersections.ts --bundle --platform=node --format=esm --outfile=out/check-intersections.mjs --log-level=warning && node out/check-intersections.mjs"
   },
@@ -38,12 +39,14 @@
     "@fontsource/source-serif-4": "5.3.2",
     "@fontsource/space-grotesk": "5.3.1",
     "@fontsource/spectral": "5.3.1",
+    "@modelcontextprotocol/server": "^2.6.0",
     "ffmpeg-static": "^5.3.0",
     "motion": "^15.0.1",
     "react": "^19.3.1",
     "react-colorful": "5.9.0",
     "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
