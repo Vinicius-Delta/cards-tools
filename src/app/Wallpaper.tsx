@@ -86,7 +86,7 @@ export function WallpaperSection({ project, edit }: { project: Project; edit: Ed
   return (
     <div className="wallpaper">
       <h4 className="sec">
-        Wallpaper <small>Optional</small>
+        Background <small>Optional</small>
       </h4>
       <DropZone title="Drop an image here" hint={wall && !url ? `Missing: ${wall.image}` : 'PNG, JPG or WebP'} choose="Choose…" onFiles={(f) => void add(f)}>
         {wall && url
@@ -133,13 +133,13 @@ export function WallpaperSection({ project, edit }: { project: Project; edit: Ed
           ) : null}
         </div>
       ) : (
-        <small className="hint">Without one, color A is the background.</small>
+        <small className="hint">Without an image, color A fills the background.</small>
       )}
       {editing && wall && url ? (
         <ImageEditor
-          title="Edit wallpaper"
+          title="Edit background"
           toggle="Cards"
-          about={`Wallpaper behind the video${cards ? '' : ', which has no cards'}`}
+          about={`Background behind the video${cards ? '' : ', which has no cards'}`}
           targets={[{ asset: wall.image }]}
           initial={[framingOf(wall.frame)]}
           load={() => videoSurface(project, ctx.urlOf)}
