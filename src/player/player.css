@@ -70,3 +70,6 @@
 .cards-player[data-kind='card'] .cp-wall { filter: blur(var(--blur)); }
 .cards-player[data-kind='opening'] .cp-wall, .cards-player[data-kind='closing'] .cp-wall { filter: blur(24px); }
 @media (prefers-reduced-motion: reduce) { .cards-player .cp-wall { transition: none; } }
+
+.cards-player[data-own] { background: var(--own); }
+.cards-player[data-own] .cp-wall { visibility: hidden; }

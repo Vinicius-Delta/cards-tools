@@ -38,6 +38,31 @@ export function CardColors({ project, chosen, onPick }: { project: Project; chos
   );
 }
 
+/**
+ * The color of the opening or of the closing: "Auto" keeps the theme's look, a color set paints the
+ * page and its words while that end shows. `off`: why a color would not be seen.
+ */
+export function EndColors({ project, end, off, onPick }: { project: Project; end: 'opening' | 'closing'; off?: string; onPick: (palette: string | undefined) => void }): React.JSX.Element {
+  const chosen = project[end === 'opening' ? 'intro' : 'outro'].palette;
+  return (
+    <>
+      <div className={`bigswatches ends${off ? ' off' : ''}`} role="group" aria-label="Color">
+        <button type="button" disabled={!!off} aria-pressed={!chosen} aria-label="Auto" onClick={() => onPick(undefined)}>
+          <span className="sw auto" style={{ background: project.theme.background }}>
+            Auto
+          </span>
+        </button>
+        {Object.entries(project.theme.palettes).map(([name, p]) => (
+          <button key={name} type="button" disabled={!!off} aria-pressed={chosen === name} aria-label={`Color ${letterOf(project, name)}`} onClick={() => onPick(name)}>
+            <Swatch palette={p} letter={letterOf(project, name)} />
+          </button>
+        ))}
+      </div>
+      <small className="hint">{off ?? `Only for the ${end}. Auto follows the theme.`}</small>
+    </>
+  );
+}
+
 /** "card 3", "cards 2 and 7", or nothing; numbered as in the video, hidden cards not counted. */
 function cardsUsing(project: Project, palette: string): string {
   const n = project.cards.filter((c) => !c.hidden).flatMap((c, i) => (c.palette === palette ? [String(i + 1)] : []));

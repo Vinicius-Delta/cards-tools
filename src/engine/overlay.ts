@@ -4,7 +4,7 @@ import { easeOutCubic } from './ease';
 import { CARD_SHAPES } from './layout';
 import { drawQr, qrModules } from './qr';
 import type { ShellState } from './timeline';
-import type { ChromeSpot, ShellColors } from './types';
+import type { FaceTheme, ChromeSpot, ShellColors } from './types';
 
 
 export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -74,6 +74,8 @@ export class Overlay {
   colors: ShellColors = LIGHT_SHELL;
   /** The words' colors on a "Full picture" opening's picture; null while there is none. */
   over: ShellColors | null = null;
+  /** The colors each end has of its own, if any. */
+  ends: { intro?: FaceTheme; outro?: FaceTheme } = {};
   type: Typeface = typeface();
   /** The words of the header and the two ends as last drawn, for whoever checks that they fit. */
   spots: TextSpot[] = [];
@@ -647,7 +649,32 @@ export class Overlay {
     if (outro.ctaAlpha > 0.001) this.cta(outro, W, H, u, k, bottom + 16 * u);
   }
 
+  /**
+   * The page's colors at this moment: the theme's, or an end's own. The page fades from one to the
+   * other while the words change over halfway: mixed, they would pass through the page's own gray.
+   */
+  colorsFor(s: ShellState): ShellColors {
+    let out = this.colors;
+    for (const [own, k] of [
+      [this.ends.intro, s.tint.intro],
+      [this.ends.outro, s.tint.outro],
+    ] as const) {
+      if (own && k >= 0.5) out = { strong: own.ink, text: own.ink, muted: own.muted };
+    }
+    return out;
+  }
+
   draw(s: ShellState): void {
+    const usual = this.colors;
+    this.colors = this.colorsFor(s);
+    try {
+      this.paint(s);
+    } finally {
+      this.colors = usual;
+    }
+  }
+
+  private paint(s: ShellState): void {
     const { ctx, colors: col, type } = this;
     const k = type.k; // text size for headlines and captions; the header stays put
     const W = this.canvas.width;

@@ -1,6 +1,6 @@
 /**
  * The looks of the opening and of the closing, as pictures of this deck's own with each of them: in
- * the Content tab and in the right-click menu of either end.
+ * a panel off the Content tab and in the right-click menu of either end.
  */
 import { useContext, useEffect, useState } from 'react';
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { MOSAIC, mosaicPick } from '../engine/opening';
 import { CLOSING_TEMPLATES, FORMAT_SIZE, OPENING_TEMPLATES, type CardSpec, type ClosingTemplate, type DeckSpec, type OpeningTemplate } from '../engine/types';
 import { recapPoints, shownCards, toDeckSpec, type Project } from '../project/schema';
 import { FieldContext } from './Fields';
+import { Popover, usePopover } from './Popover';
 
 export type End = 'intro' | 'outro';
 type UrlOf = (a: string) => string | undefined;
@@ -96,28 +97,65 @@ function usePictures(project: Project, end: End): string[] {
   return pics;
 }
 
-export function EndTemplates({ project, end, onPick }: { project: Project; end: End; onPick: (change: (d: Project) => void) => void }): React.JSX.Element {
-  const pics = usePictures(project, end);
+/** The looks of one end, to pick from: the one in use is marked. */
+function EndGrid({ project, end, pics, onPick }: { project: Project; end: End; pics: string[]; onPick: (change: (d: Project) => void) => void }): React.JSX.Element {
   const list = end === 'intro' ? OPENING_TEMPLATES : CLOSING_TEMPLATES;
   const current = project[end].template ?? list[0].id;
   return (
     <div
       className={`tgrid openings ${project.format === '16:9' ? 'wide' : ''}`}
       onKeyDown={(e) => {
-        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+        const all = [...e.currentTarget.querySelectorAll('button')];
+        // up and down go a row, as many as the grid has side by side
+        const across = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -across, ArrowDown: across }[e.key];
         if (!step) return;
         e.preventDefault();
-        const all = [...e.currentTarget.querySelectorAll('button')];
         all[all.indexOf(document.activeElement as HTMLButtonElement) + step]?.focus();
       }}
     >
       {list.map((t, i) => (
-        <button key={t.id} type="button" aria-pressed={current === t.id} onClick={() => onPick((d) => setTemplate(d, end, t.id))}>
+        <button key={t.id} type="button" aria-pressed={current === t.id} data-autofocus={current === t.id || undefined} onClick={() => onPick((d) => setTemplate(d, end, t.id))}>
           {pics[i] ? <img src={pics[i]} alt="" /> : <i />}
           <span>{t.label}</span>
         </button>
       ))}
     </div>
+  );
+}
+
+export function EndTemplates({ project, end, onPick }: { project: Project; end: End; onPick: (change: (d: Project) => void) => void }): React.JSX.Element {
+  return <EndGrid project={project} end={end} pics={usePictures(project, end)} onPick={onPick} />;
+}
+
+/** The look of one end: a button that opens them all, as the theme's and the motion's do. */
+export function EndPicker({ project, end, onPick }: { project: Project; end: End; onPick: (change: (d: Project) => void) => void }): React.JSX.Element {
+  const pop = usePopover();
+  const pics = usePictures(project, end);
+  const list = end === 'intro' ? OPENING_TEMPLATES : CLOSING_TEMPLATES;
+  const current = Math.max(0, list.findIndex((t) => t.id === project[end].template));
+  const wide = project.format === '16:9' ? ' wide' : '';
+  return (
+    <>
+      <button type="button" className={`picker themepick endpick${wide}`} aria-haspopup="dialog" aria-expanded={pop.open?.id === 'end'} onClick={(e) => pop.toggle('end', e)}>
+        {pics[current] ? <img src={pics[current]} alt="" /> : <b />}
+        {list[current].label}
+        <i aria-hidden="true">⌄</i>
+      </button>
+      {pop.open ? (
+        <Popover anchor={pop.open.anchor} label={end === 'intro' ? 'Opening template' : 'Closing template'} className={`ends${wide}`} focus={pop.open.focus} onClose={pop.close}>
+          <EndGrid
+            project={project}
+            end={end}
+            pics={pics}
+            onPick={(change) => {
+              pop.close(true);
+              onPick(change);
+            }}
+          />
+        </Popover>
+      ) : null}
+    </>
   );
 }
 

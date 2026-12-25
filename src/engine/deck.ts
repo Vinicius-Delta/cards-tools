@@ -124,6 +124,10 @@ export class DeckScene {
   /** What the shadow map and the page words were last drawn from: both are kept while nothing moves. */
   private lastShadow = '';
   private lastShell = '';
+  /** The page's colors in the picture being drawn. */
+  private shown: ShellColors | null = null;
+  /** The page behind the scene while an end's own color is on it. */
+  private tinted: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; key: string } | null = null;
   /** The wallpaper, once its picture has loaded, and the blur it was last painted with. */
   private wall: Backdrop | null = null;
   private wallTex: THREE.CanvasTexture | null = null;
@@ -159,6 +163,8 @@ export class DeckScene {
     const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
     this.scene.background = this.under = new THREE.Color(bg);
     this.overlay.colors = spec.shell ?? (luminance(bg) < 0.45 ? DARK_SHELL : LIGHT_SHELL);
+    // a "Full picture" covers the page, so a color of the opening's own would not show
+    this.overlay.ends = { intro: spec.intro.template === 'picture' && spec.intro.image ? undefined : spec.intro.color, outro: spec.outro.color };
 
     this.type = typeface(spec.fonts);
     this.overlay.type = this.type;
@@ -294,7 +300,7 @@ export class DeckScene {
     }
     if (intro.template === 'compare') {
       const [before, after] = await Promise.all([loadPicture(intro.before!), loadPicture(intro.after!)]);
-      return compareArt({ picture: before, frame: intro.beforeFrame }, { picture: after, frame: intro.afterFrame }, () => this.overlay.colors, fontStack(this.spec.fonts?.body ?? 'Figtree'));
+      return compareArt({ picture: before, frame: intro.beforeFrame }, { picture: after, frame: intro.afterFrame }, () => this.shown ?? this.overlay.colors, fontStack(this.spec.fonts?.body ?? 'Figtree'));
     }
     if (intro.template === 'mosaic') {
       // upright in a wide video too: four landscape faces in a row come out small
@@ -389,6 +395,7 @@ export class DeckScene {
     }
     this.wallTex?.dispose();
     this.cover?.dispose();
+    this.tinted?.tex.dispose();
     this.overlay.dispose();
     this.cinema.dispose();
   }
@@ -406,6 +413,53 @@ export class DeckScene {
     this.overlay.colors = wall.light ? ON_LIGHT : ON_DARK;
     this.lastShell = '';
     this.lastWall = -1;
+  }
+
+  /**
+   * The page with an end's own color over it, as far as it is in; null while neither is. Its `key`
+   * changes with what it shows.
+   */
+  private page(tint: { intro: number; outro: number }): { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; key: string } | null {
+    const { intro, outro } = this.overlay.ends;
+    const layers = [
+      { own: intro, k: tint.intro },
+      { own: outro, k: tint.outro },
+    ].flatMap(({ own, k }) => (own && k > 0.001 ? [{ own, k }] : []));
+    if (!layers.length) return null;
+    const wall = this.wall?.canvas;
+    const [w, h] = wall ? [wall.width, wall.height] : [2, 512];
+    const key = JSON.stringify([wall ? this.lastWall : (this.under as THREE.Color).getHexString(), w, h, layers.map(({ own, k }) => [own.top, own.bottom, k.toFixed(3)])]);
+    if (this.tinted?.key === key) return this.tinted;
+    let page = this.tinted;
+    if (!page || page.canvas.width !== w || page.canvas.height !== h) {
+      page?.tex.dispose();
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      page = this.tinted = { canvas, tex, key: '' };
+    }
+    const ctx = page.canvas.getContext('2d')!;
+    ctx.globalAlpha = 1;
+    if (wall) ctx.drawImage(wall, 0, 0);
+    else {
+      ctx.fillStyle = `#${(this.under as THREE.Color).getHexString()}`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    for (const { own, k } of layers) {
+      const fill = ctx.createLinearGradient(0, 0, 0, h);
+      fill.addColorStop(0, own.top);
+      fill.addColorStop(1, own.bottom);
+      ctx.globalAlpha = k;
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, w, h);
+    }
+    page.key = key;
+    page.tex.needsUpdate = true;
+    return page;
   }
 
   private blurAt(t: number): number {
@@ -884,13 +938,14 @@ export class DeckScene {
         this.lastWall = k;
       }
     }
-    if (this.cover) {
-      if (shell.cover > 0) {
-        const wall = this.wall;
-        this.cover.paint(wall ? wall.canvas : `#${(this.under as THREE.Color).getHexString()}`, wall ? `wall ${this.lastWall}` : '', shell.cover, shell.coverAt);
-        this.scene.background = this.cover.texture;
-      } else this.scene.background = this.under;
-    }
+    this.shown = this.overlay.colorsFor(shell);
+    const page = this.page(shell.tint);
+    if (this.cover && shell.cover > 0) {
+      const wall = this.wall;
+      const behind = page?.canvas ?? (wall ? wall.canvas : `#${(this.under as THREE.Color).getHexString()}`);
+      this.cover.paint(behind, page ? page.key : wall ? `wall ${this.lastWall}` : '', shell.cover, shell.coverAt);
+      this.scene.background = this.cover.texture;
+    } else this.scene.background = page?.tex ?? this.under;
     renderer.render(this.scene, this.camera);
     this.overlay.render(renderer);
     this.screen(renderer, t);
@@ -920,7 +975,8 @@ export class DeckScene {
     const words = (colors: ShellColors): HTMLCanvasElement => {
       const usual = this.overlay.colors;
       this.overlay.colors = colors;
-      this.overlay.draw(this.timeline.shell(t));
+      // placed over the wallpaper itself, so no end's color is on it
+      this.overlay.draw({ ...this.timeline.shell(t), tint: { intro: 0, outro: 0 } });
       const out = copy(this.overlay.picture);
       this.overlay.colors = usual;
       this.lastShell = '';

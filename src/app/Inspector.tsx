@@ -2,7 +2,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
 import { VIDEO_LEAD } from '../engine/timeline';
-import type { Format } from '../engine/types';
+import type { DeckSpec, Format } from '../engine/types';
 import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
@@ -10,7 +10,8 @@ import { capacity, countedFields, cutNow } from './limits';
 import { ImageField, FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
 import { OpeningPictures } from './OpeningPictures';
 import { ClosingFields, RecapFields } from './ClosingFields';
-import { EndTemplates } from './EndTemplates';
+import { EndPicker } from './EndTemplates';
+import { shownOpening } from '../engine/opening';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, ImageEditor, type Target } from './ImageEditor';
 import type { ThemeLibrary } from './useThemes';
@@ -21,7 +22,7 @@ import { ContentIcon, DesignIcon, ExportIcon } from './icons';
 import { MotionPicker } from './MotionPicker';
 import type { Edit, Selection } from './Panels';
 import type { Preview } from './preview';
-import { CardColors, ThemeColors, ThemePicker } from './ThemeColors';
+import { EndColors, CardColors, ThemeColors, ThemePicker } from './ThemeColors';
 import { TileThemeContext } from './ChartPicker';
 import { CardColorContext } from './MiddleColorField';
 
@@ -256,12 +257,15 @@ export function Text({ label, value, onChange, multiline }: { label: string; val
 
 export function EndContent({ project, edit, end }: { project: Project; edit: Edit; end: Exclude<Selection['kind'], 'card'> }): React.JSX.Element {
   if (end === 'intro') {
+    // a picture that fills the frame leaves no page for a color to show on
+    const shown = shownOpening({ intro: project.intro, cards: [] } as unknown as DeckSpec);
+    const covered = shown.template === 'picture' && !!shown.image;
     return (
       <div className="inspector-body">
         <h2>Opening</h2>
         <small>What plays before the first card. Always first.</small>
         <h4 className="sec">Template</h4>
-        <EndTemplates project={project} end="intro" onPick={(change) => edit(change)} />
+        <EndPicker project={project} end="intro" onPick={(change) => edit(change)} />
         {project.intro.template === 'compare' && (
           <>
             <h4 className="sec">Pictures</h4>
@@ -279,6 +283,9 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
         <h4 className="sec">Text</h4>
         <Text label="Kicker" value={project.intro.kicker} onChange={(v) => edit((d) => (d.intro.kicker = v), 'ikicker')} />
         <Text label="Headline" multiline value={project.intro.headline} onChange={(v) => edit((d) => (d.intro.headline = v), 'iheadline')} />
+        <Section title="Color">
+          <EndColors project={project} end="opening" off={covered ? 'The picture covers the screen, so a color would not show.' : undefined} onPick={(name) => edit((d) => (d.intro.palette = name))} />
+        </Section>
       </div>
     );
   }
@@ -287,7 +294,7 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
       <h2>Closing</h2>
       <small>What plays after the last card. Always last.</small>
       <h4 className="sec">Template</h4>
-      <EndTemplates project={project} end="outro" onPick={(change) => edit(change)} />
+      <EndPicker project={project} end="outro" onPick={(change) => edit(change)} />
       {project.outro.template === 'recap' && (
         <>
           <h4 className="sec">Points</h4>
@@ -296,6 +303,9 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
       )}
       <h4 className="sec">Text</h4>
       <ClosingFields project={project} edit={edit} />
+      <Section title="Color">
+        <EndColors project={project} end="closing" onPick={(name) => edit((d) => (d.outro.palette = name))} />
+      </Section>
     </div>
   );
 }

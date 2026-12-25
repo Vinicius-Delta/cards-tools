@@ -92,6 +92,8 @@ export interface Opening {
   hidden?: boolean;
   /** Extra seconds the stack and its words stay before the first card. */
   hold?: number;
+  /** A card's colors for the page and its words while the opening shows; the theme's when absent. */
+  color?: FaceTheme;
 }
 
 /**
@@ -127,6 +129,8 @@ export interface Closing {
   url: string;
   hold: number;
   hidden?: boolean;
+  /** A card's colors for the page and its words while the closing shows; the theme's when absent. */
+  color?: FaceTheme;
 }
 
 /** A picture behind the video in place of its background color. */

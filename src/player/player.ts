@@ -150,6 +150,10 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     // a finger on a before and after moves the divider rather than the page
     canvas.style.touchAction = p.kind === 'card' && spec.cards[p.index].blocks?.includes('compare') ? 'none' : '';
     page.dataset.kind = p.kind;
+    // an end with a color of its own has it around the picture too
+    const own = p.kind === 'opening' ? (spec.intro.template === 'picture' && spec.intro.image ? undefined : spec.intro.color) : p.kind === 'closing' ? spec.outro.color : undefined;
+    page.toggleAttribute('data-own', !!own);
+    page.style.setProperty('--own', own ? `linear-gradient(${own.top}, ${own.bottom})` : 'none');
     prev.disabled = at === 0;
     next.disabled = at === pages.length - 1;
     count.textContent = p.kind === 'card' ? `${p.index + 1} / ${spec.cards.length}` : '';

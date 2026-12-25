@@ -134,7 +134,7 @@ export function App(): React.JSX.Element {
   );
 
   // a new look or picture for either end is shown as soon as it is drawn
-  const look = [project.intro.template, project.intro.image, project.intro.before, project.intro.after, project.outro.template, project.outro.qr].join('|');
+  const look = [project.intro.template, project.intro.image, project.intro.before, project.intro.after, project.intro.palette, project.outro.template, project.outro.qr, project.outro.palette].join('|');
   const lastLook = useRef(look);
   useEffect(() => {
     if (lastLook.current === look) return;

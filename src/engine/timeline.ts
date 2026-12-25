@@ -42,6 +42,8 @@ const CORNER = {
 };
 /** Seconds what is behind an opening's words takes to give way to the background. */
 const COVER_OUT = 0.75;
+/** How long an end's own color takes to come or go. */
+const TINT_FADE = 0.75;
 /** A wide video opens with its words on the left and its stack on the right, shuffled up and down. */
 const WIDE_INTRO_SCALE = 0.47;
 const WIDE_STACK_NX = 0.685;
@@ -63,6 +65,8 @@ export const loopLength = (opening: boolean, closing: boolean, first: Transition
 export interface ShellState {
   header: { brand: string; suffix: string };
   intro: { template: OpeningTemplate; kicker: string; headline: string; kickerAlpha: number; headlineAlpha: number };
+  /** How much of each end's own color the page has, 0 to 1: it leaves with the opening and comes with the closing. */
+  tint: { intro: number; outro: number };
   /**
    * How much of what an opening has behind its words (a picture, a before and after, four cards) is
    * in the frame: 1 under the opening, then gone. `coverAt` is the moment of it that shows.
@@ -500,6 +504,17 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     return looping && t > played ? Math.max(out, easeInOutCubic(win(t, played + 0.4, duration))) : out;
   };
 
+  const tintAt = (t: number): { intro: number; outro: number } => {
+    let intro = opening ? 1 - easeInOutCubic(win(t, introEnd - 0.1, introEnd - 0.1 + TINT_FADE)) : 0;
+    let outro = closing ? easeInOutCubic(win(t, tp, tp + TINT_FADE)) : 0;
+    // a loop ends in the colors it began with
+    if (looping && t > played) {
+      if (opening) intro = Math.max(intro, easeInOutCubic(win(t, played + 0.4, duration)));
+      outro *= 1 - easeInOutCubic(win(t, played, played + TINT_FADE));
+    }
+    return { intro, outro };
+  };
+
   const shell = (t: number): ShellState => {
     const introOut = opening ? 1 - win(t, introEnd - 0.5, introEnd - 0.1) : 0;
     // the closing words leave first on the way back
@@ -531,6 +546,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       headerAlpha: 1 - crossing,
       cover: coverAt(t),
       coverAt: looping && t > played ? 0 : t,
+      tint: tintAt(t),
       intro: {
         template,
         kicker: spec.intro.kicker,

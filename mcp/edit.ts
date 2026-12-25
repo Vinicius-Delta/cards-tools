@@ -153,14 +153,18 @@ export interface ProjectInput {
   fonts?: { title?: string; body?: string; size?: 'S' | 'M' | 'L' };
   transition?: string;
   header?: { brand?: string; suffix?: string; footer?: string };
-  intro?: { kicker?: string; headline?: string; hidden?: boolean; hold?: number; template?: OpeningTemplate; image?: string; before?: string; after?: string };
-  outro?: { headline?: string; lead?: string; url?: string; hidden?: boolean; hold?: number; template?: ClosingTemplate; name?: string; qr?: boolean; points?: { card: string | number; text?: string }[] };
+  intro?: { kicker?: string; headline?: string; hidden?: boolean; hold?: number; template?: OpeningTemplate; image?: string; before?: string; after?: string; color?: string };
+  outro?: { headline?: string; lead?: string; url?: string; hidden?: boolean; hold?: number; template?: ClosingTemplate; name?: string; qr?: boolean; points?: { card: string | number; text?: string }[]; color?: string };
 }
+
+/** The color set of an end, from its letter; "auto" is the theme's own look. */
+const endPalette = (p: Project, color: string): string | undefined => (color === '' || color.toLowerCase() === 'auto' ? undefined : palette(p, color));
 
 /** The opening: its words and look, and the pictures of the looks that show some. */
 function updateOpening(p: Project, input: NonNullable<ProjectInput['intro']>): void {
-  const { template, ...given } = input;
+  const { template, color, ...given } = input;
   const pictures = usedAssets(p);
+  if (color !== undefined) p.intro.palette = endPalette(p, color);
   for (const key of ['image', 'before', 'after'] as const) {
     const value = given[key];
     if (value === undefined) continue;
@@ -177,8 +181,9 @@ function updateOpening(p: Project, input: NonNullable<ProjectInput['intro']>): v
 
 /** The closing: its words and look, and what a "Contact" or a "Recap" shows. */
 function updateClosing(p: Project, input: NonNullable<ProjectInput['outro']>): void {
-  const { template, qr, points, ...given } = input;
+  const { template, qr, points, color, ...given } = input;
   p.outro = { ...p.outro, ...given };
+  if (color !== undefined) p.outro.palette = endPalette(p, color);
   if (template) p.outro.template = template === 'grid' ? undefined : template;
   if (qr !== undefined) p.outro.qr = qr ? undefined : false;
   if (points) {
@@ -250,6 +255,12 @@ export function cardView(p: Project, card: ProjectCard, position: number): Data 
   };
 }
 
+/** An end as the agent reads it: its color as the letter it is set with, or "auto". */
+function endView(p: Project, end: { palette?: string }): Data {
+  const { palette: own, ...rest } = end;
+  return { ...rest, color: own ? LETTERS[Object.keys(p.theme.palettes).indexOf(own)] : 'auto' };
+}
+
 export function projectView(p: Project): Data {
   const preset = p.themeId ? undefined : THEME_PRESETS.find((t) => t.colors.join() === p.theme.colors.join().toLowerCase() && t.back === p.theme.back)?.name;
   return {
@@ -260,8 +271,8 @@ export function projectView(p: Project): Data {
     fonts: p.fonts,
     transition: p.transition,
     header: p.header,
-    intro: p.intro,
-    outro: p.outro,
+    intro: endView(p, p.intro),
+    outro: endView(p, p.outro),
     cards: p.cards.map((c, i) => cardView(p, c, i + 1)),
   };
 }

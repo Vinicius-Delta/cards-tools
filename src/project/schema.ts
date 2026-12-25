@@ -50,7 +50,9 @@ export function applyColors(p: Project, colors: string[], back: BackPattern = p.
   const before = Object.keys(p.theme.palettes);
   const { background, palettes } = deriveTheme(colors, back);
   const after = Object.keys(palettes);
-  for (const c of p.cards) if (!(c.palette in palettes)) c.palette = after[Math.max(0, before.indexOf(c.palette)) % after.length];
+  const same = (palette: string): string => (palette in palettes ? palette : after[Math.max(0, before.indexOf(palette)) % after.length]);
+  for (const c of p.cards) c.palette = same(c.palette);
+  for (const end of [p.intro, p.outro]) if (end.palette) end.palette = same(end.palette);
   p.theme = { background, palettes, colors: [...colors], back };
 }
 
@@ -84,9 +86,10 @@ export interface Project {
   /** How the cards arrive. The first one always flips in from the opening. */
   transition: TransitionKind;
   header: DeckSpec['header'];
-  intro: DeckSpec['intro'];
+  /** `palette`: the color set of the opening's own, by name, as a card has one; the theme's look when absent. */
+  intro: Omit<DeckSpec['intro'], 'color'> & { palette?: string };
   /** A "Recap"'s points name the cards they come from. */
-  outro: Omit<DeckSpec['outro'], 'points'> & { points?: ProjectPoint[] };
+  outro: Omit<DeckSpec['outro'], 'points' | 'color'> & { points?: ProjectPoint[]; palette?: string };
   cards: ProjectCard[];
 }
 
@@ -284,8 +287,9 @@ export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefi
       image: p.intro.image ? urlOf(p.intro.image) : undefined,
       before: p.intro.before ? urlOf(p.intro.before) : undefined,
       after: p.intro.after ? urlOf(p.intro.after) : undefined,
+      color: p.intro.palette ? p.theme.palettes[p.intro.palette] : undefined,
     },
-    outro: { ...p.outro, points: p.outro.template === 'recap' ? specPoints(p) : undefined },
+    outro: { ...p.outro, points: p.outro.template === 'recap' ? specPoints(p) : undefined, color: p.outro.palette ? p.theme.palettes[p.outro.palette] : undefined },
     cards: shownCards(p).map((c) => cardSpec(p, c, urlOf)),
   };
 }
@@ -307,6 +311,7 @@ function parseIntro(v: unknown, base: Project['intro']): Project['intro'] {
     after: asset(v.after),
     beforeFrame: isObj(v.beforeFrame) ? framingOf(v.beforeFrame) : undefined,
     afterFrame: isObj(v.afterFrame) ? framingOf(v.afterFrame) : undefined,
+    palette: typeof v.palette === 'string' ? v.palette : undefined,
   };
 }
 
@@ -321,6 +326,7 @@ function parseOutro(v: unknown, base: Project['outro']): Project['outro'] {
     template: template === 'grid' ? undefined : template,
     name: typeof v.name === 'string' ? v.name : undefined,
     qr: v.qr === false ? false : undefined,
+    palette: typeof v.palette === 'string' ? v.palette : undefined,
     points: Array.isArray(v.points)
       ? v.points.slice(0, 3).map((x) => ({ card: isObj(x) && typeof x.card === 'string' ? x.card : '', text: isObj(x) && typeof x.text === 'string' ? x.text : '' }))
       : undefined,

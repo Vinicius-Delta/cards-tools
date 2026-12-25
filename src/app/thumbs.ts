@@ -95,7 +95,8 @@ function shellOf(spec: DeckSpec, wall?: Backdrop | null) {
   return spec.shell ?? (light < 0.45 ? DARK_SHELL : LIGHT_SHELL);
 }
 
-function page(spec: DeckSpec, wall?: Backdrop | null, k = 0): ReturnType<typeof small> {
+/** `own`: the color an end has of its own, which covers what the page has. */
+function page(spec: DeckSpec, wall?: Backdrop | null, k = 0, own?: FaceTheme): ReturnType<typeof small> {
   const { w, h } = sizeOf(spec.format);
   const out = small(w, h);
   out.ctx.fillStyle = spec.background ?? '#e7e4df';
@@ -103,6 +104,13 @@ function page(spec: DeckSpec, wall?: Backdrop | null, k = 0): ReturnType<typeof 
   if (wall) {
     wall.paint(k);
     out.ctx.drawImage(wall.canvas, 0, 0, out.canvas.width, out.canvas.height);
+  }
+  if (own) {
+    const fill = out.ctx.createLinearGradient(0, 0, 0, h);
+    fill.addColorStop(0, own.top);
+    fill.addColorStop(1, own.bottom);
+    out.ctx.fillStyle = fill;
+    out.ctx.fillRect(0, 0, w, h);
   }
   return out;
 }
@@ -146,7 +154,10 @@ async function coverOf(spec: DeckSpec): Promise<Still[]> {
  * video. `upright`: in a wide video, the four of a "Mosaic" drawn standing.
  */
 function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], cards: Picture[], upright: Picture[]): string {
-  const { canvas, ctx } = page(spec, wall);
+  const shown = shownOpening(spec);
+  const own = shown.template === 'picture' && shown.image ? undefined : shown.color;
+  const { canvas, ctx } = page(spec, wall, 0, own);
+  const words = own?.ink ?? shellOf(spec, wall).text;
   const wide = spec.format === '16:9';
   const art = backSize(spec.format);
   const [cw, ch] = wide ? [108, 72] : [84, 112];
@@ -169,7 +180,7 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
       ctx.restore();
     });
     ctx.restore();
-    textBars(ctx, shellOf(spec, wall).text, wide ? canvas.height / 2 - 13 : canvas.height - 45, 14);
+    textBars(ctx, words, wide ? canvas.height / 2 - 13 : canvas.height - 45, 14);
     return canvas.toDataURL();
   }
   if (template === 'mosaic') {
@@ -177,7 +188,7 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
     const full = FORMAT_SIZE[spec.format ?? '9:16'];
     const k = canvas.width / full.width;
     mosaicBoxes(full.width, full.height, faces[0].width / faces[0].height).forEach((b, i) => ctx.drawImage(faces[i], b.x * k, b.y * k, b.w * k, b.h * k));
-    textBars(ctx, shellOf(spec, wall).text, canvas.height - 34, 10);
+    textBars(ctx, words, canvas.height - 34, 10);
     return canvas.toDataURL();
   }
   if (template === 'picture') {
@@ -190,18 +201,18 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
       ctx.fillStyle = shade;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-    textBars(ctx, (cover ? ON_DARK : shellOf(spec, wall)).text, canvas.height - 45, 14);
+    textBars(ctx, cover ? ON_DARK.text : words, canvas.height - 45, 14);
     return canvas.toDataURL();
   }
   if (template === 'big') {
-    ctx.fillStyle = shellOf(spec, wall).text;
+    ctx.fillStyle = words;
     const top = wide ? 48 : 40;
     [140, 118, 92].forEach((w, i) => {
       ctx.beginPath();
       ctx.roundRect(14, top + i * 22, w, 15, 4);
       ctx.fill();
     });
-  } else textBars(ctx, shellOf(spec, wall).text, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
+  } else textBars(ctx, words, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
   const places =
     template === 'big'
       ? [[canvas.width - 10, canvas.height - 24, -0.34], [canvas.width - (wide ? 34 : 44), canvas.height - (wide ? 2 : 18), -0.14]]
@@ -233,10 +244,10 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
 
 /** The closing in its look: every card in a grid, a contact card, or the points of a recap. */
 function closingThumb(spec: DeckSpec, cards: Picture[], wall: Backdrop | null): string {
-  const { canvas, ctx } = page(spec, wall, 1);
   const wide = spec.format === '16:9';
   const outro = shownClosing(spec);
-  textBars(ctx, shellOf(spec, wall).text, wide ? 14 : 22);
+  const { canvas, ctx } = page(spec, wall, 1, outro.color);
+  textBars(ctx, outro.color?.ink ?? shellOf(spec, wall).text, wide ? 14 : 22);
   if (outro.template === 'contact') {
     const [w, h] = wide ? [84, 84] : [110, 140];
     const [x, y] = [(canvas.width - w) / 2, wide ? 56 : 64];

@@ -211,7 +211,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
     'update_project',
     {
       description:
-        'Changes the project itself: name, format, theme or five colors, fonts, how cards arrive, header and footer, opening and closing. Each end has a template. intro.template: stack (cards in a pile, the usual), big (large headline), picture (intro.image fills the frame, a video keeps its sound), compare (intro.before sweeps to intro.after) or mosaic (four cards, needs four). outro.template: grid (every card, the usual), contact (outro.name, outro.url and a QR code of it unless outro.qr is false) or recap (outro.points, two or three of {card, text}). A template missing what it needs shows as a simpler one: look with preview_cards.',
+        'Changes the project itself: name, format, theme or five colors, fonts, how cards arrive, header and footer, opening and closing. Each end has a template. intro.template: stack (cards in a pile, the usual), big (large headline), picture (intro.image fills the frame, a video keeps its sound), compare (intro.before sweeps to intro.after) or mosaic (four cards, needs four). outro.template: grid (every card, the usual), contact (outro.name, outro.url and a QR code of it unless outro.qr is false) or recap (outro.points, two or three of {card, text}). A template missing what it needs shows as a simpler one: look with preview_cards. intro.color and outro.color paint the page and its words while that end shows: a letter A to E as on a card, or "auto" for the theme. The picture template covers the page, so its color does not show.',
       inputSchema: z.object({
         project: projectArg,
         revision: revisionArg,
@@ -227,6 +227,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
             kicker: z.string().optional(),
             headline: z.string().optional(),
             template: openingLook.optional(),
+            color: z.string().optional(),
             image: z.string().optional().describe('A picture or video of this project, or "". For a new one use add_image or add_video on "opening".'),
             before: z.string().optional(),
             after: z.string().optional(),
@@ -239,6 +240,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
             lead: z.string().optional(),
             url: z.string().optional(),
             template: closingLook.optional(),
+            color: z.string().optional(),
             name: z.string().optional(),
             qr: z.boolean().optional(),
             points: z.array(z.object({ card: cardRef, text: z.string().optional() })).max(3).optional().describe('The text defaults to the line under the card, or its title.'),
