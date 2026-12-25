@@ -6,7 +6,7 @@ import { useContext, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { DeckScene } from '../engine/deck';
 import { MOSAIC, mosaicPick } from '../engine/opening';
-import { CLOSING_TEMPLATES, FORMAT_SIZE, OPENING_TEMPLATES, type CardSpec, type ClosingTemplate, type DeckSpec, type OpeningTemplate } from '../engine/types';
+import { CLOSING_TEMPLATES, FORMAT_SIZE, OPENING_TEMPLATES, type CardSpec, type ClosingTemplate, type DeckSpec, type FaceTheme, type OpeningTemplate, type RecapPoint } from '../engine/types';
 import { recapPoints, shownCards, toDeckSpec, type Project } from '../project/schema';
 import { FieldContext } from './Fields';
 import { Popover, usePopover } from './Popover';
@@ -43,29 +43,96 @@ async function draw(spec: DeckSpec, end: End): Promise<string> {
   }
 }
 
-/** Cards that only fill a place: in most looks they show their backs, if anything. */
-function blanks(project: Project, spec: DeckSpec): CardSpec[] {
-  const count = Math.min(3, Math.max(1, shownCards(project).length));
-  const theme = Object.values(project.theme.palettes)[0];
-  return Array.from({ length: count }, () => ({ type: 'blank', blocks: [], data: {}, theme, transition: spec.cards[0]?.transition ?? 'flip' }));
+/**
+ * Stand-ins for pictures a look needs and the project does not have yet: a dusk for a "Full
+ * picture", a screen for each side of a "Before / after". They are in these small pictures only:
+ * never in the project, the preview or an export.
+ */
+let drawn: { scene: string; before: string; after: string } | null = null;
+function standIns(): NonNullable<typeof drawn> {
+  if (drawn) return drawn;
+  const paint = (w: number, h: number, art: (ctx: CanvasRenderingContext2D) => void): string => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    art(canvas.getContext('2d')!);
+    return canvas.toDataURL();
+  };
+  // square, with the sun where both a tall and a wide crop keep it
+  const scene = paint(960, 960, (ctx) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, 960);
+    sky.addColorStop(0, '#2b2340');
+    sky.addColorStop(0.55, '#b0626e');
+    sky.addColorStop(1, '#e8a878');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 960, 960);
+    ctx.fillStyle = '#ffdca8';
+    ctx.beginPath();
+    ctx.arc(620, 370, 110, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3a2a4a';
+    ctx.beginPath();
+    for (const [x, y] of [[0, 640], [280, 520], [520, 690], [760, 560], [960, 660], [960, 960], [0, 960]]) ctx.lineTo(x, y);
+    ctx.fill();
+  });
+  const screen = (dark: string, blocks: string[]): string =>
+    paint(960, 720, (ctx) => {
+      const box = (x: number, y: number, w: number, h: number, r: number, color: string): void => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fill();
+      };
+      box(0, 0, 960, 720, 0, '#f4f2ee');
+      box(48, 48, 864, 200, 28, dark);
+      box(92, 112, 430, 40, 12, '#f4f2ee');
+      blocks.forEach((color, i) => box(48 + i * 296, 288, 272, 260, 28, color));
+      box(48, 588, 864, 90, 45, dark);
+    });
+  drawn = { scene, before: screen('#8d8a86', ['#c9c6c1', '#c9c6c1', '#c9c6c1']), after: screen('#232220', ['#a8bb8a', '#e9c382', '#b9a8da']) };
+  return drawn;
 }
+
+const paletteAt = (project: Project, i: number): FaceTheme => {
+  const all = Object.values(project.theme.palettes);
+  return all[i % all.length];
+};
+
+/** Cards that only fill a place: in most looks they show their backs, if anything. */
+function blanks(project: Project, spec: DeckSpec, count = 3): CardSpec[] {
+  return Array.from({ length: count }, (_, i) => ({ type: 'blank', blocks: [], data: {}, theme: paletteAt(project, i), transition: spec.cards[0]?.transition ?? 'flip' }));
+}
+
+/** As many cards as a look that shows their faces needs: the deck's own, then blank ones. */
+const faces = (project: Project, spec: DeckSpec, cards: CardSpec[]): CardSpec[] => [...cards, ...blanks(project, spec, Math.max(0, MOSAIC - cards.length))];
 
 /** What the opening shows: four of the cards in a "Mosaic", and no card's face in the others. */
 function openingOnly(project: Project, urlOf: UrlOf, template: OpeningTemplate): DeckSpec {
   const spec = toDeckSpec(project, urlOf);
-  return {
-    ...spec,
-    intro: { ...spec.intro, template, hidden: false },
-    cards: template === 'mosaic' && spec.cards.length >= MOSAIC ? mosaicPick(spec.cards).map((i) => spec.cards[i]) : blanks(project, spec),
-  };
+  const intro = { ...spec.intro, template, hidden: false };
+  if (template === 'picture') intro.image ||= standIns().scene;
+  if (template === 'compare') {
+    intro.before ||= standIns().before;
+    intro.after ||= standIns().after;
+  }
+  return { ...spec, intro, cards: template === 'mosaic' ? faces(project, spec, mosaicPick(spec.cards).map((i) => spec.cards[i])) : blanks(project, spec) };
+}
+
+/** What a "Recap" picture shows: the deck's points, then stand-ins up to three if it has under two. */
+function samplePoints(project: Project, points: RecapPoint[]): RecapPoint[] {
+  if (points.length >= 2) return points;
+  const samples = ['The problem', 'The idea', 'The result'].slice(points.length);
+  return [...points, ...samples.map((text, i) => ({ kicker: '', text, theme: paletteAt(project, points.length + i) }))];
 }
 
 /** What the closing shows: every card in the "Grid", and none in the others. */
 function closingOnly(project: Project, urlOf: UrlOf, template: ClosingTemplate): DeckSpec {
   const spec = toDeckSpec({ ...project, outro: { ...project.outro, template: template === 'grid' ? undefined : template, hidden: false } }, urlOf);
-  // a "Recap" with too few points shows as the grid does
-  const grid = template === 'grid' || (template === 'recap' && (spec.outro.points?.length ?? 0) < 2);
-  return { ...spec, intro: { ...spec.intro, hidden: true }, cards: grid && spec.cards.length ? spec.cards : blanks(project, spec) };
+  const outro = { ...spec.outro };
+  if (template === 'recap') outro.points = samplePoints(project, outro.points ?? []);
+  // a "Contact" with no link yet has no QR code to show
+  if (template === 'contact' && !outro.url.trim()) outro.url = 'example.com';
+  return { ...spec, outro, intro: { ...spec.intro, hidden: true }, cards: template === 'grid' ? faces(project, spec, spec.cards) : blanks(project, spec) };
 }
 
 function usePictures(project: Project, end: End): string[] {
@@ -73,7 +140,7 @@ function usePictures(project: Project, end: End): string[] {
   const [pics, setPics] = useState<string[]>([]);
   const cards = shownCards(project);
   // of the cards a "Mosaic" shows four, and the closing's grid all of them
-  const seen = end === 'outro' ? [cards, recapPoints(project)] : cards.length >= MOSAIC ? mosaicPick(toDeckSpec(project, urlOf).cards).map((i) => cards[i]) : cards.length;
+  const seen = end === 'outro' ? [cards, recapPoints(project)] : mosaicPick(toDeckSpec(project, urlOf).cards).map((i) => cards[i]);
   const key = JSON.stringify([project.format, project[end], project.header, project.theme, project.wallpaper, project.fonts, seen]);
   useEffect(() => {
     let live = true;
