@@ -98,8 +98,9 @@ const cache = new Map<string, Promise<Video>>();
 const KEEP = 6;
 
 /** Each part of a file has an element of its own: two cards can play two parts of one video. */
-export function loadVideo(url: string, from = 0, to = 0): Promise<Video> {
-  const key = `${url}#${from}-${to}`;
+export function loadVideo(url: string, from = 0, to = 0, use = ''): Promise<Video> {
+  // the opening has an element of its own too: a card may play the same file
+  const key = `${url}#${from}-${to}${use}`;
   const hit = cache.get(key);
   const video = hit ?? read(url, from, to);
   cache.delete(key);

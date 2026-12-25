@@ -4,7 +4,7 @@ import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
 import { framingOf, sideFraming, type Framing } from '../cards/framing';
 import type { Field } from '../cards/types';
-import { TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
+import { OPENING_TEMPLATES, TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
 import { BACK_PATTERNS, type BackPattern } from '../engine/backs';
 import { isHex } from './color';
@@ -195,6 +195,7 @@ export function usedAssets(p: Project): Set<string> {
     } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
   };
   for (const c of p.cards) walk(c.data);
+  walk([p.intro.image, p.intro.before, p.intro.after]);
   walk(p.wallpaper?.image);
   return used;
 }
@@ -244,13 +245,36 @@ export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefi
     fonts: p.fonts,
     back: { pattern: p.theme.back, colors: p.theme.colors },
     header: p.header,
-    intro: p.intro,
+    intro: {
+      ...p.intro,
+      image: p.intro.image ? urlOf(p.intro.image) : undefined,
+      before: p.intro.before ? urlOf(p.intro.before) : undefined,
+      after: p.intro.after ? urlOf(p.intro.after) : undefined,
+    },
     outro: p.outro,
     cards: shownCards(p).map((c) => cardSpec(p, c, urlOf)),
   };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function parseIntro(v: unknown, base: Project['intro']): Project['intro'] {
+  if (!isObj(v)) return base;
+  const template = OPENING_TEMPLATES.find((t) => t.id === v.template)?.id;
+  const asset = (x: unknown): string | undefined => (typeof x === 'string' && x.startsWith(ASSET_PREFIX) ? x : undefined);
+  return {
+    ...base,
+    ...(v as object),
+    hold: seconds(v.hold),
+    hidden: v.hidden === true,
+    template: template === 'stack' ? undefined : template,
+    image: asset(v.image),
+    before: asset(v.before),
+    after: asset(v.after),
+    beforeFrame: isObj(v.beforeFrame) ? framingOf(v.beforeFrame) : undefined,
+    afterFrame: isObj(v.afterFrame) ? framingOf(v.afterFrame) : undefined,
+  };
+}
 
 /** Forces `v` into the shape `f` describes; anything of the wrong type falls back to `def`. */
 function coerce(f: Field, v: unknown, def: unknown): unknown {
@@ -369,7 +393,7 @@ export function parseProject(json: unknown): Project {
     themeId: typeof json.themeId === 'string' ? json.themeId : undefined,
     fonts: parseFonts(json.fonts),
     header: parseHeader(json.header, base.header),
-    intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hold: seconds(json.intro.hold), hidden: json.intro.hidden === true } : base.intro,
+    intro: parseIntro(json.intro, base.intro),
     outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hold: seconds(json.outro.hold) ?? base.outro.hold, hidden: json.outro.hidden === true } : base.outro,
     cards,
   };

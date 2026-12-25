@@ -1,7 +1,7 @@
 /** The whole deck at once: one picture per part, to find a card and to drag it to another place. */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { shownCards, type Project } from '../project/schema';
-import { menuAt, type MenuAt } from './CardMenu';
+import { menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { useShots } from './ExportScreen';
 import { useFlip, useReorderDrag } from './motion';
 import { cardSummary, type Edit, type Selection } from './Panels';
@@ -152,10 +152,10 @@ export function DeckGrid({
                 onClick={() => onSelect(t.select)}
                 onDoubleClick={() => onOpen(t.select)}
                 onContextMenu={
-                  t.card
+                  t.card || t.key === '@opening'
                     ? (e) => {
                         onSelect(t.select);
-                        onMenu(menuAt(e, t.key));
+                        onMenu(menuAt(e, t.card ? t.key : OPENING_MENU));
                       }
                     : undefined
                 }

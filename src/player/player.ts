@@ -160,6 +160,7 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     video.removeAttribute('src');
     video.hidden = true;
     videoShown = false;
+    deck.runOpening(p.kind === 'opening');
     layout();
     holder.classList.remove('cp-in');
     void holder.offsetWidth; // so that the entrance plays again

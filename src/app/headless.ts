@@ -63,6 +63,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
         for (const end of args.ends) {
           const at = preview.rest?.[end];
           if (at == null) throw new Error(`There is no ${end} to draw`);
+          await preview.seekOpening(at);
           preview.renderAt(at);
           const file = `${end}.png`;
           await window.api.saveStill(file, await pngOf(preview.renderer.domElement));
@@ -121,6 +122,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       }
     }
     for (const t of args.times) {
+      await preview.seekOpening(t);
       preview.renderAt(t);
       await window.api.saveStill(`scene-${tag(t)}.png`, await pngOf(preview.renderer.domElement));
       n++;

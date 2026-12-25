@@ -144,7 +144,7 @@ export class Preview {
   async setDeck(spec: DeckSpec): Promise<void> {
     await this.idle;
     const my = ++this.gen;
-    const next = new DeckScene(spec, this.renderer.capabilities.getMaxAnisotropy(), this.deck ?? undefined);
+    const next = new DeckScene(spec, this.renderer.capabilities.getMaxAnisotropy(), this.deck ?? undefined, { offscreen: !this.stage });
     try {
       await next.prepare();
     } catch (err) {
@@ -299,6 +299,11 @@ export class Preview {
     this.deck?.render(this.renderer, t);
   }
 
+  /** Brings the opening's video to `t` before a still of that moment is drawn (deck.ts). */
+  async seekOpening(t: number): Promise<void> {
+    await this.deck?.seekOpening(t);
+  }
+
   /** Where the header and footer are in the picture on screen, as fractions of it. */
   chromeAt(): ChromeSpot[] {
     return this.busy ? [] : (this.deck?.chromeAt(this.t) ?? []);
@@ -390,6 +395,7 @@ export class Preview {
       for (let i = 0; i < frames; i++) {
         signal?.throwIfAborted();
         const under = covered.some((c) => i > c.first && i < c.end - 1);
+        if (!under) await this.deck.seekOpening(i / fps);
         const signature = under ? drawn : this.deck.signature(i / fps);
         // a frame equal to the one before is not drawn again, only sent again
         if (signature === drawn) await send(() => window.api.exportRepeat());
@@ -456,6 +462,7 @@ export class Preview {
       onProgress?.(0, files.length);
       for (const [name, draw] of files) {
         // toBlob takes its copy at once, so the canvas is free for the next picture
+        if (opening !== null && name === `${names.opening}.png`) await deck.seekOpening(opening);
         const png = pngOf(draw());
         png.catch(() => {}); // thrown where it is written
         written = written.then(async () => {

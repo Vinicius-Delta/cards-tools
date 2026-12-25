@@ -59,8 +59,19 @@ export interface Room {
 export const LIGHT_SHELL: ShellColors = { strong: '#1f1e1c', text: '#2b2a28', muted: '#8a8680' };
 export const DARK_SHELL: ShellColors = { strong: '#f4f2ee', text: '#ecebe7', muted: '#9a968e' };
 
+/** `a` with `k` of the way to `b`, both #rrggbb. */
+function mixHex(a: string, b: string, k: number): string {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const [x, y] = [a, b].map((c) => parseInt(c.slice(1), 16));
+  const at = (shift: number): number => Math.round(((x >> shift) & 255) * (1 - k) + ((y >> shift) & 255) * k);
+  return `#${((at(16) << 16) | (at(8) << 8) | at(0)).toString(16).padStart(6, '0')}`;
+}
+
 export class Overlay {
   colors: ShellColors = LIGHT_SHELL;
+  /** The words' colors on a "Full picture" opening's picture; null while there is none. */
+  over: ShellColors | null = null;
   type: Typeface = typeface();
   /** The words of the header and the two ends as last drawn, for whoever checks that they fit. */
   spots: TextSpot[] = [];
@@ -229,6 +240,115 @@ export class Overlay {
     ctx.textAlign = 'center';
   }
 
+  /** "Big title": the headline large on the left, from the top down, with the stack in the corner below. */
+  private bigIntro(intro: ShellState['intro'], W: number, H: number, u: number, k: number): void {
+    const { ctx, colors: col, type } = this;
+    const land = W > H;
+    const x = (land ? 56 : 80) * u;
+    const maxW = land ? 1130 * u : W - 150 * u;
+    ctx.textAlign = 'left';
+    if (intro.headlineAlpha > 0.001) {
+      const first = (land ? 0.45 : 0.27) * H;
+      const floor = land ? 0.92 * H : this.room.stackTop * H - 32 * u;
+      const head = this.fitted('intro.headline', intro.headline, {
+        font: (px) => type.title(700, px),
+        px: (land ? 156 : 176) * u * k,
+        least: 56 * u,
+        step: 4 * u,
+        maxW,
+        fits: (n, px) => first + (n - 1) * px * 1.07 + px * 0.2 <= floor,
+      });
+      // smaller words start higher, to stay under the kicker
+      const top = first - Math.max(0, (land ? 156 : 176) * u * k - head.px) * 0.6;
+      ctx.globalAlpha = intro.headlineAlpha;
+      ctx.fillStyle = col.text;
+      ctx.font = type.title(700, head.px);
+      head.lines.forEach((ln, i) => this.say('intro.headline', ln, x, top + i * head.px * 1.07, head.px));
+    }
+    if (intro.kickerAlpha > 0.001 && intro.kicker.trim()) {
+      const kicker = this.fitted('intro.kicker', intro.kicker, { font: (px) => type.body(500, px), px: 44 * u * k, least: 30 * u, step: 2 * u, maxW, fits: (n) => n <= 2 });
+      const last = (land ? 0.275 : 0.168) * H;
+      ctx.globalAlpha = intro.kickerAlpha;
+      ctx.fillStyle = col.muted;
+      ctx.font = type.body(500, kicker.px);
+      kicker.lines.forEach((ln, i) => this.say('intro.kicker', ln, x, last - (kicker.lines.length - 1 - i) * kicker.px * 1.2, kicker.px));
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+  }
+
+  /** "Full picture": the words on the left, standing on the bottom of the frame. */
+  private pictureIntro(intro: ShellState['intro'], W: number, H: number, u: number, k: number): void {
+    const { ctx, type } = this;
+    const col = this.over ?? this.colors;
+    const land = W > H;
+    const x = (land ? 56 : 80) * u;
+    const maxW = land ? 1150 * u : W - 160 * u;
+    const last = (land ? 0.91 : 0.9) * H;
+    ctx.textAlign = 'left';
+    const head = this.fitted('intro.headline', intro.headline, {
+      font: (px) => type.title(600, px),
+      px: (land ? 108 : 112) * u * k,
+      least: 48 * u,
+      step: 2 * u,
+      maxW,
+      fits: (n, px) => n <= (land ? 4 : 5) && last - (n - 1) * px * 1.1 - px >= (land ? 0.3 : 0.42) * H,
+    });
+    const first = last - (head.lines.length - 1) * head.px * 1.1;
+    if (intro.headlineAlpha > 0.001) {
+      ctx.globalAlpha = intro.headlineAlpha;
+      ctx.fillStyle = col.text;
+      ctx.font = type.title(600, head.px);
+      head.lines.forEach((ln, i) => this.say('intro.headline', ln, x, first + i * head.px * 1.1, head.px));
+    }
+    if (intro.kickerAlpha > 0.001 && intro.kicker.trim()) {
+      const kicker = this.fitted('intro.kicker', intro.kicker, { font: (px) => type.body(500, px), px: 46 * u * k, least: 30 * u, step: 2 * u, maxW, fits: (n) => n <= 2 });
+      const foot = first - head.px * 0.95 - 18 * u;
+      ctx.globalAlpha = intro.kickerAlpha;
+      ctx.fillStyle = col.muted;
+      ctx.font = type.body(500, kicker.px);
+      kicker.lines.forEach((ln, i) => this.say('intro.kicker', ln, x, foot - (kicker.lines.length - 1 - i) * kicker.px * 1.2, kicker.px));
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+  }
+
+  /** "Before / after" and "Mosaic": the words under the pictures, or beside them in a wide video. */
+  private underIntro(intro: ShellState['intro'], W: number, H: number, u: number, k: number): void {
+    const { ctx, colors: col, type } = this;
+    const land = W > H;
+    const beside = land && intro.template === 'compare';
+    const x = (land ? 56 : intro.template === 'mosaic' ? 56 : 72) * u;
+    const maxW = beside ? 690 * u : W - 2 * x;
+    // the first line of the headline, and the room under the pictures
+    const first = (beside ? 0.42 : land ? 0.84 : intro.template === 'mosaic' ? 0.89 : 0.877) * H;
+    const most = beside ? 0.9 : 0.96;
+    ctx.textAlign = 'left';
+    const head = this.fitted('intro.headline', intro.headline, {
+      font: (px) => type.title(600, px),
+      px: 74 * u * k,
+      least: 40 * u,
+      step: 2 * u,
+      maxW,
+      fits: (n, px) => n <= (beside ? 5 : land ? 2 : 3) && first + (n - 1) * px * 1.18 + px * 0.2 <= most * H,
+    });
+    if (intro.headlineAlpha > 0.001) {
+      ctx.globalAlpha = intro.headlineAlpha;
+      ctx.fillStyle = col.text;
+      ctx.font = type.title(600, head.px);
+      head.lines.forEach((ln, i) => this.say('intro.headline', ln, x, first + i * head.px * 1.18, head.px));
+    }
+    if (intro.kickerAlpha > 0.001 && intro.kicker.trim()) {
+      const kicker = this.fitted('intro.kicker', intro.kicker, { font: (px) => type.body(500, px), px: 40 * u * k, least: 28 * u, step: 2 * u, maxW, fits: (n) => n === 1 });
+      ctx.globalAlpha = intro.kickerAlpha;
+      ctx.fillStyle = col.muted;
+      ctx.font = type.body(500, kicker.px);
+      this.say('intro.kicker', kicker.lines[0] ?? '', x, first - head.px * 0.95 - 14 * u, kicker.px);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+  }
+
   /**
    * Header: bold brand + regular grey suffix, centered. In a wide video it moves to the column on
    * the left while the cards show, on two lines if one does not fit there.
@@ -299,10 +419,10 @@ export class Overlay {
     const head = this.header(s);
     ctx.textAlign = 'left';
     ctx.globalAlpha = head.alpha;
-    ctx.fillStyle = col.strong;
+    ctx.fillStyle = this.over ? mixHex(col.strong, this.over.strong, s.cover) : col.strong;
     ctx.font = type.title(700, head.px);
     this.say('header.brand', head.lead.text, head.lead.x, head.lead.y, head.px);
-    ctx.fillStyle = col.muted;
+    ctx.fillStyle = this.over ? mixHex(col.muted, this.over.muted, s.cover) : col.muted;
     ctx.font = type.body(400, head.px);
     this.say('header.suffix', head.suffix.text, head.suffix.x, head.suffix.y, head.px);
     ctx.textAlign = 'center';
@@ -311,7 +431,14 @@ export class Overlay {
     const maxW = Math.min(0.86 * W, 980 * u);
 
     // Intro block: over the stack, or beside it in a wide video.
-    if (land) {
+    const words = s.intro.kickerAlpha > 0.001 || s.intro.headlineAlpha > 0.001;
+    if (s.intro.template === 'big') {
+      if (words) this.bigIntro(s.intro, W, H, u, k);
+    } else if (s.intro.template === 'picture') {
+      if (words) this.pictureIntro(s.intro, W, H, u, k);
+    } else if (s.intro.template === 'compare' || s.intro.template === 'mosaic') {
+      if (words) this.underIntro(s.intro, W, H, u, k);
+    } else if (land) {
       if (s.intro.kickerAlpha > 0.001 || s.intro.headlineAlpha > 0.001) this.sideIntro(s.intro, H, u, k);
     } else {
       if (s.intro.kickerAlpha > 0.001 && s.intro.kicker.trim()) {

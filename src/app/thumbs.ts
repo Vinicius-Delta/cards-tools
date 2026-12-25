@@ -8,11 +8,15 @@ import type { BlockKind } from '../cards/blocks';
 import { backSize, drawBackArt } from '../engine/backs';
 import { faceSize, makeFaceCanvas } from '../engine/faces';
 import { framingOf } from '../cards/framing';
-import { frameOf, loadPicture } from '../cards/picture';
+import { frameOf, loadPicture, type Still } from '../cards/picture';
+import { loadVideo } from '../cards/video';
+import { isVideoName } from '../project/media';
 import { Backdrop, ON_DARK, ON_LIGHT } from '../engine/wallpaper';
 import { FORMAT_SIZE } from '../engine/types';
 import { typeface, type Fonts } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
+import { mosaicPick, shownOpening } from '../engine/opening';
+import { mosaicBoxes } from '../engine/openingArt';
 import type { DeckSpec, FaceTheme, Format } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
 
@@ -124,16 +128,86 @@ function textBars(ctx: CanvasRenderingContext2D, color: string, y: number, left?
   }
 }
 
-/** The stack with the headline above it, or beside it in a wide video. */
-function openingThumb(spec: DeckSpec, wall: Backdrop | null): string {
+/** The pictures of a "Full picture" or a "Before / after" opening, still; for a video, its first frame. */
+async function coverOf(spec: DeckSpec): Promise<Still[]> {
+  const { template, image, before, after } = shownOpening(spec);
+  const urls = template === 'picture' ? [image] : template === 'compare' ? [before, after] : [];
+  try {
+    return await Promise.all(urls.flatMap((url) => (url ? [url] : [])).map(async (url) => (isVideoName(url) ? (await loadVideo(url, 0, 0, 'opening, off screen')).poster : frameOf(await loadPicture(url)))));
+  } catch {
+    return [];
+  }
+}
+
+/** The opening in its template, with the headline as bars. `cards`: the pictures of the cards in the video. */
+function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], cards: Picture[]): string {
   const { canvas, ctx } = page(spec, wall);
   const wide = spec.format === '16:9';
   const art = backSize(spec.format);
   const [cw, ch] = wide ? [108, 72] : [84, 112];
-  textBars(ctx, shellOf(spec, wall).text, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
-  for (const [dx, dy, angle] of wide ? [[0, -15, 0.06], [0, 15, -0.02], [0, 4, 0]] : [[-22, 0, -0.16], [22, 0, 0.16], [0, 0, 0]]) {
+  const template = shownOpening(spec).template ?? 'stack';
+  const cover = covers[0];
+  if (template === 'compare') {
+    const box = wide ? { x: 100, y: 22, w: 118, h: 96 } : { x: 14, y: 24, w: 146, h: 140 };
     ctx.save();
-    ctx.translate(wide ? canvas.width - cw / 2 - 16 : canvas.width / 2 + dx, (wide ? canvas.height / 2 : 145) + dy);
+    ctx.beginPath();
+    ctx.roundRect(box.x, box.y, box.w, box.h, 10);
+    ctx.clip();
+    // half and half, so that both are seen
+    covers.forEach((c, i) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(box.x + (i * box.w) / 2, box.y, box.w / 2, box.h);
+      ctx.clip();
+      const k = Math.max(box.w / c.width, box.h / c.height);
+      ctx.drawImage(c, box.x + (box.w - c.width * k) / 2, box.y + (box.h - c.height * k) / 2, c.width * k, c.height * k);
+      ctx.restore();
+    });
+    ctx.restore();
+    textBars(ctx, shellOf(spec, wall).text, wide ? canvas.height / 2 - 13 : canvas.height - 45, 14);
+    return canvas.toDataURL();
+  }
+  if (template === 'mosaic') {
+    const faces = mosaicPick(spec.cards).map((i) => cards[i].canvas);
+    const full = FORMAT_SIZE[spec.format ?? '9:16'];
+    const k = canvas.width / full.width;
+    mosaicBoxes(full.width, full.height, faces[0].width / faces[0].height).forEach((b, i) => ctx.drawImage(faces[i], b.x * k, b.y * k, b.w * k, b.h * k));
+    textBars(ctx, shellOf(spec, wall).text, canvas.height - 34, 10);
+    return canvas.toDataURL();
+  }
+  if (template === 'picture') {
+    if (cover) {
+      const k = Math.max(canvas.width / cover.width, canvas.height / cover.height);
+      ctx.drawImage(cover, (canvas.width - cover.width * k) / 2, (canvas.height - cover.height * k) / 2, cover.width * k, cover.height * k);
+      const shade = ctx.createLinearGradient(0, canvas.height * 0.4, 0, canvas.height);
+      shade.addColorStop(0, 'rgba(6,5,12,0)');
+      shade.addColorStop(1, 'rgba(6,5,12,0.85)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    textBars(ctx, (cover ? ON_DARK : shellOf(spec, wall)).text, canvas.height - 45, 14);
+    return canvas.toDataURL();
+  }
+  if (template === 'big') {
+    ctx.fillStyle = shellOf(spec, wall).text;
+    const top = wide ? 48 : 40;
+    [140, 118, 92].forEach((w, i) => {
+      ctx.beginPath();
+      ctx.roundRect(14, top + i * 22, w, 15, 4);
+      ctx.fill();
+    });
+  } else textBars(ctx, shellOf(spec, wall).text, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
+  const places =
+    template === 'big'
+      ? [[canvas.width - 10, canvas.height - 24, -0.34], [canvas.width - (wide ? 34 : 44), canvas.height - (wide ? 2 : 18), -0.14]]
+      : (wide ? [[0, -15, 0.06], [0, 15, -0.02], [0, 4, 0]] : [[-22, 0, -0.16], [22, 0, 0.16], [0, 0, 0]]).map(([dx, dy, angle]) => [
+          wide ? canvas.width - cw / 2 - 16 + dx : canvas.width / 2 + dx,
+          (wide ? canvas.height / 2 : 145) + dy,
+          angle,
+        ]);
+  for (const [x, y, angle] of places) {
+    ctx.save();
+    ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 10;
@@ -205,13 +279,14 @@ export function useDeckThumbs(project: Project, urlOf: (asset: string) => string
     const handle = window.setTimeout(() => {
       const spec = toDeckSpec(project, urlOf);
       const shown = shownCards(project);
-      void Promise.all([backdropOf(spec), ...project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))]).then((all) => {
+      void Promise.all([backdropOf(spec), coverOf(spec), ...project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))]).then((all) => {
         const wall = all[0] as Backdrop | null;
-        const pics = all.slice(1) as Picture[];
+        const covers = all[1] as Still[];
+        const pics = all.slice(2) as Picture[];
         if (!live) return;
         setThumbs({
           cards: Object.fromEntries(project.cards.map((c, i) => [c.id, pics[i].url])),
-          opening: openingThumb(spec, wall),
+          opening: openingThumb(spec, wall, covers, pics.filter((_, i) => shown.includes(project.cards[i]))),
           closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i])), wall),
         });
       });

@@ -7,7 +7,9 @@ import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
 import { capacity, countedFields, cutNow } from './limits';
-import { FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
+import { ImageField, FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
+import { OpeningPictures } from './OpeningPictures';
+import { OpeningTemplates, withTemplate } from './OpeningTemplates';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, ImageEditor, type Target } from './ImageEditor';
 import type { ThemeLibrary } from './useThemes';
@@ -256,7 +258,23 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
     return (
       <div className="inspector-body">
         <h2>Opening</h2>
-        <small>The fanned stack before the first card. Always first.</small>
+        <small>What plays before the first card. Always first.</small>
+        <h4 className="sec">Template</h4>
+        <OpeningTemplates project={project} onPick={(t) => edit((d) => withTemplate(d, t))} />
+        {project.intro.template === 'compare' && (
+          <>
+            <h4 className="sec">Pictures</h4>
+            <OpeningPictures project={project} edit={edit} />
+          </>
+        )}
+        {project.intro.template === 'mosaic' && <small>Four cards of the deck, the ones with pictures first. With fewer than four, the stack shows.</small>}
+        {project.intro.template === 'picture' && (
+          <>
+            <h4 className="sec">Picture or video</h4>
+            <ImageField value={project.intro.image ?? ''} video onChange={(v) => edit((d) => (d.intro.image = v || undefined))} />
+            <small>Only the opening, without sound. It stays if you switch templates.</small>
+          </>
+        )}
         <h4 className="sec">Text</h4>
         <Text label="Kicker" value={project.intro.kicker} onChange={(v) => edit((d) => (d.intro.kicker = v), 'ikicker')} />
         <Text label="Headline" multiline value={project.intro.headline} onChange={(v) => edit((d) => (d.intro.headline = v), 'iheadline')} />

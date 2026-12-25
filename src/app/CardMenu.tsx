@@ -1,14 +1,21 @@
-/** Right-click on a card, in the list or the grid: what can be done with it, its color and its template. */
+/**
+ * Right-click on a card or on the opening, in the list or the grid: what can be done with it, a card's
+ * color, and the template.
+ */
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { sameBlocks, templateBlocks } from '../cards';
 import { retype } from '../project/retype';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
+import { OpeningTemplates, withTemplate } from './OpeningTemplates';
 import { ChevronIcon, CopyIcon, CutIcon, EyeIcon, PasteIcon, PlusIcon, TrashIcon } from './icons';
 import type { Edit } from './Panels';
 import { retypedFace, TemplateGrid, useTemplatePics } from './TemplateGrid';
 import { CardColors } from './ThemeColors';
+
+/** What the menu is opened on when it is not a card (card ids never start with "@"). */
+export const OPENING_MENU = '@opening';
 
 export interface MenuAt {
   cardId: string;
@@ -51,17 +58,14 @@ interface Props {
 }
 
 export function CardMenu(props: Props): React.JSX.Element | null {
+  if (props.at.cardId === OPENING_MENU) return <OpeningMenu key={`${props.at.x} ${props.at.y}`} {...props} />;
   // the card can go away under the menu (undo)
   const card = props.project.cards.find((c) => c.id === props.at.cardId);
   return card ? <Menu key={`${props.at.cardId} ${props.at.x} ${props.at.y}`} {...props} card={card} /> : null;
 }
 
-/** The templates beside the menu are all in sight, so they are wider than the gallery's: four across. */
-const COLUMNS = 5;
-/** Pixels across of their pictures: twice the size they show at, for dense screens. */
-const PIC = 240;
-
-function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }: Props & { card: ProjectCard }): React.JSX.Element {
+/** A menu at the pointer with one item that opens a panel beside it. */
+function useFlyoutMenu(at: MenuAt, onClose: () => void) {
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const fly = useRef<HTMLDivElement>(null);
@@ -134,15 +138,25 @@ function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }:
     onClose();
     at.anchor.focus();
   };
-  const run = (action: () => void): void => {
-    leave();
-    action();
-  };
   /** The pointer on an item: the templates open over theirs, and leave after a moment over any other. */
   const over = (opens = false) => (): void => {
     window.clearTimeout(closing.current);
     if (opens) setSub((s) => s ?? { focus: false });
     else closing.current = window.setTimeout(() => setSub(null), 250);
+  };
+  return { root, box, fly, place, sub, setSub, flyPlace, trigger, leave, over };
+}
+
+/** The templates beside the menu are all in sight, so they are wider than the gallery's: four across. */
+const COLUMNS = 5;
+/** Pixels across of their pictures: twice the size they show at, for dense screens. */
+const PIC = 240;
+
+function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }: Props & { card: ProjectCard }): React.JSX.Element {
+  const { root, box, fly, place, sub, setSub, flyPlace, trigger, leave, over } = useFlyoutMenu(at, onClose);
+  const run = (action: () => void): void => {
+    leave();
+    action();
   };
 
   const shortcut = (e: React.KeyboardEvent): (() => void) | null => {
@@ -231,7 +245,7 @@ function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }:
         {item(<TrashIcon />, 'Delete', MAC ? '⌫' : 'Del', () => actions.remove(card.id), false, 'danger')}
       </div>
       {sub ? (
-        <div ref={fly} className="cardflyout" role="dialog" aria-label="Change template" style={flyPlace} onPointerEnter={() => window.clearTimeout(closing.current)}>
+        <div ref={fly} className="cardflyout" role="dialog" aria-label="Change template" style={flyPlace} onPointerEnter={over(true)}>
           <b>Change template</b>
           <RetypeGrid project={project} card={card} onPick={(id) => run(() => onRetype(card.id, id))} />
         </div>
@@ -248,4 +262,71 @@ function RetypeGrid({ project, card, onPick }: { project: Project; card: Project
   // a card whose blocks were changed is none of the templates
   const current = sameBlocks(blocks, templateBlocks(card.type)) ? card.type : '';
   return <TemplateGrid pics={pics} columns={COLUMNS} wide={project.format === '16:9'} current={current} onPick={onPick} />;
+}
+
+function OpeningMenu({ project, at, edit, onClose }: Props): React.JSX.Element {
+  const { root, box, fly, place, sub, setSub, flyPlace, trigger, leave, over } = useFlyoutMenu(at, onClose);
+  const keys = (e: React.KeyboardEvent): void => {
+    e.stopPropagation();
+    const focused = document.activeElement as HTMLElement | null;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (sub) {
+        trigger()?.focus();
+        setSub(null);
+      } else leave();
+    } else if (box.current?.contains(focused)) {
+      const all = [...box.current.querySelectorAll<HTMLButtonElement>('button')];
+      const i = all.indexOf(focused as HTMLButtonElement);
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (step) {
+        e.preventDefault();
+        all[i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length]?.focus();
+      } else if (focused?.dataset.sub !== undefined && e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSub({ focus: true });
+      }
+    }
+  };
+  const hidden = !!project.intro.hidden;
+  return createPortal(
+    <div ref={root} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
+      <div ref={box} className="cardmenu" role="menu" aria-label="Opening actions" tabIndex={-1} style={place}>
+        <button type="button" role="menuitem" className="item" data-sub aria-haspopup="dialog" aria-expanded={!!sub} onPointerEnter={over(true)} onClick={(e) => setSub({ focus: e.detail === 0 })}>
+          <span className="noicon" />
+          <span>Change template</span>
+          <ChevronIcon />
+        </button>
+        <hr />
+        <button
+          type="button"
+          role="menuitem"
+          className="item"
+          onPointerEnter={over()}
+          onClick={() => {
+            leave();
+            edit((d) => (d.intro.hidden = !hidden));
+          }}
+        >
+          <EyeIcon off={!hidden} />
+          <span>{hidden ? 'Show in video' : 'Hide from video'}</span>
+        </button>
+      </div>
+      {sub ? (
+        <div ref={fly} className="cardflyout" role="dialog" aria-label="Change template" style={flyPlace} onPointerEnter={over(true)}>
+          <b>Change template</b>
+          <OpeningTemplates
+            project={project}
+            onPick={(t) => {
+              leave();
+              edit((d) => withTemplate(d, t));
+            }}
+          />
+        </div>
+      ) : null}
+    </div>,
+    document.body,
+  );
 }

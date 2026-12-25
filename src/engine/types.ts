@@ -63,10 +63,32 @@ export interface CardSpec {
   number?: { index: number; total: number };
 }
 
-/** The fanned-stack opening with its text. `hidden` starts the video on the first card. */
+/**
+ * How the opening looks: the fanned stack under its words, big words with the stack in a corner, a
+ * picture or video of its own filling the frame behind them, a before and after, or four of the cards.
+ */
+export const OPENING_TEMPLATES = [
+  { id: 'stack', label: 'Stack' },
+  { id: 'big', label: 'Big title' },
+  { id: 'picture', label: 'Full picture' },
+  { id: 'compare', label: 'Before / after' },
+  { id: 'mosaic', label: 'Mosaic' },
+] as const;
+export type OpeningTemplate = (typeof OPENING_TEMPLATES)[number]['id'];
+
+/** The opening with its text. `hidden` starts the video on the first card. */
 export interface Opening {
   kicker: string;
   headline: string;
+  /** The fanned stack when absent. */
+  template?: OpeningTemplate;
+  /** The picture or video behind a "Full picture" opening; kept under the other templates. */
+  image?: string;
+  /** The two pictures of a "Before / after" opening, and how each is framed. */
+  before?: string;
+  after?: string;
+  beforeFrame?: Framing;
+  afterFrame?: Framing;
   hidden?: boolean;
   /** Extra seconds the stack and its words stay before the first card. */
   hold?: number;

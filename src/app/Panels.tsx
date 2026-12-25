@@ -3,7 +3,7 @@ import { cardTypeName } from '../cards';
 import { clockText, isVideoName, trimRange, trimRequest } from '../project/media';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
-import { menuAt, type MenuAt } from './CardMenu';
+import { menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { FieldContext } from './Fields';
 import { useFlip, useReorderDrag } from './motion';
 import { EyeIcon } from './icons';
@@ -90,6 +90,10 @@ export function DeckList({
           hidden={!!project.intro.hidden}
           active={selection.kind === 'intro'}
           onClick={() => onSelect({ kind: 'intro' })}
+          onContextMenu={(e) => {
+            onSelect({ kind: 'intro' });
+            onMenu(menuAt(e, OPENING_MENU));
+          }}
           onToggle={() => edit((d) => (d.intro.hidden = !d.intro.hidden))}
           locked={locked}
         />
@@ -174,6 +178,7 @@ function BookendItem({
   hidden,
   active,
   onClick,
+  onContextMenu,
   onToggle,
   locked,
 }: {
@@ -183,12 +188,14 @@ function BookendItem({
   hidden: boolean;
   active: boolean;
   onClick: () => void;
+  /** Where the part has actions of its own. */
+  onContextMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   onToggle: () => void;
   locked?: boolean;
 }): React.JSX.Element {
   return (
     <div className={`cardrow ${hidden ? 'off' : ''}`}>
-      <button className={`carditem bookend ${active ? 'active' : ''}`} onClick={onClick}>
+      <button className={`carditem bookend ${active ? 'active' : ''}`} title={onContextMenu ? 'Right-click for actions' : undefined} onClick={onClick} onContextMenu={onContextMenu}>
         <span className="thumb">{picture ? <img src={picture} alt="" draggable={false} /> : null}</span>
         <span className="num" />
         <span className="meta">

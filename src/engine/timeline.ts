@@ -1,7 +1,8 @@
 import type { Layout } from './layout';
 import { clamp01, easeInOutCubic, easeOutCubic } from './ease';
 import { Track, type MoveOptions, type Pose } from './pose';
-import type { TimelineSpec, TransitionKind } from './types';
+import { COMPARE_LENGTH } from './opening';
+import type { OpeningTemplate, TimelineSpec, TransitionKind } from './types';
 
 // ---- choreography constants (seconds unless noted) -------------------------------------------
 const SHUFFLE_START = 0.7;
@@ -30,6 +31,16 @@ export const VIDEO_GROW = 0.6;
 const VIDEO_TAIL = 0.45;
 
 const INTRO_SCALE = 0.57;
+/**
+ * The stack of a "Big title" opening, in the lower right corner and partly out of the frame: center
+ * (fractions of the frame) and lean of the front card, of the one behind it, per shape.
+ */
+const CORNER = {
+  tall: [{ nx: 0.75, ny: 0.915, rz: 0.14 }, { nx: 0.9, ny: 0.855, rz: 0.34 }],
+  wide: [{ nx: 0.855, ny: 0.99, rz: 0.1 }, { nx: 0.91, ny: 0.87, rz: 0.28 }],
+};
+/** Seconds what is behind an opening's words takes to give way to the background. */
+const COVER_OUT = 0.75;
 /** A wide video opens with its words on the left and its stack on the right, shuffled up and down. */
 const WIDE_INTRO_SCALE = 0.47;
 const WIDE_STACK_NX = 0.685;
@@ -50,7 +61,13 @@ export const loopLength = (opening: boolean, closing: boolean, first: Transition
 
 export interface ShellState {
   header: { brand: string; suffix: string };
-  intro: { kicker: string; headline: string; kickerAlpha: number; headlineAlpha: number };
+  intro: { template: OpeningTemplate; kicker: string; headline: string; kickerAlpha: number; headlineAlpha: number };
+  /**
+   * How much of what an opening has behind its words (a picture, a before and after, four cards) is
+   * in the frame: 1 under the opening, then gone. `coverAt` is the moment of it that shows.
+   */
+  cover: number;
+  coverAt: number;
   captions: { kicker: string; line: string; alpha: number }[];
   /** 0 = header centered, 1 = on the left: beside the cards, and over the opening's words (wide videos). */
   side: number;
@@ -223,9 +240,20 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   // tilted: to its right in a tall video, above it in a wide one.
   const stackX = L.norm(WIDE_STACK_NX, 0.5).x;
   const stackH = L.cardH * introScale;
+  const template = spec.intro.template ?? 'stack';
+  /** The stack is only in two of them; the others have something of their own where it would be. */
+  const stacked = template === 'stack' || template === 'big';
   const slotPose = (m: number): Pose => {
     const z = m === 0 ? 0.5 : m === 1 ? 0.3 : 0.1 - 0.12 * (m - 2);
     const back = { z, rx: 0, ry: Math.PI, s: introScale };
+    if (template === 'big') {
+      // the cards further back hide behind the front one
+      const at = CORNER[wide ? 'wide' : 'tall'][m === 1 ? 1 : 0];
+      const spot = L.norm(at.nx, at.ny);
+      // smaller and nearer the middle the closer it is to the eye, so that it lands where asked
+      const f = (L.camZ - z) / L.camZ;
+      return { ...back, s: introScale * f, x: spot.x * f, y: spot.y * f, rz: at.rz + (m > 1 ? (m % 2 ? 0.012 : -0.012) : 0) };
+    }
     if (wide) {
       const up = m === 1 ? 0.15 : -0.15 - 0.028 * Math.min(Math.max(0, m - 1), 3);
       return { ...back, x: stackX, y: up * stackH, rz: m === 0 ? 0.02 : m === 1 ? -0.035 : m % 2 ? 0.012 : -0.012 };
@@ -247,14 +275,19 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     };
   };
 
-  const steps = opening && N >= 2 ? SHUFFLE_STEPS : 0;
+  // the shuffle's length is the opening's, with or without a stack on screen to shuffle
+  const beats = opening && N >= 2 ? SHUFFLE_STEPS : 0;
+  const steps = stacked ? beats : 0;
   const tracks: Track[] = [];
   // Slot m initially holds card (t0 + m) % N; after `steps` shuffles, card 0 is on top.
   const t0Top = (((N - steps) % N) + N) % N;
   const slotOf = new Array<number>(N);
   for (let m = 0; m < N; m++) slotOf[(t0Top + m) % N] = m;
   // Without the opening, the first card is already in place and the rest wait in the park.
-  for (let j = 0; j < N; j++) tracks.push(new Track(opening ? slotPose(slotOf[j]) : j === 0 ? center : parkPose(j - 1)));
+  // With no stack no card is in sight: the first waits under the frame, the rest in the park.
+  const under: Pose = { ...center, y: -L.visH / 2 - L.cardH * 0.62, ry: Math.PI, z: 0.4 };
+  const before = (j: number): Pose => (stacked ? slotPose(slotOf[j]) : j === 0 ? under : parkPose(j - 1));
+  for (let j = 0; j < N; j++) tracks.push(new Track(opening ? before(j) : j === 0 ? center : parkPose(j - 1)));
   /** Where each card is on the first frame: where a loop brings it back to. */
   const initial = tracks.map((tr) => tr.end);
 
@@ -288,11 +321,11 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       }
     }
   }
-  const shuffleEnd = steps > 0 ? SHUFFLE_START + steps * SHUFFLE_STEP : SHUFFLE_START;
+  const shuffleEnd = template === 'compare' ? COMPARE_LENGTH : beats > 0 ? SHUFFLE_START + beats * SHUFFLE_STEP : SHUFFLE_START;
   /** When the opening starts to leave. */
   const introEnd = shuffleEnd + (opening ? Math.max(0, spec.intro.hold ?? 0) : 0);
 
-  const spreads = wide && opening;
+  const spreads = wide && opening && template === 'stack';
   /** From the opening starting to leave to the first card setting off. */
   const exitGap = spreads ? SPREAD_MOVE + SPREAD_REST : INTRO_EXIT_GAP;
   for (let j = 0; spreads && j < N; j++) tracks[j].move(introEnd, introEnd + SPREAD_MOVE, spreadPose(slotOf[j]));
@@ -420,10 +453,23 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     return Math.min(fadeIn, fadeOut);
   };
 
+  const coverAt = (t: number): number => {
+    if (!opening || stacked) return 0;
+    const out = 1 - easeInOutCubic(win(t, introEnd - 0.1, introEnd - 0.1 + COVER_OUT));
+    // a loop ends on the picture it began with
+    return looping && t > played ? Math.max(out, easeInOutCubic(win(t, played + 0.4, duration))) : out;
+  };
+
   const shell = (t: number): ShellState => {
     const introOut = opening ? 1 - win(t, introEnd - 0.5, introEnd - 0.1) : 0;
     // the closing words leave first on the way back
     const leaving = looping ? 1 - win(t, played, played + 0.3) : 1;
+    // a before and after has its words from the first frame, so a loop brings them back for it
+    const whole = template === 'compare';
+    const back = whole && looping && t > played ? easeInOutCubic(win(t, played + 0.4, duration)) : 0;
+    /** When a part of the opening's words comes in; four cards are up before them. */
+    const comes = (a: number, b: number): number => (whole ? 1 : win(t, a, b));
+    const late = template === 'mosaic' ? 1.2 : 0;
     const outroIn = (a: number, b: number): number => (closing ? win(t, a, b) * leaving : 0);
     const captions: ShellState['captions'] = [];
     for (let c = 0; c < N; c++) {
@@ -435,7 +481,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     for (let c = 1; beside && c < N; c++) crossing = Math.max(crossing, Math.min(win(t, transStart[c], transStart[c] + 0.15), 1 - win(t, landing[c], landing[c] + 0.3)));
     if (beside && looping && !opening && !closing) crossing = Math.max(crossing, Math.min(win(t, played, played + 0.15), 1 - win(t, duration - 0.15, duration)));
     // a wide video's opening has its words on the left, so its header starts there
-    const first = spreads ? 1 : opening ? 0 : beside ? 1 : 0;
+    const first = wide && opening ? 1 : opening ? 0 : beside ? 1 : 0;
     let side = first + ((beside ? 1 : 0) - first) * (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1);
     if (closing) side *= 1 - easeInOutCubic(win(t, tp, tp + 0.6));
     // the header goes back to where the first frame has it
@@ -443,11 +489,14 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     return {
       header: spec.header,
       headerAlpha: 1 - crossing,
+      cover: coverAt(t),
+      coverAt: looping && t > played ? 0 : t,
       intro: {
+        template,
         kicker: spec.intro.kicker,
         headline: spec.intro.headline,
-        kickerAlpha: Math.min(win(t, 0.25, 0.65), introOut),
-        headlineAlpha: Math.min(win(t, 0.5, 0.9), introOut),
+        kickerAlpha: Math.max(back, Math.min(comes(0.25 + late, 0.65 + late), introOut)),
+        headlineAlpha: Math.max(back, Math.min(comes(0.5 + late, 0.9 + late), introOut)),
       },
       captions,
       // with nothing beside the card, the header stays on top

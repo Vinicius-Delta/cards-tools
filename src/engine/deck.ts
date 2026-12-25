@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
 import { animationsIn, frameOf, loadPicture, type Animation } from '../cards/picture';
 import { framingOf } from '../cards/framing';
-import { Video } from '../cards/video';
+import { loadVideo, Video } from '../cards/video';
 import { footerOn } from '../cards/kit';
-import { assetOfUrl, fitOf } from '../project/media';
+import { assetOfUrl, fitOf, isVideoName } from '../project/media';
 import { Cinema, type Box, type Veil } from './cinema';
+import { mosaicPick, shownOpening } from './opening';
+import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
 import type { CardType, FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
 import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
 import { CARD_RADIUS, CARD_SHAPES, FOV, computeLayout, groundZ } from './layout';
-import { typeface, type Typeface } from './fonts';
+import { fontStack, typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
 import type { Pose } from './pose';
@@ -118,6 +120,13 @@ export class DeckScene {
   private wall: Backdrop | null = null;
   private wallTex: THREE.CanvasTexture | null = null;
   private lastWall = -1;
+  /** What the opening has behind its words, if anything, and what shows when it has gone. */
+  private cover: OpeningLayer | null = null;
+  private under: THREE.Color | THREE.Texture;
+  /** A still of the opening is wanted: its video, if it has one, is left alone. */
+  private readonly still: boolean;
+  /** Drawn off screen: its opening's video is not the one the player moves. */
+  private readonly offscreen: boolean;
 
   /** Faces and the back shared with the deck this one is replacing: not this one's to free yet. */
   private lent = new Set<Face>();
@@ -128,13 +137,19 @@ export class DeckScene {
    * `previous` is the deck on screen. Cards that did not change keep their face, pictures and texture,
    * so an edit costs one card and not all of them.
    */
+  private readonly spec: DeckSpec;
+
   constructor(
-    private readonly spec: DeckSpec,
+    given: DeckSpec,
     maxAniso: number,
     previous?: DeckScene,
+    { still = false, offscreen = false }: { still?: boolean; offscreen?: boolean } = {},
   ) {
+    const spec = (this.spec = { ...given, intro: shownOpening(given) });
+    this.still = still;
+    this.offscreen = offscreen;
     const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
-    this.scene.background = new THREE.Color(bg);
+    this.scene.background = this.under = new THREE.Color(bg);
     this.overlay.colors = spec.shell ?? (luminance(bg) < 0.45 ? DARK_SHELL : LIGHT_SHELL);
 
     this.type = typeface(spec.fonts);
@@ -244,9 +259,46 @@ export class DeckScene {
         f.duration = Math.max(f.duration, ...f.animations.map((a) => Math.min(a.length, LONGEST_LOOP)));
       }),
     );
+    await this.dressOpening();
     this.ready = true;
     // a loop may have lengthened its card
     this.retime();
+  }
+
+  /** Loads what the opening has behind its words; what cannot be read leaves the background. */
+  private async dressOpening(): Promise<void> {
+    const art = await this.openingArt().catch(() => null);
+    if (!art) return;
+    this.cover = new OpeningLayer(art);
+    this.cover.resize(this.width, this.height);
+    this.lastShell = '';
+  }
+
+  private async openingArt(): Promise<Art | null> {
+    const { intro } = this.spec;
+    if (intro.hidden) return null;
+    if (intro.template === 'picture' && intro.image) {
+      const video = isVideoName(intro.image);
+      const source = await (video ? loadVideo(intro.image, 0, 0, this.offscreen ? 'opening, off screen' : 'opening') : loadPicture(intro.image));
+      if (source instanceof Video && !this.still) source.onFrame = () => this.onFrame?.();
+      this.overlay.over = ON_DARK;
+      return pictureArt(source, this.still);
+    }
+    if (intro.template === 'compare') {
+      const [before, after] = await Promise.all([loadPicture(intro.before!), loadPicture(intro.after!)]);
+      return compareArt({ picture: before, frame: intro.beforeFrame }, { picture: after, frame: intro.afterFrame }, () => this.overlay.colors, fontStack(this.spec.fonts?.body ?? 'Figtree'));
+    }
+    if (intro.template === 'mosaic') {
+      const { w, h } = faceSize(this.spec.format);
+      const faces = mosaicPick(this.spec.cards).map((i) => {
+        const f = this.faces[i];
+        const { canvas, ctx } = makeFaceCanvas(this.spec.format);
+        f.type.draw({ ...this.faceContext(i, ctx), clock: f.duration }, f.data, f.prepared, f.duration);
+        return canvas;
+      });
+      return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES[this.spec.format ?? '9:16'].w);
+    }
+    return null;
   }
 
   get duration(): number {
@@ -265,6 +317,8 @@ export class DeckScene {
       if (f.compare) f.compare.split = null;
       if (f.video) f.video.onFrame = () => this.onFrame?.();
     }
+    const video = this.cover?.video;
+    if (video) video.onFrame = () => this.onFrame?.();
   }
 
   /** When each part of the video is complete, for still pictures. */
@@ -324,6 +378,7 @@ export class DeckScene {
       f.video?.stop();
     }
     this.wallTex?.dispose();
+    this.cover?.dispose();
     this.overlay.dispose();
     this.cinema.dispose();
   }
@@ -337,7 +392,7 @@ export class DeckScene {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.generateMipmaps = false;
     tex.minFilter = THREE.LinearFilter;
-    this.scene.background = tex;
+    this.scene.background = this.under = tex;
     this.overlay.colors = wall.light ? ON_LIGHT : ON_DARK;
     this.lastShell = '';
     this.lastWall = -1;
@@ -374,6 +429,7 @@ export class DeckScene {
     this.lastShell = '';
     this.cinema.resize(w, h);
     if (this.wall) this.dressWall();
+    this.cover?.resize(w, h);
     const px = h / layout.visH;
     this.stage = {
       card: {
@@ -494,6 +550,7 @@ export class DeckScene {
       }),
       this.timeline.shell(t),
       this.blurAt(t),
+      this.cover && this.timeline.shell(t).cover > 0 ? this.cover.frameKey(this.timeline.shell(t).coverAt) : null,
       screening ? t : null,
     ]);
   }
@@ -510,8 +567,25 @@ export class DeckScene {
     );
   }
 
+  /** For writing a file: brings the opening's video to the moment `t` before that picture is drawn. */
+  async seekOpening(t: number): Promise<void> {
+    if (!this.cover) return;
+    const { cover, coverAt } = this.timeline.shell(t);
+    if (cover > 0) await this.cover.seek(coverAt);
+  }
+
+  /** The web page has no timeline to keep the opening's video to: it just runs while in sight. */
+  runOpening(on: boolean): void {
+    this.cover?.run(on);
+  }
+
   /** Keeps the video elements in step with time `t`: the one on screen shows that moment, the rest wait. */
   syncVideo(t: number, playing: boolean): void {
+    if (this.cover) {
+      const { cover, coverAt } = this.timeline.shell(t);
+      if (cover > 0) this.cover.sync(coverAt, playing);
+      else this.cover.video?.stop();
+    }
     const active = this.timeline.videos.findIndex((s) => s && t >= s.start && t < s.end);
     const on = active < 0 ? null : this.faces[active].video;
     on?.sync(t - this.timeline.videos[active]!.start, playing);
@@ -792,6 +866,13 @@ export class DeckScene {
         this.wallTex!.needsUpdate = true;
         this.lastWall = k;
       }
+    }
+    if (this.cover) {
+      if (shell.cover > 0) {
+        const wall = this.wall;
+        this.cover.paint(wall ? wall.canvas : `#${(this.under as THREE.Color).getHexString()}`, wall ? `wall ${this.lastWall}` : '', shell.cover, shell.coverAt);
+        this.scene.background = this.cover.texture;
+      } else this.scene.background = this.under;
     }
     renderer.render(this.scene, this.camera);
     this.overlay.render(renderer);

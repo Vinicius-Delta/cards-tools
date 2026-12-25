@@ -466,7 +466,7 @@ function CompareField({ data, onChange }: { data: Record<string, unknown>; onCha
 }
 
 /** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
-function ImageField({ value, video, framed, onChange }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void }): React.JSX.Element {
+export function ImageField({ value, video, framed, onChange }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
   const editImage = useContext(ImageEditContext);
   const preview = useContext(PreviewContext);

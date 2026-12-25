@@ -120,7 +120,9 @@ export function App(): React.JSX.Element {
         return;
       }
       if (id === OPENING && !projectRef.current.intro.hidden) {
-        p.seek(OPENING_AT);
+        // a before and after and four cards have their words and pictures all up later
+        const { template } = projectRef.current.intro;
+        p.seek(template === 'compare' || template === 'mosaic' ? (p.rest?.opening ?? OPENING_AT) : OPENING_AT);
         return;
       }
       // positions in the video: hidden cards are not in it (and have nothing to seek to)
@@ -130,6 +132,17 @@ export function App(): React.JSX.Element {
     },
     [],
   );
+
+  // a new look or picture for the opening is shown as soon as it is drawn
+  const look = [project.intro.template, project.intro.image, project.intro.before, project.intro.after].join('|');
+  const lastLook = useRef(look);
+  useEffect(() => {
+    if (lastLook.current === look) return;
+    lastLook.current = look;
+    if (selection.kind === 'intro') focusCard.current = OPENING;
+    // only the look matters here: picking another part of the deck seeks by itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look]);
 
   // on the export screen the player shows the video as it will be written, loop and all
   const previewLoop = tab === 'export' && choice.as === 'mp4' && choice.loopMp4;

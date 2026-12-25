@@ -183,6 +183,14 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .cardflyout .tgrid button { font-size: 13px; }
 .cardflyout .tgrid img, .cardflyout .tgrid i { border-radius: 6px; }
 .cardflyout .tgrid span { margin-top: 5px; }
+.tgrid.openings { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 3px; }
+.tgrid.openings button { width: 100%; }
+.tgrid.openings img, .tgrid.openings i { width: 100%; height: auto; aspect-ratio: 9 / 16; }
+.tgrid.openings.wide img, .tgrid.openings.wide i { height: auto; aspect-ratio: 16 / 9; }
+.cardflyout .tgrid.openings { --tile: min(108px, calc((100vw - 320px) / 3)); grid-template-columns: repeat(3, var(--tile)); }
+.cardflyout .tgrid.openings.wide { --tile: min(170px, calc((100vw - 320px) / 3)); }
+.cardflyout .tgrid.openings button { width: var(--tile); }
+.cardflyout .tgrid.openings img, .cardflyout .tgrid.openings i { width: var(--tile); height: auto; }
 .cardmenu .item { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: 6px; background: none; text-align: left; font-size: 13px; }
 .cardmenu .item:hover:not(:disabled), .cardmenu .item:focus-visible, .cardmenu .item[aria-expanded='true'] { background: #3a3b42; outline: 0; }
 .cardmenu .item:disabled { opacity: 0.4; }
@@ -246,6 +254,8 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .comparefield .shot b { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.78); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .comparefield .shot button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; border-radius: 999px; background: rgba(0, 0, 0, 0.7); opacity: 0; }
 .comparefield .shot:hover button, .comparefield .shot button:focus-visible { opacity: 1; }
+.comparefield .fromcards { display: flex; flex-direction: column; gap: 4px; }
+.comparefield .fromcards button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comparefield .acts { display: flex; gap: 6px; width: 100%; }
 .comparefield .acts button { flex: 1; min-width: 0; padding-inline: 4px; }
 .comparefield .labels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
