@@ -59,7 +59,7 @@ export function CardMenu(props: Props): React.JSX.Element | null {
 /** The templates beside the menu are all in sight, so they are wider than the gallery's: four across. */
 const COLUMNS = 4;
 /** Pixels across of their pictures: twice the size they show at, for dense screens. */
-const PIC = 224;
+const PIC = 240;
 
 function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }: Props & { card: ProjectCard }): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null);
@@ -101,7 +101,7 @@ function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }:
       const t = trigger()!.getBoundingClientRect();
       const right = m.right + 4;
       const left = right + el.offsetWidth <= window.innerWidth - 8 ? right : Math.max(8, m.left - el.offsetWidth - 4);
-      setFlyPlace({ left, top: Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, t.top - 32)) });
+      setFlyPlace({ left, top: Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, t.top - 36)) });
     };
     fit();
     const grown = new ResizeObserver(fit);
