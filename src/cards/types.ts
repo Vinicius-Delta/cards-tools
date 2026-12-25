@@ -5,6 +5,12 @@ import type { Caption, FaceTheme } from '../engine/types';
 export interface Cuts {
   title?: boolean;
   body?: boolean;
+  /** A list item, a pill or a label that lost its end. */
+  list?: boolean;
+  /** The size the headline, or a big number, is set in. */
+  size?: number;
+  /** How much a list or a row of pills was shrunk to fit: 1 is its usual size. */
+  packed?: number;
 }
 
 /** Everything a card face needs to draw itself at local time `t`. */

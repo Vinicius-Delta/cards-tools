@@ -110,6 +110,10 @@ export const chips: SmallBlock = {
     }
     const chipH = 112 * k;
     const badgeD = 66 * k;
+    if (fc.report) {
+      if (layout.chips.some((c, i) => c.label !== d.chips[i].label) || layout.slots.some((c, i) => c.label !== d.slots[i])) fc.report.list = true;
+      fc.report.packed = k / fc.type.k;
+    }
 
     // --- chips ---------------------------------------------------------------------------------
     d.chips.forEach((chip: Chip, i: number) => {

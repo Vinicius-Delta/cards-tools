@@ -43,6 +43,12 @@ export const checklist: SmallBlock = {
     const tx = col.x + (numbered ? 150 : ticks ? 106 : 60) * s;
     const size = (numbered ? 64 : 56) * k * s;
 
+    if (fc.report) {
+      ctx.font = fc.type.body(500, size);
+      if (items.some((item) => ellipsize(ctx, item, col.x + col.w - tx) !== item)) fc.report.list = true;
+      fc.report.packed = s;
+    }
+
     items.forEach((item, i) => {
       const cy = top + row * i + row / 2;
       const a = easeOutCubic(win(t, ticks ? 0.25 + i * BOX_STEP : IN_START + i * IN_STEP, 0.4));

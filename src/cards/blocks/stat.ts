@@ -67,6 +67,11 @@ export const stat: SmallBlock = {
       width = set();
     }
 
+    if (fc.report) {
+      fc.report.size = size;
+      if (words?.cut) fc.report.list = true;
+    }
+
     // alone: the middle of what the header and footer leave free
     const top = alone ? Math.max(170, (140 + fc.h - 130 - size * CAP - labelH) / 2) : start;
     const middle = col.x + col.w / 2;

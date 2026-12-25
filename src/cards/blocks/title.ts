@@ -63,7 +63,10 @@ export const title = (size: number, lines?: number): SmallBlock => ({
         if (n > usual) fit = fitted(n, min, min);
       }
     }
-    if (fit.cut && fc.report) fc.report.title = true;
+    if (fc.report) {
+      fc.report.size = fit.size;
+      if (fit.cut) fc.report.title = true;
+    }
     ctx.font = fc.type.title(700, fit.size);
     const first = fit.first;
     const a = easeOutCubic(win(t, 0.0, 0.5));
