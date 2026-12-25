@@ -5,10 +5,10 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   ackPath,
+  agentsFolder,
   appData,
   BEAT_MS,
   heldLock,
@@ -74,7 +74,7 @@ const within = (folder: string, p: string): boolean => {
 const isProject = (p: string): boolean => (isProjectFile(p) ? fs.existsSync(p) && fs.statSync(p).isFile() : fs.existsSync(path.join(p, 'project.json')));
 
 export class Store {
-  private readonly data = appData();
+  readonly data = appData();
   private readonly turns = new Map<string, Turn>();
   private readonly queues = new Map<string, Promise<unknown>>();
 
@@ -82,10 +82,10 @@ export class Store {
     return readJson<Presence>(path.join(this.data, 'open.json'));
   }
 
-  /** The folder the agent may work in: CARDS_DIR, or `Cards` in the user's Documents. */
+  /** The folder the agent may work in: CARDS_DIR, else the one chosen in the app, else `Cards` in Documents. */
   folder(): string {
     if (process.env.CARDS_DIR) return path.resolve(process.env.CARDS_DIR);
-    return path.join(this.presence()?.documents || path.join(os.homedir(), 'Documents'), 'Cards');
+    return agentsFolder(this.data, this.presence()?.documents);
   }
 
   lastProject(): string | null {

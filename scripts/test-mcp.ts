@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { ackPath, lockPath, takenPath, type Lock } from '../electron/agent-files';
+import { ackPath, connectedAgents, connectedDir, lockPath, settingsPath, takenPath, type Lock } from '../electron/agent-files';
 import { readProjectFile } from '../electron/project-file';
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cards-mcp-')));
@@ -45,6 +45,9 @@ const refused = async (name: string, args: object, why: RegExp): Promise<void> =
 try {
   await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '1' } });
   child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+  // while it runs, the app can show who is connected
+  for (let i = 0; i < 40 && connectedAgents(data)[0] !== 'Claude Code'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(connectedAgents(data), ['Claude Code']);
   const tools = (await rpc('tools/list', {})).tools.map((t: { name: string }) => t.name);
   assert.deepEqual(tools.sort(), ['add_cards', 'add_image', 'create_project', 'describe_cards', 'finish_editing', 'list_projects', 'move_card', 'read_project', 'remove_card', 'update_card', 'update_project']);
   assert.ok((await must('describe_cards')).cards.blocks.length > 8);
@@ -130,9 +133,30 @@ try {
     child.stdin.end();
     await new Promise((r) => child.on('exit', r));
     assert.equal((JSON.parse(fs.readFileSync(lockPath(file), 'utf8')) as Lock).state, 'idle');
+    assert.deepEqual([connectedAgents(data), fs.readdirSync(connectedDir(data))], [[], []]);
   } finally {
     clearInterval(app);
   }
+
+  // without CARDS_DIR: the folder chosen in the app, else Cards in Documents
+  const chosen = path.join(root, 'Client decks');
+  const env: NodeJS.ProcessEnv = { ...process.env, CARDS_APP_DATA: data };
+  delete env.CARDS_DIR;
+  const folderNow = async (): Promise<string> => {
+    const program = spawn(process.execPath, ['dist-electron/mcp.cjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+    const reply = new Promise<any>((resolve) => createInterface({ input: program.stdout }).on('line', (line) => JSON.parse(line).id === 2 && resolve(JSON.parse(line))));
+    program.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'other', version: '1' } } })}\n`);
+    program.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_projects', arguments: {} } })}\n`);
+    const listed = JSON.parse((await reply).result.content[0].text) as { folder: string };
+    program.stdin.end();
+    await new Promise((r) => program.on('exit', r));
+    return listed.folder;
+  };
+  fs.rmSync(path.join(data, 'open.json'), { force: true });
+  fs.writeFileSync(settingsPath(data), JSON.stringify({ documents: root }));
+  assert.equal(await folderNow(), folder);
+  fs.writeFileSync(settingsPath(data), JSON.stringify({ documents: root, folder: chosen }));
+  assert.equal(await folderNow(), chosen);
   console.log('mcp server: ok');
 } finally {
   child.kill();

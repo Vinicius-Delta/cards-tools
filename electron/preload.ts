@@ -24,6 +24,14 @@ contextBridge.exposeInMainWorld('api', {
   ackAgent: (token: string, ok: boolean) => ipcRenderer.invoke('agent:ack', token, ok),
   takeOverAgent: () => ipcRenderer.invoke('agent:take'),
   resumeAgent: () => ipcRenderer.invoke('agent:resume'),
+  agentsInfo: () => ipcRenderer.invoke('agents:info'),
+  onAgentsInfo: (listen: (info: unknown) => void) => {
+    const heard = (_e: unknown, info: unknown): void => listen(info);
+    ipcRenderer.on('agent:info', heard);
+    return () => ipcRenderer.removeListener('agent:info', heard);
+  },
+  chooseAgentsFolder: () => ipcRenderer.invoke('agents:choose'),
+  useDefaultAgentsFolder: () => ipcRenderer.invoke('agents:default'),
   loadThemes: () => ipcRenderer.invoke('themes:load'),
   saveThemes: (files: unknown) => ipcRenderer.invoke('themes:save', files),
   saveProject: (o: unknown) => ipcRenderer.invoke('project:save', o),

@@ -2,7 +2,7 @@
  * The cards MCP server: an agent on this computer reads, creates and edits cards projects, the same
  * files the app opens. Talks over stdin and stdout, so nothing else may be printed there.
  *
- * CARDS_DIR      the folder it may work in (default: Cards in Documents)
+ * CARDS_DIR      the folder it may work in (default: the one chosen in the app, else Cards in Documents)
  * CARDS_APP_DATA the app's data folder, if it is not the usual one
  */
 import fs from 'node:fs';
@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { assetName } from '../src/project/assets';
 import { DECK_TEMPLATES, fromTemplate } from '../src/project/deck-templates';
 import { rendererFor } from '../src/cards';
+import { connectedDir, PRESENCE_MS, remove, writeJson, type Connected } from '../electron/agent-files';
 import { usedAssets } from '../src/project/schema';
 import { cardView, describe, findCard, makeCard, projectView, startProject, updateCard, updateProject, type CardInput } from './edit';
 import { Refusal, Store } from './store';
@@ -273,13 +274,36 @@ export function createServer(store: Store): McpServer {
 }
 
 const store = new Store();
-serveStdio(() => createServer(store));
+
+// while this program runs, the app shows its agent as connected
+let serving: McpServer | null = null;
+const self = path.join(connectedDir(store.data), `${process.pid}.json`);
+const announce = (): void => {
+  const info = serving?.server.getClientVersion();
+  const known: Record<string, string> = { 'claude-code': 'Claude Code', 'claude-ai': 'Claude', 'claude-desktop': 'Claude' };
+  const name = info?.title || (info?.name && (known[info.name] ?? info.name)) || 'An agent';
+  try {
+    fs.mkdirSync(path.dirname(self), { recursive: true });
+    writeJson(self, { name: name.slice(0, 40), beat: Date.now() } satisfies Connected);
+  } catch {
+    /* the app just does not show it */
+  }
+};
+serveStdio(() => {
+  serving = createServer(store);
+  serving.server.oninitialized = announce;
+  return serving;
+});
+announce();
+const presence = setInterval(announce, PRESENCE_MS);
 
 // the agent closed, or the computer is shutting the server down: the app is told, not left waiting
 let leaving = false;
 const leave = (): void => {
   if (leaving) return;
   leaving = true;
+  clearInterval(presence);
+  remove(self);
   store.endAll('idle');
 };
 process.stdin.on('end', leave);

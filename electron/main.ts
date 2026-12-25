@@ -110,9 +110,16 @@ function createWindow(): void {
   void win.loadFile(path.join(root, 'dist', 'index.html'));
   // an export run without a window has nothing to show a turn in, and opens no project to edit
   if (!exportArg && !stillsArg && !gifArg && !htmlArg && !shotArg) {
-    agents = new AgentWatch(app.getPath('userData'), app.getPath('documents'), (event) => {
-      if (!win.isDestroyed()) win.webContents.send('agent:event', event);
-    });
+    const tell = (channel: string, value: unknown): void => {
+      if (!win.isDestroyed()) win.webContents.send(channel, value);
+    };
+    agents = new AgentWatch(
+      app.getPath('userData'),
+      app.getPath('documents'),
+      (event) => tell('agent:event', event),
+      (info) => tell('agent:info', info),
+      path.join(__dirname, 'mcp.cjs'),
+    );
     win.on('closed', () => {
       agents?.close();
       agents = null;
@@ -166,6 +173,14 @@ ipcMain.handle('agent:watch', (_e, dir: string | null) => agents?.watch(dir));
 ipcMain.handle('agent:ack', (_e, token: string, ok: boolean) => agents?.ack(token, ok));
 ipcMain.handle('agent:take', () => agents?.take());
 ipcMain.handle('agent:resume', () => agents?.resume());
+ipcMain.handle('agents:info', () => agents?.info() ?? null);
+ipcMain.handle('agents:default', () => agents?.choose(null) ?? null);
+ipcMain.handle('agents:choose', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!agents || !win) return null;
+  const r = await dialog.showOpenDialog(win, { title: 'Choose the folder for agents', defaultPath: agents.info().folder, properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled || !r.filePaths[0] ? agents.info() : agents.choose(r.filePaths[0]);
+});
 
 ipcMain.handle('project:open', async (_e, dir: string | null) => {
   let target = dir;

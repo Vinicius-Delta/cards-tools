@@ -31,6 +31,7 @@ import type { ChromeKey } from './limits';
 import { PreviewChrome } from './PreviewChrome';
 import { AgentBar } from './AgentBar';
 import { useAgent } from './useAgent';
+import { AgentsButton } from './AgentsButton';
 
 interface Status {
   text: string;
@@ -247,7 +248,7 @@ export function App(): React.JSX.Element {
     const fn = (e: ClipboardEvent): void => {
       // a paste into a text box is that box's, and nothing opens over another dialog or popover
       if (e.target instanceof HTMLElement && e.target.closest('textarea, input:not([type=range], [type=checkbox], [type=radio]), [contenteditable]')) return;
-      if (lockedRef.current || document.querySelector('.modal, .pop, .gallery, .cardmenu')) return;
+      if (lockedRef.current || document.querySelector('.modal, .pop, .gallery, .cardmenu, .agentspanel')) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
       // a copied card leaves its name on the clipboard: anything else copied since is text for new cards
       if (clipRef.current && (!text.trim() || text === clipRef.current.marker)) {
@@ -713,7 +714,7 @@ export function App(): React.JSX.Element {
     } else if (mod && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       hist.redo();
-    } else if (!typing && !onExportScreen && selectedIndex >= 0 && !locked && !document.querySelector('.modal, .pop, .gallery, .cardmenu') && cardShortcut(e, project.cards[selectedIndex].id)) {
+    } else if (!typing && !onExportScreen && selectedIndex >= 0 && !locked && !document.querySelector('.modal, .pop, .gallery, .cardmenu, .agentspanel') && cardShortcut(e, project.cards[selectedIndex].id)) {
       e.preventDefault();
     } else if (e.key === 'Escape' && gridOn && !typing) {
       setGrid(false);
@@ -791,6 +792,7 @@ export function App(): React.JSX.Element {
             <div className={`status ${status?.kind ?? ''}`} title={status?.text}>
               {status?.text ?? (dir ? dir : 'Unsaved project')}
             </div>
+            <AgentsButton editing={locked} />
             <button className="primary" onClick={() => setTab('export')} title="Export options" disabled={locked}>
               Export
             </button>

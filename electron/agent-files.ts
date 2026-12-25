@@ -6,6 +6,8 @@
  *   <project>.lock.ack     the app has saved its own changes and is now only looking
  *   <project>.lock.taken   the user took the project back
  *   <app data>/open.json   which project the app has open
+ *   <app data>/agents.json the folder chosen for agents
+ *   <app data>/agents/     one file for each agent server that is running
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -93,3 +95,47 @@ export function heldLock(project: string): Lock | null {
   const lock = readJson<Lock>(lockPath(project));
   return lock?.state === 'editing' && Date.now() - lock.beat < STALE_MS ? lock : null;
 }
+
+// ---- the folder for agents ------------------------------------------------------------------------
+
+export interface AgentSettings {
+  /** The folder the user chose; absent: `Cards` in Documents. */
+  folder?: string;
+  /** The user's Documents folder as the app knows it (OneDrive may have moved it). */
+  documents?: string;
+}
+
+export const settingsPath = (data: string): string => path.join(data, 'agents.json');
+export const readSettings = (data: string): AgentSettings => readJson<AgentSettings>(settingsPath(data)) ?? {};
+
+export const defaultFolder = (data: string, documents?: string): string => path.join(documents || readSettings(data).documents || path.join(os.homedir(), 'Documents'), 'Cards');
+/** Where agents may create and edit projects. */
+export const agentsFolder = (data: string, documents?: string): string => readSettings(data).folder || defaultFolder(data, documents);
+
+// ---- the agents that are connected -----------------------------------------------------------------
+
+export interface Connected {
+  name: string;
+  beat: number;
+}
+
+export const connectedDir = (data: string): string => path.join(data, 'agents');
+
+/** The names of the agents whose server is running now. */
+export function connectedAgents(data: string): string[] {
+  let files: string[] = [];
+  try {
+    files = fs.readdirSync(connectedDir(data)).filter((f) => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  return files.sort().flatMap((f) => {
+    const file = path.join(connectedDir(data), f);
+    const c = readJson<Connected>(file);
+    if (c && Date.now() - c.beat < PRESENCE_MS * 3) return [c.name];
+    // left by a server that was killed
+    if (c && Date.now() - c.beat > 60_000) remove(file);
+    return [];
+  });
+}
+

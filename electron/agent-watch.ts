@@ -4,8 +4,25 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ackPath, heldLock, lockPath, PRESENCE_MS, readJson, remove, takenPath, writeJson, type Ack, type Lock, type Presence } from './agent-files';
-import type { AgentEvent } from '../src/renderer/api';
+import {
+  ackPath,
+  agentsFolder,
+  connectedAgents,
+  defaultFolder,
+  heldLock,
+  lockPath,
+  PRESENCE_MS,
+  readJson,
+  readSettings,
+  remove,
+  settingsPath,
+  takenPath,
+  writeJson,
+  type Ack,
+  type Lock,
+  type Presence,
+} from './agent-files';
+import type { AgentEvent, AgentsInfo } from '../src/renderer/api';
 
 const POLL_MS = 300;
 
@@ -13,15 +30,51 @@ export class AgentWatch {
   private project: string | null = null;
   private last = '';
   private status: AgentEvent['status'] = 'free';
+  private told = '';
   private readonly timers: NodeJS.Timeout[];
 
   constructor(
     private readonly data: string,
     private readonly documents: string,
     private readonly send: (event: AgentEvent) => void,
+    private readonly sendInfo: (info: AgentsInfo) => void,
+    /** The MCP server's program, for the instructions on connecting an agent. */
+    private readonly server: string,
   ) {
-    this.timers = [setInterval(() => this.poll(), POLL_MS), setInterval(() => this.present(), PRESENCE_MS)];
+    // an agent's server can run with the app closed: it has to find the right Documents then too
+    this.settings({ documents });
+    this.timers = [setInterval(() => this.poll(), POLL_MS), setInterval(() => this.present(), PRESENCE_MS), setInterval(() => this.tell(), 1000)];
     this.present();
+  }
+
+  info(): AgentsInfo {
+    const fallback = defaultFolder(this.data, this.documents);
+    const folder = agentsFolder(this.data, this.documents);
+    return { folder, isDefault: folder === fallback, server: this.server, connected: connectedAgents(this.data) };
+  }
+
+  /** Chooses the folder agents work in; null goes back to the usual one. Nothing is moved. */
+  choose(folder: string | null): AgentsInfo {
+    this.settings({ folder: folder && folder !== defaultFolder(this.data, this.documents) ? folder : undefined });
+    this.tell();
+    return this.info();
+  }
+
+  private settings(change: { folder?: string; documents?: string }): void {
+    try {
+      fs.mkdirSync(this.data, { recursive: true });
+      writeJson(settingsPath(this.data), { ...readSettings(this.data), ...change });
+    } catch {
+      /* the usual folder stays */
+    }
+  }
+
+  private tell(): void {
+    const info = this.info();
+    const key = JSON.stringify(info);
+    if (key === this.told) return;
+    this.told = key;
+    this.sendInfo(info);
   }
 
   /** The project on screen, or none; the state of its turn is told again from the start. */

@@ -108,6 +108,12 @@ export interface CardsApi {
   ackAgent(token: string, ok: boolean): Promise<void>;
   takeOverAgent(): Promise<void>;
   resumeAgent(): Promise<void>;
+  /** The folder for agents and who is connected; null without a window to show it in. */
+  agentsInfo(): Promise<AgentsInfo | null>;
+  onAgentsInfo(listen: (info: AgentsInfo) => void): () => void;
+  /** Opens the folder picker; the info as it is afterwards, chosen or not. */
+  chooseAgentsFolder(): Promise<AgentsInfo | null>;
+  useDefaultAgentsFolder(): Promise<AgentsInfo | null>;
   /** The user's own themes (`json`: the list) and the pictures they use. */
   loadThemes(): Promise<{ json: string; assets: Record<string, Uint8Array> }>;
   saveThemes(files: { json: string; assets: Record<string, Uint8Array> }): Promise<void>;
@@ -134,6 +140,15 @@ export interface AgentEvent {
   /** The project as the agent last wrote it. */
   revision?: string;
   changed?: { id: string; number: number; title: string };
+}
+
+export interface AgentsInfo {
+  folder: string;
+  isDefault: boolean;
+  /** The MCP server's program, by its full path. */
+  server: string;
+  /** The names of the agents connected now. */
+  connected: string[];
 }
 
 declare global {
