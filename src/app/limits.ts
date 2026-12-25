@@ -6,7 +6,7 @@
 import { rendererFor, templateBlocks } from '../cards';
 import { cutTexts } from '../cards/compose';
 import { fitCoverTitle, fitTagline } from '../cards/cover';
-import { fitBody, fitTitle } from '../cards/full-image';
+import { fitWords } from '../cards/full-image';
 import { BRAND_SIZE, faceSize, FOOTER_SIZE, PAD, rng } from '../cards/kit';
 import type { FaceContext } from '../cards/types';
 import { typeface } from '../engine/fonts';
@@ -66,8 +66,9 @@ function isCut(fc: FaceContext, card: ProjectCard, data: Data, key: string): boo
   if (blocks) return !!cutTexts(fc, data, blocks)[key as 'title' | 'body'];
   const text = String(data[key] ?? '');
   if (!text) return false;
-  const fit = card.type === 'cover' ? (key === 'title' ? fitCoverTitle : fitTagline) : key === 'title' ? fitTitle : fitBody;
-  return fit(fc, text).cut;
+  // on the image card the headline and the text share the room above the bottom
+  if (card.type === 'full-image') return !!fitWords(fc, String(data.title ?? ''), String(data.body ?? ''))[key as 'title' | 'body']?.cut;
+  return (key === 'title' ? fitCoverTitle : fitTagline)(fc, text).cut;
 }
 
 const dataOf = (card: ProjectCard): Data => ({ ...(rendererFor(card).defaults as Data), ...card.data });

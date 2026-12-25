@@ -196,7 +196,7 @@ function enlarged(fc: FaceContext, d: Data, blocks: BlockKind[], lone: BlockKind
     if (!box) {
       const now = words(card);
       // nothing lost, no list packed tighter, and no headline or number smaller on the real card
-      if (now.title || now.body || now.list || (now.packed ?? 1) < (usual.packed ?? 1) || (now.size ?? 0) * k < (usual.size ?? 0)) continue;
+      if (now.title || now.body || now.list || (now.packed ?? 1) < (usual.packed ?? 1) || (now.wrapped ?? 0) > (usual.wrapped ?? 0) || (now.size ?? 0) * k < (usual.size ?? 0)) continue;
     }
     const at = inked(fc, card, k, (small) => (block.large ? block.draw(small, d, prepared[lone], LANDED, box!) : void flowBlocks(small, d, LANDED, blocks)));
     if (!at) return undefined;

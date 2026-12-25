@@ -1,4 +1,4 @@
-import { clamp01, easeOutCubic, ellipsize, roundRect, win, withAlpha } from '../kit';
+import { clamp01, easeOutCubic, ellipsize, roundRect, win, withAlpha, wrapLines } from '../kit';
 import type { SmallBlock } from './types';
 
 export const MAX_CHECKS = 5;
@@ -13,6 +13,12 @@ const TICK_STEP = 0.6;
 const TICK_LENGTH = 0.55;
 /** A short beat after the last item, so the list can be read before the next card. */
 const BEAT = 0.6;
+/** Lines a long item may take before it loses its end. */
+const MOST_LINES = 3;
+/** From one line of an item to the next, against the size of its words. */
+const LEADING = 1.2;
+/** How much smaller the words may be set so that all of them stay. */
+const SHRINK = [1, 0.95, 0.9, 0.85, 0.8, 0.75];
 
 /** A list whose items arrive one by one: plain, numbered, or with boxes that get ticked. */
 export const checklist: SmallBlock = {
@@ -36,21 +42,66 @@ export const checklist: SmallBlock = {
     if (!items.length) return flow.y;
     const k = fc.type.k;
     const top = flow.after === 'title' ? flow.y + 10 : flow.after === null ? 180 : flow.y + 40;
-    const row = Math.max(56, Math.min(fc.h > fc.w ? 150 : 124, (col.bottom - top) / items.length));
-    const s = Math.min(1, row / 130);
+    const n = items.length;
+    const avail = col.bottom - top;
+    const row = Math.max(56, Math.min(fc.h > fc.w ? 150 : 124, avail / n));
     const numbered = d.listStyle === 'numbered';
     const ticks = d.listStyle === 'checkbox';
-    const tx = col.x + (numbered ? 150 : ticks ? 106 : 60) * s;
-    const size = (numbered ? 64 : 56) * k * s;
+
+    /** The items set at `s` times their usual size, each in up to `most` lines. */
+    const set = (s: number, most: number) => {
+      const tx = col.x + (numbered ? 150 : ticks ? 106 : 60) * s;
+      const size = (numbered ? 64 : 56) * k * s;
+      const room = col.x + col.w - tx;
+      ctx.font = fc.type.body(500, size);
+      let cut = false;
+      const lines = items.map((item) => {
+        let all = most > 1 ? wrapLines(ctx, item, room) : [item];
+        if (all.length > most) all = [...all.slice(0, most - 1), all.slice(most - 1).join(' ')];
+        return all.map((line) => {
+          const short = ellipsize(ctx, line, room);
+          if (short !== line) cut = true;
+          return short;
+        });
+      });
+      const extra = lines.reduce((sum, l) => sum + Math.max(0, l.length - 1), 0);
+      const lineH = size * LEADING;
+      // the space between items gives way before the words do
+      const pitch = Math.min(row, (avail - extra * lineH) / n);
+      // the numbers' circles are taller than the words and the boxes, and must not touch
+      return { s, tx, size, lines, cut, extra, lineH, pitch, fits: pitch >= Math.max(56, (numbered ? 122 : 96) * s) };
+    };
+
+    // A long item goes on to the next line, the words getting a little smaller if that keeps them all.
+    // Only a card with no room for that cuts.
+    const usual = Math.min(1, row / 130);
+    let plan: ReturnType<typeof set> | undefined;
+    for (const f of SHRINK) {
+      const p = set(usual * f, MOST_LINES);
+      if (p.fits && !p.cut) {
+        plan = p;
+        break;
+      }
+    }
+    for (let most = MOST_LINES; !plan && most > 1; most--) {
+      const p = set(usual, most);
+      if (p.fits) plan = p;
+    }
+    plan ??= { ...set(usual, 1), pitch: row };
+    const { s, tx, size, pitch, lineH } = plan;
 
     if (fc.report) {
-      ctx.font = fc.type.body(500, size);
-      if (items.some((item) => ellipsize(ctx, item, col.x + col.w - tx) !== item)) fc.report.list = true;
+      if (plan.cut) fc.report.list = true;
       fc.report.packed = s;
+      fc.report.wrapped = plan.extra;
     }
 
-    items.forEach((item, i) => {
-      const cy = top + row * i + row / 2;
+    let next = top;
+    items.forEach((_, i) => {
+      const lines = plan.lines[i];
+      // the box, number or dot sits by the first line
+      const cy = next + pitch / 2;
+      next += pitch + Math.max(0, lines.length - 1) * lineH;
       const a = easeOutCubic(win(t, ticks ? 0.25 + i * BOX_STEP : IN_START + i * IN_STEP, 0.4));
       if (a <= 0) return;
       const tickAt = TICK_START + i * TICK_STEP;
@@ -109,14 +160,19 @@ export const checklist: SmallBlock = {
         ctx.fill();
       }
       ctx.font = fc.type.body(500, size);
-      const label = ellipsize(ctx, item, col.x + col.w - tx);
       ctx.fillStyle = strike > 0.5 ? theme.muted : theme.ink;
-      ctx.fillText(label, tx, cy + size * 0.34);
+      lines.forEach((line, j) => ctx.fillText(line, tx, cy + j * lineH + size * 0.34));
       if (strike > 0) {
-        ctx.fillRect(tx - 4, cy - 1, (ctx.measureText(label).width + 8) * strike, 3);
+        // one stroke that runs through the lines in turn
+        const widths = lines.map((line) => ctx.measureText(line).width + 8);
+        let left = widths.reduce((sum, w) => sum + w, 0) * strike;
+        widths.forEach((w, j) => {
+          if (left > 0) ctx.fillRect(tx - 4, cy + j * lineH - 1, Math.min(w, left), 3);
+          left -= w;
+        });
       }
       ctx.restore();
     });
-    return top + row * items.length;
+    return next;
   },
 };

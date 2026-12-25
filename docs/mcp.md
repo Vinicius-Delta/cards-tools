@@ -44,9 +44,11 @@ name; it turns orange while the agent edits the open project.
 
 ## Previews
 
-`preview_cards` draws up to 6 cards with the app itself, which may be closed, and returns each picture
-with the fields whose text is cut (title, body, tagline, list items, header and footer). Chips and
-names on charts can be shortened without being listed. The opening and closing are not drawn.
+`preview_cards` draws up to 8 cards, `"opening"` and `"closing"` with the app itself, which may be
+closed, and returns each picture with what does not fit: on a card, the fields whose text is cut
+(title, body, tagline, list items, header and footer); on the opening and closing, the words that
+leave the frame or run into the cards. Chips and names on charts can be shortened without being
+listed, and the captions under cards are not drawn.
 
 ## Videos and export
 

@@ -18,10 +18,15 @@ const MOST_MS = 30 * 60_000;
 /** Pictures take seconds. */
 const PICTURES_MS = 90_000;
 
+/** A card by its number from 1, or one of the two ends of the video. */
+export type Part = number | 'opening' | 'closing';
+
 export interface Pictured {
-  card: number;
+  card: Part;
   png: Buffer;
   cut: string[];
+  /** An end that is turned off in the project. */
+  hidden?: boolean;
 }
 
 export type Rendered = { state: 'done'; file: string; seconds: number; bytes: number } | { state: 'rendering'; file: string; note: string };
@@ -101,17 +106,19 @@ export class Renderer {
     }
   }
 
-  /** Cards of `project` (numbers from 1) as the app draws them, and what each loses the end of. */
-  preview(project: string, cards: number[]): Promise<Pictured[]> {
-    const next = this.pictures.catch(() => {}).then(() => this.picture(project, cards));
+  /** Cards and ends of `project` as the app draws them, and what of each does not fit, in the order asked. */
+  preview(project: string, parts: Part[]): Promise<Pictured[]> {
+    const next = this.pictures.catch(() => {}).then(() => this.picture(project, parts));
     this.pictures = next;
     return next;
   }
 
-  private async picture(project: string, cards: number[]): Promise<Pictured[]> {
+  private async picture(project: string, parts: Part[]): Promise<Pictured[]> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-preview-'));
     try {
-      const child = run([`--project=${project}`, `--preview=${dir}`, `--pick=${cards.join(',')}`], path.join(this.data, 'preview'));
+      const cards = parts.filter((p) => typeof p === 'number');
+      const ends = parts.filter((p) => typeof p === 'string');
+      const child = run([`--project=${project}`, `--preview=${dir}`, `--pick=${cards.join(',')}`, `--ends=${ends.join(',')}`], path.join(this.data, 'preview'));
       let said = '';
       child.stdout!.on('data', (d: Buffer) => (said = (said + d.toString()).slice(-8000)));
       const stuck = setTimeout(() => child.kill(), PICTURES_MS);
@@ -121,8 +128,9 @@ export class Renderer {
       }).finally(() => clearTimeout(stuck));
       const { ok, failed } = answerIn(said);
       if (!ok) throw new Refusal(`The cards could not be drawn: ${failed ?? `the app closed early (${code})`}`);
-      const made = JSON.parse(ok) as { cards: { card: number; file: string; cut: string[] }[] };
-      return made.cards.map((c) => ({ card: c.card, cut: c.cut, png: fs.readFileSync(path.join(dir, path.basename(c.file))) }));
+      const made = JSON.parse(ok) as { cards: (Omit<Pictured, 'png'> & { file: string })[] };
+      const read = made.cards.map(({ file, ...c }) => ({ ...c, png: fs.readFileSync(path.join(dir, path.basename(file))) }));
+      return parts.flatMap((p) => read.filter((c) => c.card === p));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

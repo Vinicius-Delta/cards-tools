@@ -53,7 +53,12 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
   const tall = h > w;
   const k = fc.type.k;
   const pad = PAD_WORDS;
+  const { title, body, top } = fitWords(fc, d.title, d.body);
   ctx.save();
+  // words that climbed above the card's own shade bring some with them, on the picture and on a video
+  if ((title || body) && top < h * SHADED_FROM) {
+    fade(ctx, { x: 0, y: 0, w, h }, [[top / h - 0.14, 0], [top / h + 0.02, 0.42], [SHADED_FROM + 0.1, 0.2], [1, 0]]);
+  }
   ctx.shadowColor = 'rgba(0,0,0,0.45)';
   ctx.shadowBlur = 14;
   drawChrome({ ...fc, theme: { ...theme, ink: INK, muted: INK } }, 1, false);
@@ -63,9 +68,9 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
   ctx.fillStyle = INK;
   // words are placed from the bottom up: the text, then the headline above it
   let bottom = h - (tall ? 120 : 96);
-  if (d.body) {
+  if (body) {
+    ctx.font = fc.type.body(500, body.size);
     const lineH = 64 * k;
-    const body = fitBody(fc, d.body);
     const first = bottom - (body.lines.length - 1) * lineH;
     const a = easeOutCubic(win(t, 0.45, 0.5));
     ctx.globalAlpha = 0.9;
@@ -73,8 +78,8 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
     ctx.globalAlpha = 1;
     bottom = first - 92 * k;
   }
-  if (d.title) {
-    const title = fitTitle(fc, d.title);
+  if (title) {
+    ctx.font = fc.type.title(700, title.size);
     const lineH = Math.round(title.size * 1.08);
     const a = easeOutCubic(win(t, 0.25, 0.5));
     drawLines(ctx, title.lines, pad, bottom - (title.lines.length - 1) * lineH, lineH, () => a, () => (1 - a) * 36);
@@ -85,17 +90,52 @@ function words(fc: FaceContext, d: FullImageData, t: number): void {
 /** How far the words stay from the card's sides. */
 const PAD_WORDS = 90;
 
-/** The headline as this card sets it. */
-export function fitTitle(fc: FaceContext, text: string): ReturnType<typeof fitText> {
-  const tall = fc.h > fc.w;
+type Fit = ReturnType<typeof fitText>;
+
+/** As high as long words may climb: the top of the card, above this share of its height, stays the picture's. */
+const WORDS_FROM = 0.4;
+/** Where the usual shade starts to darken, so that words above it get some of their own. */
+const SHADED_FROM = 0.6;
+
+function fitTitle(fc: FaceContext, text: string, maxLines: number): Fit {
   const k = fc.type.k;
-  return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines: tall ? 3 : 2, size: (tall ? 112 : 100) * k, minSize: 68 * k, font: (s) => fc.type.title(700, s) });
+  return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines, size: (fc.h > fc.w ? 112 : 100) * k, minSize: 68 * k, font: (s) => fc.type.title(700, s) });
 }
 
-/** The text under it. */
-export function fitBody(fc: FaceContext, text: string): ReturnType<typeof fitText> {
+function fitBody(fc: FaceContext, text: string, maxLines: number): Fit {
   const k = fc.type.k;
-  return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines: fc.h > fc.w ? 4 : 3, size: 46 * k, minSize: 46 * k, font: (s) => fc.type.body(500, s) });
+  return fitText(fc.ctx, text, { maxW: fc.w - PAD_WORDS * 2, maxLines, size: 46 * k, minSize: 46 * k, font: (s) => fc.type.body(500, s) });
+}
+
+/**
+ * The headline and the text as this card sets them, and the height their letters start at. They sit at
+ * the bottom; ones too long for their usual lines take more, upwards, the headline first, as far as
+ * WORDS_FROM. Only past that is anything cut.
+ */
+export function fitWords(fc: FaceContext, headline: string, text: string): { title: Fit | null; body: Fit | null; top: number } {
+  const tall = fc.h > fc.w;
+  const k = fc.type.k;
+  const usual = { title: tall ? 3 : 2, body: tall ? 4 : 3 };
+  let title = headline ? fitTitle(fc, headline, usual.title) : null;
+  let body = text ? fitBody(fc, text, usual.body) : null;
+  const topOf = (t: Fit | null, b: Fit | null): number => {
+    let y = fc.h - (tall ? 120 : 96);
+    if (b) y -= (b.lines.length - 1) * 64 * k + (t ? 92 * k : 46 * k * 0.8);
+    if (t) y -= (t.lines.length - 1) * Math.round(t.size * 1.08) + t.size * 0.8;
+    return y;
+  };
+  const limit = fc.h * WORDS_FROM;
+  for (let n = usual.title + 1; title?.cut; n++) {
+    const more = fitTitle(fc, headline, n);
+    if (more.lines.length <= title.lines.length || topOf(more, body) < limit) break;
+    title = more;
+  }
+  for (let n = usual.body + 1; body?.cut; n++) {
+    const more = fitBody(fc, text, n);
+    if (more.lines.length <= body.lines.length || topOf(title, more) < limit) break;
+    body = more;
+  }
+  return { title, body, top: topOf(title, body) };
 }
 
 /** One picture or video over the whole card, with the words on top of it. A fixed layout, without blocks. */

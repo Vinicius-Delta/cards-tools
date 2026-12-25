@@ -11,6 +11,8 @@ export interface Cuts {
   size?: number;
   /** How much a list or a row of pills was shrunk to fit: 1 is its usual size. */
   packed?: number;
+  /** Lines a list took beyond one per item. */
+  wrapped?: number;
 }
 
 /** Everything a card face needs to draw itself at local time `t`. */

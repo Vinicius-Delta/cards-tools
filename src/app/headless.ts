@@ -30,7 +30,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
     if (args.preview) {
       // cards as they rest in the video, one picture each, and what of their words is cut
       const shown = shownCards(project);
-      const out: { card: number; file: string; cut: string[] }[] = [];
+      const out: { card: number | string; file: string; cut: string[]; hidden?: boolean }[] = [];
       for (const n of args.pick) {
         const card = project.cards[n - 1];
         if (!card) throw new Error(`There is no card ${n}`);
@@ -51,6 +51,24 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
         const file = `card-${n}.png`;
         await window.api.saveStill(file, await pngOf(picture.canvas));
         out.push({ card: n, file, cut: cutsOf(project, card) });
+      }
+      if (args.ends.length) {
+        if (!shown.length) throw new Error('The opening and closing show the cards: add one first');
+        // a hidden end is drawn too, and said to be hidden
+        const whole = { ...project, intro: { ...project.intro, hidden: false }, outro: { ...project.outro, hidden: false } };
+        const { width, height } = FORMAT_SIZE[project.format];
+        preview.setFormat(project.format);
+        await preview.setDeck(toDeckSpec(whole, (a) => assets.urlOf(a)));
+        preview.setCaptureSize(width / 2, height / 2);
+        for (const end of args.ends) {
+          const at = preview.rest?.[end];
+          if (at == null) throw new Error(`There is no ${end} to draw`);
+          preview.renderAt(at);
+          const file = `${end}.png`;
+          await window.api.saveStill(file, await pngOf(preview.renderer.domElement));
+          const hidden = !!(end === 'opening' ? project.intro : project.outro).hidden;
+          out.push({ card: end, file, cut: preview.misfits(at), ...(hidden ? { hidden } : {}) });
+        }
       }
       await window.api.quit(0, JSON.stringify({ cards: out }));
       return;

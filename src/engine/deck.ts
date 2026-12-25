@@ -566,6 +566,36 @@ export class DeckScene {
     return [...this.overlay.headerSpots(this.timeline.shell(t)), ...footers.map(({ far: _far, ...spot }) => spot)];
   }
 
+  /**
+   * Which words of the header, the opening and the closing do not fit in the picture of `t`: they
+   * leave the frame, or run into a card or into the header. These are never cut with "…".
+   */
+  misfitsAt(t: number): string[] {
+    this.place(t);
+    this.overlay.draw(this.timeline.shell(t));
+    this.lastShell = '';
+    const { width: W, height: H } = this.overlay.picture;
+    const u = Math.min(W, H) / 1080;
+    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    const cards = this.cards.flatMap((card) => {
+      if (!card.group.visible) return [];
+      card.face.updateWorldMatrix(true, false);
+      const corners = [0, 1, 2, 3].map((c) => new THREE.Vector3(((c % 2) - 0.5) * shape.w, (0.5 - (c >> 1)) * shape.h, 0).applyMatrix4(card.face.matrixWorld).project(this.camera));
+      const xs = corners.map((p) => ((p.x + 1) / 2) * W);
+      const ys = corners.map((p) => ((1 - p.y) / 2) * H);
+      return [{ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }];
+    });
+    const spots = this.overlay.spots;
+    const header = spots.filter((s) => s.key.startsWith('header.'));
+    const touches = (a: { x: number; y: number; w: number; h: number }, b: typeof a): boolean =>
+      Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 6 * u && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 6 * u;
+    const out = spots.filter((s) => {
+      if (s.x < 16 * u || s.x + s.w > W - 16 * u || s.y < 0 || s.y + s.h > H) return true;
+      return !s.key.startsWith('header.') && [...cards, ...header].some((b) => touches(s, b));
+    });
+    return [...new Set(out.map((s) => s.key))];
+  }
+
   // ---- before and after: the viewer takes the divider -------------------------------------------
   /**
    * The before and after under a point of the picture `render` drew (`x`, `y` from 0 to 1), and how

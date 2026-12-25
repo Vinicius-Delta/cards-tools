@@ -27,6 +27,15 @@ interface Column {
   w: number;
 }
 
+/** A line of words in the picture, in its pixels. */
+export interface TextSpot {
+  key: 'header.brand' | 'header.suffix' | 'intro.kicker' | 'intro.headline' | 'outro.headline' | 'outro.lead' | 'outro.url';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** The free column of a wide video, left of the resting card. */
 function columnOf(W: number, H: number, u: number): Column {
   const shape = CARD_SHAPES['16:9'];
@@ -44,6 +53,8 @@ export const DARK_SHELL: ShellColors = { strong: '#f4f2ee', text: '#ecebe7', mut
 export class Overlay {
   colors: ShellColors = LIGHT_SHELL;
   type: Typeface = typeface();
+  /** The words of the header and the two ends as last drawn, for whoever checks that they fit. */
+  spots: TextSpot[] = [];
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly canvas = document.createElement('canvas');
@@ -97,6 +108,15 @@ export class Overlay {
     this.material.needsUpdate = true;
   }
 
+  /** Draws a line with the font and alignment in use, and remembers where it went. */
+  private say(key: TextSpot['key'], text: string, x: number, y: number, px: number): void {
+    const { ctx } = this;
+    ctx.fillText(text, x, y);
+    if (!text.trim() || ctx.globalAlpha < 0.5) return;
+    const w = ctx.measureText(text).width;
+    this.spots.push({ key, x: ctx.textAlign === 'center' ? x - w / 2 : x, y: y - px * 0.75, w, h: px * 0.95 });
+  }
+
   /** A caption in the column of a wide video, ending near the bottom of the card. */
   private sideCaption(c: { kicker: string; line: string }, column: Column, H: number, u: number, k: number): void {
     const { ctx, colors: col, type } = this;
@@ -142,14 +162,14 @@ export class Overlay {
     if (intro.headlineAlpha > 0.001) {
       ctx.globalAlpha = intro.headlineAlpha;
       ctx.fillStyle = col.text;
-      lines.forEach((ln, i) => ctx.fillText(ln, x, top + above + size * 0.9 + i * step));
+      lines.forEach((ln, i) => this.say('intro.headline', ln, x, top + above + size * 0.9 + i * step, size));
     }
     if (above && intro.kickerAlpha > 0.001) {
       ctx.globalAlpha = intro.kickerAlpha;
       ctx.fillStyle = col.muted;
       ctx.font = type.body(500, 40 * u * k);
       const kicker = wrapLines(ctx, intro.kicker, maxW);
-      kicker.forEach((ln, i) => ctx.fillText(ln, x, top + 32 * u * k - (kicker.length - 1 - i) * 48 * u * k));
+      kicker.forEach((ln, i) => this.say('intro.kicker', ln, x, top + 32 * u * k - (kicker.length - 1 - i) * 48 * u * k, 40 * u * k));
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'center';
@@ -215,6 +235,7 @@ export class Overlay {
     const H = this.canvas.height;
     const u = Math.min(W, H) / 1080;
     ctx.clearRect(0, 0, W, H);
+    this.spots = [];
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
@@ -225,10 +246,10 @@ export class Overlay {
     ctx.globalAlpha = head.alpha;
     ctx.fillStyle = col.strong;
     ctx.font = type.title(700, head.px);
-    ctx.fillText(head.lead.text, head.lead.x, head.lead.y);
+    this.say('header.brand', head.lead.text, head.lead.x, head.lead.y, head.px);
     ctx.fillStyle = col.muted;
     ctx.font = type.body(400, head.px);
-    ctx.fillText(head.suffix.text, head.suffix.x, head.suffix.y);
+    this.say('header.suffix', head.suffix.text, head.suffix.x, head.suffix.y, head.px);
     ctx.textAlign = 'center';
     ctx.globalAlpha = 1;
 
@@ -242,13 +263,13 @@ export class Overlay {
         ctx.globalAlpha = s.intro.kickerAlpha;
         ctx.fillStyle = col.muted;
         ctx.font = type.body(500, 40 * u * k);
-        ctx.fillText(s.intro.kicker, W / 2, 0.195 * H);
+        this.say('intro.kicker', s.intro.kicker, W / 2, 0.195 * H, 40 * u * k);
       }
       if (s.intro.headlineAlpha > 0.001) {
         ctx.globalAlpha = s.intro.headlineAlpha;
         ctx.fillStyle = col.text;
         ctx.font = type.title(500, 94 * u * k);
-        wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, 0.26 * H + i * 104 * u * k));
+        wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => this.say('intro.headline', ln, W / 2, 0.26 * H + i * 104 * u * k, 94 * u * k));
       }
     }
 
@@ -272,17 +293,17 @@ export class Overlay {
       ctx.globalAlpha = s.outro.headlineAlpha;
       ctx.fillStyle = col.text;
       ctx.font = type.title(500, 66 * u * k);
-      wrapLines(ctx, s.outro.headline, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, 0.135 * H + i * 76 * u * k));
+      wrapLines(ctx, s.outro.headline, maxW).forEach((ln, i) => this.say('outro.headline', ln, W / 2, 0.135 * H + i * 76 * u * k, 66 * u * k));
     }
     if (s.outro.ctaAlpha > 0.001) {
       ctx.globalAlpha = s.outro.ctaAlpha;
       ctx.fillStyle = col.muted;
       ctx.font = type.body(500, 36 * u * k);
       // a wide frame is short, so the two lines need a bigger share of its height
-      ctx.fillText(s.outro.lead, W / 2, (land ? 0.85 : 0.862) * H);
+      this.say('outro.lead', s.outro.lead, W / 2, (land ? 0.85 : 0.862) * H, 36 * u * k);
       ctx.fillStyle = col.text;
       ctx.font = type.body(600, 54 * u * k);
-      ctx.fillText(s.outro.url, W / 2, (land ? 0.918 : 0.9) * H);
+      this.say('outro.url', s.outro.url, W / 2, (land ? 0.918 : 0.9) * H, 54 * u * k);
     }
     ctx.globalAlpha = 1;
     this.texture.needsUpdate = true;

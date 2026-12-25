@@ -298,6 +298,11 @@ export class Preview {
     return this.busy ? [] : (this.deck?.chromeAt(this.t) ?? []);
   }
 
+  /** Which words of the header and the two ends do not fit at `t` (deck.ts). */
+  misfits(t: number): string[] {
+    return this.deck?.misfitsAt(t) ?? [];
+  }
+
   /** Face canvas of card i at local time `lt` (for review stills). */
   faceAt(i: number, lt: number): HTMLCanvasElement | null {
     return this.deck ? this.deck.drawFace(i, lt) : null;

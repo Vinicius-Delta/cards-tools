@@ -138,6 +138,7 @@ ipcMain.handle('app:args', () => ({
   fps: argFps,
   stills: stillsArg,
   preview: previewArg,
+  ends: (argValue('ends') ?? '').split(',').filter((e) => e === 'opening' || e === 'closing'),
   times: argTimes,
   faces: argFaces,
   project: projectArg,
