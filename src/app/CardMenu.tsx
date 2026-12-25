@@ -1,5 +1,5 @@
 /**
- * Right-click on a card or on the opening, in the list or the grid: what can be done with it, a card's
+ * Right-click on a card or on either end of the video, in the list or the grid: what can be done with it, a card's
  * color, and the template.
  */
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -8,7 +8,7 @@ import { sameBlocks, templateBlocks } from '../cards';
 import { retype } from '../project/retype';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
-import { OpeningTemplates, withTemplate } from './OpeningTemplates';
+import { EndTemplates, type End } from './EndTemplates';
 import { ChevronIcon, CopyIcon, CutIcon, EyeIcon, PasteIcon, PlusIcon, TrashIcon } from './icons';
 import type { Edit } from './Panels';
 import { retypedFace, TemplateGrid, useTemplatePics } from './TemplateGrid';
@@ -16,6 +16,7 @@ import { CardColors } from './ThemeColors';
 
 /** What the menu is opened on when it is not a card (card ids never start with "@"). */
 export const OPENING_MENU = '@opening';
+export const CLOSING_MENU = '@closing';
 
 export interface MenuAt {
   cardId: string;
@@ -58,7 +59,8 @@ interface Props {
 }
 
 export function CardMenu(props: Props): React.JSX.Element | null {
-  if (props.at.cardId === OPENING_MENU) return <OpeningMenu key={`${props.at.x} ${props.at.y}`} {...props} />;
+  const end = props.at.cardId === OPENING_MENU ? 'intro' : props.at.cardId === CLOSING_MENU ? 'outro' : null;
+  if (end) return <EndMenu key={`${end} ${props.at.x} ${props.at.y}`} {...props} end={end} />;
   // the card can go away under the menu (undo)
   const card = props.project.cards.find((c) => c.id === props.at.cardId);
   return card ? <Menu key={`${props.at.cardId} ${props.at.x} ${props.at.y}`} {...props} card={card} /> : null;
@@ -264,7 +266,7 @@ function RetypeGrid({ project, card, onPick }: { project: Project; card: Project
   return <TemplateGrid pics={pics} columns={COLUMNS} wide={project.format === '16:9'} current={current} onPick={onPick} />;
 }
 
-function OpeningMenu({ project, at, edit, onClose }: Props): React.JSX.Element {
+function EndMenu({ project, at, edit, onClose, end }: Props & { end: End }): React.JSX.Element {
   const { root, box, fly, place, sub, setSub, flyPlace, trigger, leave, over } = useFlyoutMenu(at, onClose);
   const keys = (e: React.KeyboardEvent): void => {
     e.stopPropagation();
@@ -290,10 +292,10 @@ function OpeningMenu({ project, at, edit, onClose }: Props): React.JSX.Element {
       }
     }
   };
-  const hidden = !!project.intro.hidden;
+  const hidden = !!project[end].hidden;
   return createPortal(
     <div ref={root} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
-      <div ref={box} className="cardmenu" role="menu" aria-label="Opening actions" tabIndex={-1} style={place}>
+      <div ref={box} className="cardmenu" role="menu" aria-label={end === 'intro' ? 'Opening actions' : 'Closing actions'} tabIndex={-1} style={place}>
         <button type="button" role="menuitem" className="item" data-sub aria-haspopup="dialog" aria-expanded={!!sub} onPointerEnter={over(true)} onClick={(e) => setSub({ focus: e.detail === 0 })}>
           <span className="noicon" />
           <span>Change template</span>
@@ -307,7 +309,7 @@ function OpeningMenu({ project, at, edit, onClose }: Props): React.JSX.Element {
           onPointerEnter={over()}
           onClick={() => {
             leave();
-            edit((d) => (d.intro.hidden = !hidden));
+            edit((d) => (d[end].hidden = !hidden));
           }}
         >
           <EyeIcon off={!hidden} />
@@ -317,11 +319,12 @@ function OpeningMenu({ project, at, edit, onClose }: Props): React.JSX.Element {
       {sub ? (
         <div ref={fly} className="cardflyout" role="dialog" aria-label="Change template" style={flyPlace} onPointerEnter={over(true)}>
           <b>Change template</b>
-          <OpeningTemplates
+          <EndTemplates
             project={project}
-            onPick={(t) => {
+            end={end}
+            onPick={(change) => {
               leave();
-              edit((d) => withTemplate(d, t));
+              edit(change);
             }}
           />
         </div>

@@ -1,10 +1,10 @@
 import { CLOSING_HOLD } from '../engine/timeline';
-import { ALL_BLOCK_FIELDS, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
+import { ALL_BLOCK_FIELDS, cardCaption, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
 import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
 import { framingOf, sideFraming, type Framing } from '../cards/framing';
 import type { Field } from '../cards/types';
-import { OPENING_TEMPLATES, TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type TransitionKind } from '../engine/types';
+import { CLOSING_TEMPLATES, OPENING_TEMPLATES, TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type RecapPoint, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
 import { BACK_PATTERNS, type BackPattern } from '../engine/backs';
 import { isHex } from './color';
@@ -65,6 +65,12 @@ export interface ProjectWallpaper {
 
 export const BLUR_AMOUNT = 60;
 
+/** A point of a "Recap": the card it takes its colors and small title from, and its words. */
+export interface ProjectPoint {
+  card: string;
+  text: string;
+}
+
 export interface Project {
   /** 2: cards are made of blocks and arrive all in the same way. */
   version: 2;
@@ -79,7 +85,8 @@ export interface Project {
   transition: TransitionKind;
   header: DeckSpec['header'];
   intro: DeckSpec['intro'];
-  outro: DeckSpec['outro'];
+  /** A "Recap"'s points name the cards they come from. */
+  outro: Omit<DeckSpec['outro'], 'points'> & { points?: ProjectPoint[] };
   cards: ProjectCard[];
 }
 
@@ -233,6 +240,33 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
 /** The cards that are in the video, in order. */
 export const shownCards = (p: Project): ProjectCard[] => p.cards.filter((c) => !c.hidden);
 
+/** What a point of a "Recap" says before anything is typed: the line under its card, or its title. */
+export function pointWords(p: Project, c: ProjectCard): string {
+  return cardCaption(cardSpec(p, c)).line.trim() || (typeof c.data.title === 'string' ? c.data.title.trim() : '');
+}
+
+/** A "Recap"'s points as saved; untouched, those of the first cards. */
+export function recapPoints(p: Project): ProjectPoint[] {
+  if (p.outro.points) return p.outro.points;
+  return shownCards(p)
+    .map((c) => ({ card: c.id, text: pointWords(p, c) }))
+    .filter((point) => point.text)
+    .slice(0, 3);
+}
+
+/** The points that show: those with words, from a card that is in the video. */
+function specPoints(p: Project): RecapPoint[] {
+  const shown = shownCards(p);
+  return recapPoints(p)
+    .flatMap((point) => {
+      const card = shown.find((c) => c.id === point.card);
+      if (!card || !point.text.trim()) return [];
+      const spec = cardSpec(p, card);
+      return [{ kicker: cardCaption(spec).kicker, text: point.text, theme: spec.theme }];
+    })
+    .slice(0, 3);
+}
+
 /** Project → engine deck (hidden cards left out). `urlOf` turns an `assets/...` name into a loadable URL. */
 export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefined = () => undefined): DeckSpec {
   const wall = p.wallpaper;
@@ -251,7 +285,7 @@ export function toDeckSpec(p: Project, urlOf: (asset: string) => string | undefi
       before: p.intro.before ? urlOf(p.intro.before) : undefined,
       after: p.intro.after ? urlOf(p.intro.after) : undefined,
     },
-    outro: p.outro,
+    outro: { ...p.outro, points: p.outro.template === 'recap' ? specPoints(p) : undefined },
     cards: shownCards(p).map((c) => cardSpec(p, c, urlOf)),
   };
 }
@@ -273,6 +307,23 @@ function parseIntro(v: unknown, base: Project['intro']): Project['intro'] {
     after: asset(v.after),
     beforeFrame: isObj(v.beforeFrame) ? framingOf(v.beforeFrame) : undefined,
     afterFrame: isObj(v.afterFrame) ? framingOf(v.afterFrame) : undefined,
+  };
+}
+
+function parseOutro(v: unknown, base: Project['outro']): Project['outro'] {
+  if (!isObj(v)) return base;
+  const template = CLOSING_TEMPLATES.find((t) => t.id === v.template)?.id;
+  return {
+    ...base,
+    ...(v as object),
+    hold: seconds(v.hold) ?? base.hold,
+    hidden: v.hidden === true,
+    template: template === 'grid' ? undefined : template,
+    name: typeof v.name === 'string' ? v.name : undefined,
+    qr: v.qr === false ? false : undefined,
+    points: Array.isArray(v.points)
+      ? v.points.slice(0, 3).map((x) => ({ card: isObj(x) && typeof x.card === 'string' ? x.card : '', text: isObj(x) && typeof x.text === 'string' ? x.text : '' }))
+      : undefined,
   };
 }
 
@@ -394,7 +445,7 @@ export function parseProject(json: unknown): Project {
     fonts: parseFonts(json.fonts),
     header: parseHeader(json.header, base.header),
     intro: parseIntro(json.intro, base.intro),
-    outro: isObj(json.outro) ? { ...base.outro, ...(json.outro as object), hold: seconds(json.outro.hold) ?? base.outro.hold, hidden: json.outro.hidden === true } : base.outro,
+    outro: parseOutro(json.outro, base.outro),
     cards,
   };
   // puts every card on one of the five derived sets, by its position among the old ones

@@ -1,7 +1,7 @@
 /** The whole deck at once: one picture per part, to find a card and to drag it to another place. */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { shownCards, type Project } from '../project/schema';
-import { menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
+import { CLOSING_MENU, menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { useShots } from './ExportScreen';
 import { useFlip, useReorderDrag } from './motion';
 import { cardSummary, type Edit, type Selection } from './Panels';
@@ -151,14 +151,10 @@ export function DeckGrid({
                 aria-label={`${t.number ? `${t.number}. ` : ''}${t.name}${hidden ? ', hidden' : ''}`}
                 onClick={() => onSelect(t.select)}
                 onDoubleClick={() => onOpen(t.select)}
-                onContextMenu={
-                  t.card || t.key === '@opening'
-                    ? (e) => {
-                        onSelect(t.select);
-                        onMenu(menuAt(e, t.card ? t.key : OPENING_MENU));
-                      }
-                    : undefined
-                }
+                onContextMenu={(e) => {
+                  onSelect(t.select);
+                  onMenu(menuAt(e, t.card ? t.key : t.key === '@opening' ? OPENING_MENU : CLOSING_MENU));
+                }}
                 onKeyDown={(e) => keys(e, t, i)}
               >
                 {picture ? <img src={picture} alt="" draggable={false} /> : null}

@@ -9,7 +9,8 @@ import { BlockEditor } from './BlockEditor';
 import { capacity, countedFields, cutNow } from './limits';
 import { ImageField, FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
 import { OpeningPictures } from './OpeningPictures';
-import { OpeningTemplates, withTemplate } from './OpeningTemplates';
+import { ClosingFields, RecapFields } from './ClosingFields';
+import { EndTemplates } from './EndTemplates';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, ImageEditor, type Target } from './ImageEditor';
 import type { ThemeLibrary } from './useThemes';
@@ -244,7 +245,7 @@ export function CardContent({
   );
 }
 
-function Text({ label, value, onChange, multiline }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean }): React.JSX.Element {
+export function Text({ label, value, onChange, multiline }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean }): React.JSX.Element {
   return (
     <label className="row">
       <span>{label}</span>
@@ -260,7 +261,7 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
         <h2>Opening</h2>
         <small>What plays before the first card. Always first.</small>
         <h4 className="sec">Template</h4>
-        <OpeningTemplates project={project} onPick={(t) => edit((d) => withTemplate(d, t))} />
+        <EndTemplates project={project} end="intro" onPick={(change) => edit(change)} />
         {project.intro.template === 'compare' && (
           <>
             <h4 className="sec">Pictures</h4>
@@ -284,24 +285,17 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
   return (
     <div className="inspector-body">
       <h2>Closing</h2>
-      <small>The grid of all cards after the last one. Always last.</small>
+      <small>What plays after the last card. Always last.</small>
+      <h4 className="sec">Template</h4>
+      <EndTemplates project={project} end="outro" onPick={(change) => edit(change)} />
+      {project.outro.template === 'recap' && (
+        <>
+          <h4 className="sec">Points</h4>
+          <RecapFields project={project} edit={edit} />
+        </>
+      )}
       <h4 className="sec">Text</h4>
-      <Text label="Headline" multiline value={project.outro.headline} onChange={(v) => edit((d) => (d.outro.headline = v), 'oheadline')} />
-      <Text label="Lead line" value={project.outro.lead} onChange={(v) => edit((d) => (d.outro.lead = v), 'olead')} />
-      <Text label="Link / URL" value={project.outro.url} onChange={(v) => edit((d) => (d.outro.url = v), 'ourl')} />
-      <label className="row">
-        <span>Final hold (s)</span>
-        <input
-          type="number"
-          min={0}
-          step={0.1}
-          value={project.outro.hold}
-          onChange={(e) => {
-            const n = e.target.valueAsNumber;
-            if (Number.isFinite(n)) edit((d) => (d.outro.hold = Math.max(0, n)), 'ohold');
-          }}
-        />
-      </label>
+      <ClosingFields project={project} edit={edit} />
     </div>
   );
 }

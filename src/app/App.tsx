@@ -133,13 +133,14 @@ export function App(): React.JSX.Element {
     [],
   );
 
-  // a new look or picture for the opening is shown as soon as it is drawn
-  const look = [project.intro.template, project.intro.image, project.intro.before, project.intro.after].join('|');
+  // a new look or picture for either end is shown as soon as it is drawn
+  const look = [project.intro.template, project.intro.image, project.intro.before, project.intro.after, project.outro.template, project.outro.qr].join('|');
   const lastLook = useRef(look);
   useEffect(() => {
     if (lastLook.current === look) return;
     lastLook.current = look;
     if (selection.kind === 'intro') focusCard.current = OPENING;
+    else if (selection.kind === 'outro') focusCard.current = CLOSING;
     // only the look matters here: picking another part of the deck seeks by itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look]);

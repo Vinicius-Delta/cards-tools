@@ -15,7 +15,9 @@ import { Backdrop, ON_DARK, ON_LIGHT } from '../engine/wallpaper';
 import { FORMAT_SIZE } from '../engine/types';
 import { typeface, type Fonts } from '../engine/fonts';
 import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
+import { shownClosing } from '../engine/closing';
 import { mosaicPick, shownOpening } from '../engine/opening';
+import { drawQr, qrModules } from '../engine/qr';
 import { mosaicBoxes } from '../engine/openingArt';
 import type { DeckSpec, FaceTheme, Format } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
@@ -226,11 +228,46 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
   return canvas.toDataURL();
 }
 
-/** Every card in a grid under the headline. */
+/** The closing in its look: every card in a grid, a contact card, or the points of a recap. */
 function closingThumb(spec: DeckSpec, cards: Picture[], wall: Backdrop | null): string {
   const { canvas, ctx } = page(spec, wall, 1);
   const wide = spec.format === '16:9';
+  const outro = shownClosing(spec);
   textBars(ctx, shellOf(spec, wall).text, wide ? 14 : 22);
+  if (outro.template === 'contact') {
+    const [w, h] = wide ? [84, 84] : [110, 140];
+    const [x, y] = [(canvas.width - w) / 2, wide ? 56 : 64];
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    const modules = outro.qr === false ? null : qrModules(outro.url);
+    const size = wide ? 64 : 86;
+    if (modules) drawQr(ctx, modules, (canvas.width - size) / 2, y + (wide ? 10 : 12), size, '#1f1e1c');
+    if (!wide || !modules) textBars(ctx, '#1f1e1c', y + (modules ? size + 22 : h / 2 - 14), x + 10);
+    return canvas.toDataURL();
+  }
+  if (outro.template === 'recap') {
+    const points = outro.points ?? [];
+    const gap = 6;
+    const top = wide ? 50 : 60;
+    const w = wide ? (canvas.width - 20 - gap * (points.length - 1)) / points.length : canvas.width - 24;
+    const h = wide ? 76 : 44;
+    points.forEach((point, i) => {
+      const [x, y] = wide ? [10 + i * (w + gap), top] : [12, top + i * (h + gap)];
+      const fill = ctx.createLinearGradient(0, y, 0, y + h);
+      fill.addColorStop(0, point.theme.top);
+      fill.addColorStop(1, point.theme.bottom);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 8);
+      ctx.fill();
+      ctx.fillStyle = point.theme.ink;
+      ctx.font = '700 22px sans-serif';
+      ctx.fillText(String(i + 1), x + 8, y + 28);
+    });
+    return canvas.toDataURL();
+  }
   const cols = 3;
   const rows = Math.max(1, Math.ceil(cards.length / cols));
   const gap = 6;

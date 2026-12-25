@@ -183,6 +183,13 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .cardflyout .tgrid button { font-size: 13px; }
 .cardflyout .tgrid img, .cardflyout .tgrid i { border-radius: 6px; }
 .cardflyout .tgrid span { margin-top: 5px; }
+.points { display: flex; flex-direction: column; gap: 6px; }
+.points .point { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px 8px; align-items: center; margin-bottom: 6px; }
+.points .point > span { color: var(--muted); }
+.points .point select, .points .point input { min-width: 0; width: 100%; }
+.points .point input { grid-column: 2; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 8px 104px; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .tgrid.openings { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 3px; }
 .tgrid.openings button { width: 100%; }
 .tgrid.openings img, .tgrid.openings i { width: 100%; height: auto; aspect-ratio: 9 / 16; }

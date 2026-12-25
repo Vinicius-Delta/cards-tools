@@ -6,6 +6,7 @@ import { loadVideo, Video } from '../cards/video';
 import { footerOn } from '../cards/kit';
 import { assetOfUrl, fitOf, isVideoName } from '../project/media';
 import { Cinema, type Box, type Veil } from './cinema';
+import { shownClosing } from './closing';
 import { mosaicPick, shownOpening } from './opening';
 import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
 import type { CardType, FaceContext } from '../cards/types';
@@ -145,7 +146,7 @@ export class DeckScene {
     previous?: DeckScene,
     { still = false, offscreen = false }: { still?: boolean; offscreen?: boolean } = {},
   ) {
-    const spec = (this.spec = { ...given, intro: shownOpening(given) });
+    const spec = (this.spec = { ...given, intro: shownOpening(given), outro: shownClosing(given) });
     this.still = still;
     this.offscreen = offscreen;
     const bg = /^#[0-9a-f]{6}$/i.test(spec.background ?? '') ? spec.background! : DEFAULT_BG;
@@ -375,7 +376,8 @@ export class DeckScene {
     for (const f of this.faces) {
       if (this.lent.has(f)) continue;
       f.tex.dispose();
-      f.video?.stop();
+      // a still was never playing it, and the player may be
+      if (!this.still) f.video?.stop();
     }
     this.wallTex?.dispose();
     this.cover?.dispose();

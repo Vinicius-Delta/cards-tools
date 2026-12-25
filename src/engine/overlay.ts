@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { typeface, type Typeface } from './fonts';
+import { easeOutCubic } from './ease';
 import { CARD_SHAPES } from './layout';
+import { drawQr, qrModules } from './qr';
 import type { ShellState } from './timeline';
 import type { ChromeSpot, ShellColors } from './types';
 
@@ -29,7 +31,7 @@ interface Column {
 
 /** A line of words in the picture, in its pixels. */
 export interface TextSpot {
-  key: 'header.brand' | 'header.suffix' | 'intro.kicker' | 'intro.headline' | 'outro.headline' | 'outro.lead' | 'outro.url';
+  key: 'header.brand' | 'header.suffix' | 'intro.kicker' | 'intro.headline' | 'outro.headline' | 'outro.lead' | 'outro.url' | 'outro.name' | 'outro.point';
   x: number;
   y: number;
   w: number;
@@ -402,6 +404,249 @@ export class Overlay {
     return [...spot('brand', head.lead, type.title(700, head.px)), ...spot('suffix', head.suffix, type.body(400, head.px))];
   }
 
+  /** The lead line and the link near the bottom; `floor` is as high as a second line of the lead may go. */
+  private cta(outro: ShellState['outro'], W: number, H: number, u: number, k: number, floor: number): void {
+    const { ctx, colors: col, type } = this;
+    const land = W > H;
+    const maxW = Math.min(0.86 * W, 980 * u);
+    ctx.globalAlpha = outro.ctaAlpha;
+    // a wide frame is short, so the two lines need a bigger share of its height
+    const leadY = (land ? 0.85 : 0.862) * H;
+    const lead = this.fitted('outro.lead', outro.lead, {
+      font: (px) => type.body(500, px),
+      px: 36 * u * k,
+      least: 28 * u,
+      step: 2 * u,
+      maxW,
+      fits: (n, px) => n === 1 || (n === 2 && leadY - px * 1.95 >= floor),
+    });
+    ctx.fillStyle = col.muted;
+    lead.lines.forEach((ln, i) => this.say('outro.lead', ln, W / 2, leadY - (lead.lines.length - 1 - i) * lead.px * 1.2, lead.px));
+    const url = this.fitted('outro.url', outro.url, { font: (px) => type.body(600, px), px: 54 * u * k, least: 32 * u, step: 2 * u, maxW, fits: (n) => n === 1 });
+    ctx.fillStyle = col.text;
+    this.say('outro.url', url.lines[0] ?? '', W / 2, (land ? 0.918 : 0.9) * H, url.px);
+  }
+
+  /** A white card, or one in a card's colors, with the soft shadow cards have. */
+  private tile(x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient, u: number): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.shadowColor = 'rgba(30,20,12,0.2)';
+    ctx.shadowBlur = 48 * u;
+    ctx.shadowOffsetY = 18 * u;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** A link on as few lines as hold it, broken after a "/" where it can be. Leaves the font set. */
+  private linkLines(url: string, font: (px: number) => string, px: number, maxW: number, most: number): { px: number; lines: string[] } {
+    const { ctx } = this;
+    let size = px;
+    for (;;) {
+      ctx.font = font(size);
+      const lines: string[] = [];
+      let line = '';
+      for (const part of url.split(/(?<=[/?&=.-])/)) {
+        let rest = part;
+        if (line && ctx.measureText(line + rest).width > maxW) {
+          lines.push(line);
+          line = '';
+        }
+        while (rest.length > 1 && ctx.measureText(line + rest).width > maxW) {
+          let n = rest.length - 1;
+          while (n > 1 && ctx.measureText(rest.slice(0, n)).width > maxW) n--;
+          lines.push(rest.slice(0, n));
+          rest = rest.slice(n);
+        }
+        line += rest;
+      }
+      if (line) lines.push(line);
+      if (lines.length <= most || size <= px * 0.55) return { px: size, lines };
+      size -= px * 0.05;
+    }
+  }
+
+  /**
+   * "Contact": the words, and the card that takes the last card's place with the QR code of the link,
+   * the name and the link. A wide video has the card on the right and the words in a column.
+   */
+  private contact(outro: ShellState['outro'], W: number, H: number, u: number, k: number): void {
+    const { ctx, colors: col, type } = this;
+    const land = W > H;
+    const modules = outro.qr ? qrModules(outro.url) : null;
+    const name = outro.name.trim();
+    const link = outro.url.trim();
+    const [ink, grey] = ['#1f1e1c', '#77736d'];
+    const headline = this.fitted('outro.headline', outro.headline, {
+      font: (px) => type.title(600, px),
+      px: (land ? 86 : 82) * u * k,
+      least: 42 * u,
+      step: 2 * u,
+      maxW: land ? 820 * u : 920 * u,
+      fits: (n) => n <= (land ? 4 : 3),
+    });
+    const lead = this.fitted('outro.lead', outro.lead, { font: (px) => type.body(500, px), px: 40 * u * k, least: 28 * u, step: 2 * u, maxW: land ? 820 * u : 860 * u, fits: (n) => n <= 3 });
+    const headStep = headline.px * 1.17;
+    const leadStep = lead.px * 1.35;
+    const leadRows = outro.lead.trim() ? lead.lines.length : 0;
+    const say = (lines: string[], key: TextSpot['key'], x: number, first: number, step: number, px: number, font: string, color: string, alpha: number): void => {
+      if (alpha <= 0.001) return;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.font = font;
+      lines.forEach((ln, i) => this.say(key, ln, x, first + i * step, px));
+    };
+    /** Draws the card turned in as far as it is: it widens from its middle. */
+    const card = (middle: number, draw: () => void): void => {
+      if (outro.turned <= 0.001) return;
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.translate(middle, 0);
+      ctx.scale(Math.sin((outro.turned * Math.PI) / 2), 1);
+      ctx.translate(-middle, 0);
+      ctx.textAlign = 'center';
+      draw();
+      ctx.restore();
+    };
+
+    if (!land) {
+      const first = 0.156 * H;
+      const leadFirst = first + (headline.lines.length - 1) * headStep + 92 * u;
+      say(headline.lines, 'outro.headline', W / 2, first, headStep, headline.px, type.title(600, headline.px), col.text, outro.headlineAlpha);
+      say(leadRows ? lead.lines : [], 'outro.lead', W / 2, leadFirst, leadStep, lead.px, type.body(500, lead.px), col.muted, outro.ctaAlpha);
+      if (!modules && !name && !link) return;
+      const width = 700 * u;
+      const inner = width - 90 * u;
+      const top = Math.max(0.328 * H, leadFirst + Math.max(0, leadRows - 1) * leadStep + 60 * u);
+      const who = name ? this.fitted('outro.name', name, { font: (px) => type.title(700, px), px: (modules ? 66 : 84) * u * k, least: 34 * u, step: 2 * u, maxW: modules ? inner : 520 * u, fits: (n) => n <= 3 }) : null;
+      const where = link ? this.linkLines(link, (px) => type.body(500, px), 44 * u * k, inner, 3) : null;
+      const whoH = who ? who.lines.length * who.px * 1.15 : 0;
+      const whereH = where ? where.lines.length * where.px * 1.28 : 0;
+      const words = whoH + whereH + (who && where ? 16 * u : 0);
+      // long words make the code smaller rather than the card run off the frame
+      const code = modules ? Math.max(360 * u, Math.min(544 * u, 0.955 * H - top - words - 180 * u)) : 0;
+      const height = modules ? 78 * u + code + (words ? words + 42 * u : 0) + 56 * u : Math.max(560 * u, words + 180 * u);
+      card(W / 2, () => {
+        this.tile((W - width) / 2, top, width, height, 58 * u, '#ffffff', u);
+        let y = top + (modules ? 78 * u + code + 36 * u : (height - words) / 2);
+        if (modules) drawQr(ctx, modules, (W - code) / 2, top + 78 * u, code, ink);
+        if (who) {
+          say(who.lines, 'outro.name', W / 2, y + who.px * 0.86, who.px * 1.15, who.px, type.title(700, who.px), ink, 1);
+          y += whoH + 16 * u;
+        }
+        if (where) say(where.lines, 'outro.url', W / 2, y + where.px * 0.9, where.px * 1.28, where.px, type.body(500, where.px), grey, 1);
+      });
+      return;
+    }
+
+    ctx.textAlign = 'left';
+    const x = 128 * u;
+    // beside a code, the name and the link close the column; without one the name has the card
+    const who = name && modules ? this.fitted('outro.name', name, { font: (px) => type.title(700, px), px: 48 * u * k, least: 30 * u, step: 2 * u, maxW: 820 * u, fits: (n) => n <= 2 }) : null;
+    const where = link ? this.linkLines(link, (px) => type.body(modules ? 500 : 600, px), (modules ? 36 : 40) * u * k, 820 * u, 3) : null;
+    const headH = headline.lines.length * headStep;
+    const leadH = leadRows ? 34 * u + leadRows * leadStep : 0;
+    const whoH = who ? who.lines.length * who.px * 1.2 : 0;
+    const whereH = where ? where.lines.length * where.px * 1.3 : 0;
+    const tail = whoH + whereH ? 52 * u + whoH + whereH : 0;
+    let y = Math.max(0.17 * H, (H - headH - leadH - tail) / 2 + 20 * u);
+    say(headline.lines, 'outro.headline', x, y + headline.px * 0.9, headStep, headline.px, type.title(600, headline.px), col.text, outro.headlineAlpha);
+    y += headH;
+    if (leadRows) say(lead.lines, 'outro.lead', x, y + 34 * u + lead.px * 0.9, leadStep, lead.px, type.body(500, lead.px), col.muted, outro.ctaAlpha);
+    y += leadH + 52 * u;
+    if (who) say(who.lines, 'outro.name', x, y + who.px * 0.9, who.px * 1.2, who.px, type.title(700, who.px), col.text, outro.ctaAlpha);
+    y += whoH;
+    if (where) say(where.lines, 'outro.url', x, y + where.px * 0.95, where.px * 1.3, where.px, type.body(modules ? 500 : 600, where.px), modules ? col.muted : col.text, outro.ctaAlpha);
+    ctx.textAlign = 'center';
+    if (!modules && !name) return;
+    const size = 600 * u;
+    const middle = W - 128 * u - size / 2 - 40 * u;
+    const top = (H - size) / 2;
+    card(middle, () => {
+      this.tile(middle - size / 2, top, size, size, 52 * u, '#ffffff', u);
+      if (modules) drawQr(ctx, modules, middle - 242 * u, top + 58 * u, 484 * u, ink);
+      else {
+        const big = this.fitted('outro.name', name, { font: (px) => type.title(700, px), px: 84 * u * k, least: 36 * u, step: 2 * u, maxW: size - 120 * u, fits: (n) => n <= 4 });
+        say(big.lines, 'outro.name', middle, H / 2 - ((big.lines.length - 1) * big.px * 1.15) / 2 + big.px * 0.34, big.px * 1.15, big.px, type.title(700, big.px), ink, 1);
+      }
+    });
+  }
+
+  /** "Recap": the headline, the two or three points coming in one after the other, and the link. */
+  private recap(outro: ShellState['outro'], W: number, H: number, u: number, k: number): void {
+    const { ctx, colors: col, type } = this;
+    const land = W > H;
+    const headline = this.fitted('outro.headline', outro.headline, {
+      font: (px) => type.title(500, px),
+      px: (land ? 60 : 72) * u * k,
+      least: 36 * u,
+      step: 2 * u,
+      maxW: Math.min(0.86 * W, (land ? 1400 : 920) * u),
+      fits: (n) => n <= (land ? 2 : 3),
+    });
+    const step = headline.px * 1.18;
+    const first = land ? 0.19 * H - ((headline.lines.length - 1) * step) / 2 : 0.132 * H;
+    if (outro.headlineAlpha > 0.001) {
+      ctx.globalAlpha = outro.headlineAlpha;
+      ctx.fillStyle = col.text;
+      ctx.font = type.title(500, headline.px);
+      headline.lines.forEach((ln, i) => this.say('outro.headline', ln, W / 2, first + i * step, headline.px));
+    }
+    const under = first + (headline.lines.length - 1) * step;
+    const top = Math.max((land ? 0.29 : 0.212) * H, under + 56 * u);
+    const bottom = (land ? 0.787 : 0.822) * H;
+    const n = outro.points.length;
+    const gap = (land ? 44 : 32) * u;
+    const margin = (land ? 116 : 70) * u;
+    const w = land ? (W - 2 * margin - (n - 1) * gap) / n : W - 2 * margin;
+    const h = land ? bottom - top : Math.min(360 * u, (bottom - top - (n - 1) * gap) / n);
+    const block = land ? h : n * h + (n - 1) * gap;
+    ctx.textAlign = 'left';
+    outro.points.forEach((point, i) => {
+      const p = outro.arrived[i];
+      const x = land ? margin + i * (w + gap) : margin;
+      const at = land ? top : top + (bottom - top - block) / 2 + i * (h + gap);
+      const inner = w - (land ? 88 : 250) * u;
+      // the words are sized for where the tile rests, whether it is in yet or not
+      const words = this.fitted('outro.point', point.text, {
+        font: (px) => type.title(600, px),
+        px: (land ? 46 : 56) * u * k,
+        least: 28 * u,
+        step: 2 * u,
+        maxW: inner,
+        fits: (rows, px) => rows * px * 1.18 <= h - (land ? 220 : 120) * u,
+      });
+      if (p <= 0.001) return;
+      const y = at + (1 - easeOutCubic(p)) * 80 * u;
+      const alpha = Math.min(1, p * 1.6);
+      ctx.globalAlpha = alpha;
+      const fill = ctx.createLinearGradient(0, y, 0, y + h);
+      fill.addColorStop(0, point.theme.top);
+      fill.addColorStop(1, point.theme.bottom);
+      this.tile(x, y, w, h, 44 * u, fill, u);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = point.theme.ink;
+      ctx.font = type.title(700, (land ? 110 : 128) * u);
+      const rows = words.lines.length * words.px * 1.18;
+      const textX = x + (land ? 44 : 196) * u;
+      const textTop = land ? y + h - 52 * u - rows : y + (h - rows - (point.kicker ? 52 * u : 0)) / 2 + (point.kicker ? 52 * u : 0);
+      ctx.fillText(String(i + 1), x + (land ? 44 : 60) * u, land ? y + 138 * u : y + h / 2 + 44 * u);
+      if (point.kicker) {
+        ctx.fillStyle = point.theme.muted;
+        ctx.font = type.body(500, 34 * u * k);
+        ctx.fillText(point.kicker, textX, textTop - 16 * u, inner);
+      }
+      ctx.fillStyle = point.theme.ink;
+      ctx.font = type.title(600, words.px);
+      words.lines.forEach((ln, j) => this.say('outro.point', ln, textX, textTop + words.px * 0.9 + j * words.px * 1.18, words.px));
+    });
+    ctx.textAlign = 'center';
+    if (outro.ctaAlpha > 0.001) this.cta(outro, W, H, u, k, bottom + 16 * u);
+  }
+
   draw(s: ShellState): void {
     const { ctx, colors: col, type } = this;
     const k = type.k; // text size for headlines and captions; the header stays put
@@ -480,7 +725,9 @@ export class Overlay {
     }
 
     // Outro: headline on top, CTA below the grid.
-    if (s.outro.headlineAlpha > 0.001) {
+    if (s.outro.template === 'contact') this.contact(s.outro, W, H, u, k);
+    else if (s.outro.template === 'recap') this.recap(s.outro, W, H, u, k);
+    else if (s.outro.headlineAlpha > 0.001) {
       // between the header and the grid: more lines start higher, then they get smaller
       const floor = this.room.gridTop * H - 20 * u;
       const ceiling = 0.058 * H + 24 * u;
@@ -498,25 +745,7 @@ export class Overlay {
       ctx.fillStyle = col.text;
       head.lines.forEach((ln, i) => this.say('outro.headline', ln, W / 2, first + (i * head.px * 76) / 66, head.px));
     }
-    if (s.outro.ctaAlpha > 0.001) {
-      ctx.globalAlpha = s.outro.ctaAlpha;
-      // a wide frame is short, so the two lines need a bigger share of its height
-      const leadY = (land ? 0.85 : 0.862) * H;
-      const floor = this.room.gridBottom * H + 16 * u;
-      const lead = this.fitted('outro.lead', s.outro.lead, {
-        font: (px) => type.body(500, px),
-        px: 36 * u * k,
-        least: 28 * u,
-        step: 2 * u,
-        maxW,
-        fits: (n, px) => n === 1 || (n === 2 && leadY - px * 1.95 >= floor),
-      });
-      ctx.fillStyle = col.muted;
-      lead.lines.forEach((ln, i) => this.say('outro.lead', ln, W / 2, leadY - (lead.lines.length - 1 - i) * lead.px * 1.2, lead.px));
-      const url = this.fitted('outro.url', s.outro.url, { font: (px) => type.body(600, px), px: 54 * u * k, least: 32 * u, step: 2 * u, maxW, fits: (n) => n === 1 });
-      ctx.fillStyle = col.text;
-      this.say('outro.url', url.lines[0] ?? '', W / 2, (land ? 0.918 : 0.9) * H, url.px);
-    }
+    if (s.outro.template === 'grid' && s.outro.ctaAlpha > 0.001) this.cta(s.outro, W, H, u, k, this.room.gridBottom * H + 16 * u);
     ctx.globalAlpha = 1;
     this.texture.needsUpdate = true;
   }

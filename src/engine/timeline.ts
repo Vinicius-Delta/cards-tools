@@ -1,8 +1,9 @@
 import type { Layout } from './layout';
-import { clamp01, easeInOutCubic, easeOutCubic } from './ease';
+import { clamp01, easeInCubic, easeInOutCubic, easeOutCubic } from './ease';
 import { Track, type MoveOptions, type Pose } from './pose';
 import { COMPARE_LENGTH } from './opening';
-import type { OpeningTemplate, TimelineSpec, TransitionKind } from './types';
+import { POINT_AT, POINT_IN, POINT_STEP, TURN } from './closing';
+import type { ClosingTemplate, OpeningTemplate, RecapPoint, TimelineSpec, TransitionKind } from './types';
 
 // ---- choreography constants (seconds unless noted) -------------------------------------------
 const SHUFFLE_START = 0.7;
@@ -73,7 +74,21 @@ export interface ShellState {
   side: number;
   /** The header steps out of the column while a card crosses it. */
   headerAlpha: number;
-  outro: { headline: string; headlineAlpha: number; lead: string; url: string; ctaAlpha: number };
+  outro: {
+    template: ClosingTemplate;
+    headline: string;
+    headlineAlpha: number;
+    lead: string;
+    url: string;
+    ctaAlpha: number;
+    name: string;
+    qr: boolean;
+    points: RecapPoint[];
+    /** How far a "Contact" card has turned in, 0 to 1. */
+    turned: number;
+    /** How far in each point of a "Recap" is, 0 to 1. */
+    arrived: number[];
+  };
 }
 
 /** Global times of a video's turn on the screen: growing from `grow`, playing from `start` to `end`, small again at `back`. */
@@ -380,12 +395,33 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
 
   // ---- pull-back to grid ---------------------------------------------------------------------
   const tp = tCur;
-  const grid = closing ? gridPoses(N, N - 1, L, (j) => (j === N - 1 ? 0.1 : pilePose(N - 2 - j).z)) : [];
-  for (let j = 0; closing && j < N; j++) {
+  const ending = spec.outro.template ?? 'grid';
+  const points = ending === 'recap' ? (spec.outro.points ?? []) : [];
+  const gathers = closing && ending === 'grid';
+  const grid = gathers ? gridPoses(N, N - 1, L, (j) => (j === N - 1 ? 0.1 : pilePose(N - 2 - j).z)) : [];
+  for (let j = 0; gathers && j < N; j++) {
     const g0 = tp + GRID_STAGGER * (N - 1 - j);
     tracks[j].move(g0, g0 + GRID_MOVE, grid[j], { ease: easeInOutCubic });
   }
-  const gridDone = tp + GRID_STAGGER * (N - 1) + GRID_MOVE;
+  // the other looks have the frame to themselves: the pile leaves, and the last card turns or drops away
+  for (let j = 0; closing && !gathers && j < N; j++) {
+    const from = tracks[j].end;
+    const away = -(L.visW / 2 + W / 2 + 0.6) * 1.2;
+    if (j < N - 1) tracks[j].move(tp, tp + 0.55, { ...from, x: away - (N - 2 - j) * W * 0.05 }, { ease: easeInOutCubic });
+    else {
+      const out = { ...from, x: away, ry: from.ry };
+      if (ending === 'contact') {
+        tracks[j].move(tp, tp + TURN, { ...from, ry: from.ry + Math.PI / 2 }, { ease: easeInCubic });
+        tracks[j].jump(tp + TURN, out);
+      } else {
+        tracks[j].move(tp, tp + 0.55, { ...from, y: from.y - L.visH - L.cardH }, { ease: easeInOutCubic });
+        tracks[j].jump(tp + 0.55, out);
+      }
+    }
+  }
+  /** When the closing has everything in place. */
+  const gridDone =
+    tp + (ending === 'contact' ? 2 * TURN : ending === 'recap' ? POINT_AT + points.length * POINT_STEP + POINT_IN : GRID_STAGGER * (N - 1) + GRID_MOVE);
   const played = closing ? gridDone + spec.outro.hold : tp;
 
   // ---- back to the start ---------------------------------------------------------------------
@@ -394,7 +430,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const back = looping ? loopLength(opening, closing, spec.cards[0].transition) : 0;
   const duration = played + back;
   const reset = new Array<number>(N).fill(duration);
-  if (looping && opening && closing) {
+  if (looping && opening && gathers) {
     // each card turns to its back where it is, taking the depth it has in the fan, and only then do
     // they all gather: parallel cards at their own depths never cross
     const stagger = N > 1 ? Math.min(GRID_STAGGER, 0.3 / (N - 1)) : 0;
@@ -502,11 +538,17 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       // with nothing beside the card, the header stays on top
       side,
       outro: {
+        template: ending,
         headline: spec.outro.headline,
-        headlineAlpha: outroIn(tp + 0.5, tp + 1.0),
+        headlineAlpha: ending === 'contact' ? outroIn(tp + TURN + 0.2, tp + TURN + 0.6) : ending === 'recap' ? outroIn(tp + 0.3, tp + 0.7) : outroIn(tp + 0.5, tp + 1.0),
         lead: spec.outro.lead,
         url: spec.outro.url,
-        ctaAlpha: outroIn(tp + 1.0, tp + 1.5),
+        ctaAlpha: ending === 'contact' ? outroIn(tp + TURN + 0.4, tp + TURN + 0.85) : ending === 'recap' ? outroIn(gridDone - POINT_IN, gridDone) : outroIn(tp + 1.0, tp + 1.5),
+        name: spec.outro.name ?? '',
+        qr: spec.outro.qr !== false,
+        points,
+        turned: ending === 'contact' ? outroIn(tp + TURN, tp + 2 * TURN) : 0,
+        arrived: points.map((_, i) => outroIn(tp + POINT_AT + i * POINT_STEP, tp + POINT_AT + i * POINT_STEP + POINT_IN)),
       },
     };
   };

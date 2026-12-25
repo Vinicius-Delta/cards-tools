@@ -3,7 +3,7 @@ import { cardTypeName } from '../cards';
 import { clockText, isVideoName, trimRange, trimRequest } from '../project/media';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
-import { menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
+import { CLOSING_MENU, menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { FieldContext } from './Fields';
 import { useFlip, useReorderDrag } from './motion';
 import { EyeIcon } from './icons';
@@ -150,6 +150,10 @@ export function DeckList({
           hidden={!!project.outro.hidden}
           active={selection.kind === 'outro'}
           onClick={() => onSelect({ kind: 'outro' })}
+          onContextMenu={(e) => {
+            onSelect({ kind: 'outro' });
+            onMenu(menuAt(e, CLOSING_MENU));
+          }}
           onToggle={() => edit((d) => (d.outro.hidden = !d.outro.hidden))}
           locked={locked}
         />

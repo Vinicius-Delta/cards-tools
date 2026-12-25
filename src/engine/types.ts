@@ -94,8 +94,34 @@ export interface Opening {
   hold?: number;
 }
 
-/** The closing grid of all cards with its text. `hidden` ends the video on the last card. */
+/**
+ * How the closing looks: the grid of all cards, a card with how to get in touch, or the two or three
+ * things to remember.
+ */
+export const CLOSING_TEMPLATES = [
+  { id: 'grid', label: 'Grid' },
+  { id: 'contact', label: 'Contact' },
+  { id: 'recap', label: 'Recap' },
+] as const;
+export type ClosingTemplate = (typeof CLOSING_TEMPLATES)[number]['id'];
+
+/** One thing to remember on a "Recap", in the colors of the card it comes from. */
+export interface RecapPoint {
+  kicker: string;
+  text: string;
+  theme: FaceTheme;
+}
+
+/** The closing with its text. `hidden` ends the video on the last card. */
 export interface Closing {
+  /** The grid when absent. */
+  template?: ClosingTemplate;
+  /** Whose contact a "Contact" card shows. */
+  name?: string;
+  /** False: no QR code on a "Contact" card, which has one for its link otherwise. */
+  qr?: boolean;
+  /** The points of a "Recap". */
+  points?: RecapPoint[];
   headline: string;
   lead: string;
   url: string;
