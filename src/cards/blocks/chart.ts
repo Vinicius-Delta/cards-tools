@@ -784,8 +784,8 @@ export function toldPoints(values: number[]): number[] {
 let areaLayer: HTMLCanvasElement | null = null;
 
 /**
- * A run of values as one glowing line: the change from first to last in large figures, a sphere that
- * travels to the last point, and the names of the points along the foot. It is drawn in card pixels
+ * A run of values as one glowing line: the change from first to last in large figures, a dot that
+ * travels to the last point, and a guide from each point to its name along the foot. It is drawn in card pixels
  * rather than the 1000 wide space, so it fills its column down to just above the footer.
  */
 function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; w: number; h: number }): void {
@@ -832,6 +832,8 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
   sized(fc, final || pointLabel(last, unit), short ? wide * 0.5 : wide, short ? 180 : 250, (px) => type.display(400, px));
   ctx.fillText(head, -8, headY + (1 - k) * 30);
   const headW = ctx.measureText(final || pointLabel(last, unit)).width;
+  // figures that hang below the line push the words under them down
+  const usualY = under(fc, final || pointLabel(last, unit), headY, 46, 278);
   ctx.letterSpacing = '0px';
   ctx.fillStyle = theme.muted;
   ctx.font = type.body(500, short ? 40 : 46);
@@ -841,7 +843,7 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
   const all = wrapLines(ctx, String(d.curveLabel ?? ''), room).filter(Boolean);
   const lines = all.length > 2 ? [all[0], ellipsize(ctx, all.slice(1).join(' '), room)] : all;
   const lead = short ? 50 : 56;
-  const textY = short ? headY - (lines.length > 1 ? lead : 0) : 278;
+  const textY = short ? headY - (lines.length > 1 ? lead : 0) : usualY;
   lines.forEach((line, i) => ctx.fillText(line, textX, textY + i * lead));
   if (first !== last && lines.length) {
     // an arrow after the words, up or down with the numbers
@@ -869,7 +871,7 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
   const space = (x1 - x0) / (n - 1);
   const xs = v.map((_, i) => x0 + i * space);
   // room above for the words and the last value, below for a value and the names
-  const top = short ? 310 : 458 + (lines.length > 1 ? 40 : 0);
+  const top = short ? 310 : 458 + (lines.length > 1 ? 40 : 0) + (usualY - 278);
   const bottom = high - 165;
   const hi = Math.max(...v);
   const lo = Math.min(...v);
@@ -944,6 +946,33 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
   }
 
   const passed = (i: number): number => (run <= 0 ? 0 : clamp01((xr - xs[i]) / 40 + 1));
+  // the names along the foot, above the footer's line, at the largest size that keeps them apart
+  let nameSize = 34;
+  const widest = (): number => {
+    ctx.font = type.body(700, nameSize);
+    return Math.max(...pts.map((p) => ctx.measureText(p.label).width));
+  };
+  while (nameSize > 26 && widest() > space - 20) nameSize--;
+
+  // a dotted guide from every point down to its name, the last one stronger
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.setLineDash([0.1, 14]);
+  for (let i = 0; i < n; i++) {
+    const p = passed(i);
+    const from = ys[i] + (i === n - 1 ? 36 : 24);
+    const to = high - nameSize - 18;
+    if (p <= 0 || to <= from) continue;
+    const isLast = i === n - 1;
+    ctx.strokeStyle = rgba(accent, p * (isLast ? 1 : dark ? 0.6 : 0.55));
+    ctx.lineWidth = isLast ? 7 : 5;
+    ctx.beginPath();
+    ctx.moveTo(xs[i], from);
+    ctx.lineTo(xs[i], from + (to - from) * easeOutCubic(p));
+    ctx.stroke();
+  }
+  ctx.restore();
+
   for (let i = 0; i < n - 1; i++) {
     const p = passed(i);
     if (p <= 0) continue;
@@ -956,39 +985,17 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
     ctx.stroke();
   }
 
-  // the sphere: a halo, a shadow under it, the body and a highlight
+  // the last point: a solid dot at the head of the line, ringed in the card's color
   const show = win(t, 0.25, 0.2);
   if (show > 0) {
-    const sx = xr;
-    const sy = f(xr);
-    const r = 38 * show;
-    const lit = 1 + 0.35 * Math.sin(Math.PI * win(t, 2.0, 0.7));
-    const halo = ctx.createRadialGradient(sx, sy, r * 0.5, sx, sy, 130 * lit);
-    halo.addColorStop(0, rgba(accent, dark ? 0.62 : 0.38));
-    halo.addColorStop(0.4, rgba(accent, dark ? 0.2 : 0.13));
-    halo.addColorStop(1, rgba(accent, 0));
-    ctx.fillStyle = halo;
+    const arrive = 1 + 0.25 * Math.sin(Math.PI * win(t, 2.0, 0.5));
     ctx.beginPath();
-    ctx.arc(sx, sy, 130 * lit, 0, Math.PI * 2);
+    ctx.arc(xr, f(xr), 22 * show * arrive, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
     ctx.fill();
-    ctx.save();
-    ctx.shadowColor = dark ? 'rgba(0,0,0,0.55)' : rgba(fromOklch(0.35, o.c, o.h), 0.4);
-    ctx.shadowBlur = 30 * s;
-    ctx.shadowOffsetY = 16 * s;
-    const ball = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.4, r * 0.05, sx, sy, r * 1.05);
-    ball.addColorStop(0, fromOklch(0.99, o.c * 0.05, o.h));
-    ball.addColorStop(0.45, fromOklch(0.86, o.c * 0.55, o.h));
-    ball.addColorStop(0.85, fromOklch(Math.min(0.75, o.l + 0.05), o.c, o.h));
-    ball.addColorStop(1, fromOklch(Math.max(0.2, o.l - 0.05), o.c, o.h));
-    ctx.fillStyle = ball;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.beginPath();
-    ctx.ellipse(sx - r * 0.3, sy - r * 0.46, r * 0.26, r * 0.15, -0.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = theme.top;
+    ctx.stroke();
   }
 
   for (const i of toldPoints(v)) {
@@ -1000,7 +1007,7 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
     ctx.font = type.body(isLast ? 700 : 600, size);
     const pw = ctx.measureText(text).width + (isLast ? 56 : 44);
     const ph = isLast ? 88 : 68;
-    const gap = isLast ? 104 : 66;
+    const gap = isLast ? 92 : 66;
     // a value sits on the side the line does not take; on a slope, above and to the lower side
     const through = i > 0 && !isLast && (v[i] - v[i - 1]) * (v[i] - v[i + 1]) < 0;
     let above: boolean;
@@ -1017,9 +1024,11 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
     ctx.globalAlpha = a;
     ctx.translate(cx, cy + (1 - land(a)) * (above ? 24 : -24));
     roundRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
-    ctx.shadowColor = isLast ? rgba(accent, dark ? 0.85 : 0.5) : 'rgba(0,0,0,0.18)';
-    ctx.shadowBlur = (isLast ? 36 : 24) * s;
-    ctx.shadowOffsetY = (isLast ? 0 : 8) * s;
+    if (!isLast) {
+      ctx.shadowColor = 'rgba(0,0,0,0.18)';
+      ctx.shadowBlur = 24 * s;
+      ctx.shadowOffsetY = 8 * s;
+    }
     ctx.fillStyle = isLast ? accent : dark ? mix(theme.top, theme.ink, 0.13) : mix(theme.top, '#ffffff', 0.85);
     ctx.fill();
     ctx.shadowColor = 'transparent';
@@ -1029,18 +1038,11 @@ function curve(fc: FaceContext, d: any, t: number, box: { x: number; y: number; 
     ctx.restore();
   }
 
-  // the names along the foot, above the footer's line, at the largest size that keeps them apart
-  let size = 34;
-  const widest = (): number => {
-    ctx.font = type.body(700, size);
-    return Math.max(...pts.map((p) => ctx.measureText(p.label).width));
-  };
-  while (size > 26 && widest() > space - 20) size--;
   pts.forEach((p, i) => {
     const isLast = i === n - 1;
     ctx.textAlign = 'center';
     ctx.fillStyle = isLast && passed(i) >= 1 ? theme.ink : theme.muted;
-    ctx.font = type.body(isLast ? 700 : 500, size);
+    ctx.font = type.body(isLast ? 700 : 500, nameSize);
     ctx.fillText(ellipsize(ctx, p.label, space - 16), xs[i], high);
   });
   ctx.restore();
