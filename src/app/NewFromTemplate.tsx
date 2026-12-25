@@ -56,7 +56,7 @@ export function NewMenu({ onBlank, onTemplates }: { onBlank: () => void; onTempl
           }}
         >
           <button type="button" role="menuitem" onClick={pick(onBlank)}>
-            New<small>A blank project with two sample cards</small>
+            New blank<small>A blank project with two sample cards</small>
           </button>
           <button type="button" role="menuitem" onClick={pick(onTemplates)}>
             New from template…<small>Five ready-made outlines to fill in</small>
