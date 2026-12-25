@@ -73,6 +73,14 @@ const within = (folder: string, p: string): boolean => {
 };
 const isProject = (p: string): boolean => (isProjectFile(p) ? fs.existsSync(p) && fs.statSync(p).isFile() : fs.existsSync(path.join(p, 'project.json')));
 
+/** Into a project folder, under its final name only once it is whole. A name carries its content. */
+const copyVideo = (from: string, to: string): void => {
+  if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(from).size) return;
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, `${to}.part`);
+  fs.renameSync(`${to}.part`, to);
+};
+
 export class Store {
   readonly data = appData();
   private readonly turns = new Map<string, Turn>();
@@ -228,14 +236,15 @@ export class Store {
 
   /**
    * One change: `mutate` gets the project as it is on disk, if that is still the version `revision`
-   * names, and returns the card to point at. The result is checked, the old file copied aside, and the
-   * new one put in its place.
+   * names, and returns the card to point at. New pictures go into `assets` as bytes and new videos into
+   * `videos` as the file to copy. The result is checked, the old file copied aside, and the new one put
+   * in its place.
    */
   change(
     project: string,
     agent: string,
     revision: string,
-    mutate: (draft: Project, loaded: Loaded, assets: Record<string, Uint8Array>) => string | undefined,
+    mutate: (draft: Project, loaded: Loaded, assets: Record<string, Uint8Array>, videos: Record<string, string>) => string | undefined,
   ): Promise<{ revision: string; project: Project }> {
     const run = (this.queues.get(project) ?? Promise.resolve())
       .catch(() => {})
@@ -245,13 +254,14 @@ export class Store {
         if (loaded.revision !== revision) throw new Refusal(`The project changed since you read it. Read it again with read_project (it is now at revision ${loaded.revision}).`);
         const draft = structuredClone(loaded.project);
         const added: Record<string, Uint8Array> = {};
-        const changed = mutate(draft, loaded, added);
+        const videos: Record<string, string> = {};
+        const changed = mutate(draft, loaded, added, videos);
         // what cannot be opened again is never written
         const next = parseProject(JSON.parse(JSON.stringify(draft)));
         const json = JSON.stringify(next, null, 2);
         this.backup(project);
         if (fs.existsSync(takenPath(project))) throw new Refusal(TOOK);
-        await this.write(project, json, loaded, added, next);
+        await this.write(project, json, loaded, added, videos, next);
         const out = hash(json);
         const lock = readJson<Lock>(lockPath(project));
         if (lock && lock.token === this.turns.get(project)?.token) {
@@ -266,14 +276,19 @@ export class Store {
     return run;
   }
 
-  private async write(project: string, json: string, loaded: Loaded, added: Record<string, Uint8Array>, next: Project): Promise<void> {
+  private async write(project: string, json: string, loaded: Loaded, added: Record<string, Uint8Array>, clips: Record<string, string>, next: Project): Promise<void> {
     const tmp = `agent-${process.pid}.tmp`;
     const put = async (): Promise<void> => {
-      if (!isProjectFile(project)) return writeProject(project, json, added, path.join(project, `project.json.${tmp}`));
+      if (!isProjectFile(project)) {
+        for (const [name, from] of Object.entries(clips)) copyVideo(from, path.join(project, name));
+        return writeProject(project, json, added, path.join(project, `project.json.${tmp}`));
+      }
       const used = usedAssets(next);
       const all = { ...loaded.assets, ...added };
       const pictures = Object.fromEntries(Object.entries(all).filter(([name]) => used.has(name)));
-      const videos = loaded.videos.filter((v) => used.has(v) && isVideoName(v)).map((name) => ({ name, path: path.join(loaded.work, name) }));
+      const videos = [...new Set([...loaded.videos, ...Object.keys(clips)])]
+        .filter((v) => used.has(v) && isVideoName(v))
+        .map((name) => ({ name, path: clips[name] ?? path.join(loaded.work, name) }));
       await writeProjectFile(project, json, pictures, videos, `${project}.${tmp}`);
     };
     // OneDrive and antivirus programs hold files for a moment

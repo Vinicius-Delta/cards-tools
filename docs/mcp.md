@@ -1,7 +1,7 @@
 # The cards MCP server
 
-Lets an agent on this computer create and edit cards projects. The app may be open or closed; while
-an agent edits, an open app is view only.
+Lets an agent on this computer create and edit cards projects and render them to video. The app may
+be open or closed; while an agent edits, an open app is view only.
 
 ## Set up
 
@@ -42,4 +42,15 @@ name; it turns orange while the agent edits the open project.
 - Before each change the project file is copied to `agent-backups` in the app's data folder
   (`%APPDATA%\cards` on Windows). The last 10 copies of each project are kept.
 
-Not in this version: a picture of a card, videos, recording a web page, export.
+## Videos and export
+
+- `add_video` puts an mp4, m4v, mov or webm (up to 500 MB) on a full-image card, converting one the
+  app cannot play. `from` and `to` play only that part; `screen` is auto, fill or fit. Each later
+  change of the project keeps a full copy of it in `agent-backups`, video included.
+- `export_video` renders a new MP4 into the working folder with the app itself, which may be closed.
+  It never replaces a file. A render takes minutes: while the answer says "rendering", the agent calls
+  it again with the same project. One render at a time, and it stops if the agent's program closes.
+- Both use what `npm install` brought: if ffmpeg is missing, `npm rebuild ffmpeg-static`; if Electron
+  is, `npm install` again.
+
+Not in this version: a picture of a card, recording a web page, GIF, web page and PNG export.

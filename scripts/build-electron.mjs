@@ -25,5 +25,6 @@ await build({
   legalComments: 'inline',
   logLevel: 'info',
 });
-// the server an agent starts to edit projects: a plain Node program with all it needs inside
-await build({ ...common, entryPoints: ['mcp/server.ts'], outfile: 'dist-electron/mcp.cjs', external: [] });
+// the server an agent starts to edit projects: a plain Node program. Electron and ffmpeg are programs
+// it starts, found where npm put them
+await build({ ...common, entryPoints: ['mcp/server.ts'], outfile: 'dist-electron/mcp.cjs' });

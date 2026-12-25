@@ -9,6 +9,7 @@ import { FONT_FAMILIES } from '../src/engine/fonts';
 import { TRANSITIONS } from '../src/engine/types';
 import { isHex } from '../src/project/color';
 import { DECK_TEMPLATES } from '../src/project/deck-templates';
+import { isVideoName } from '../src/project/media';
 import { applyColors, blankProject, defaultFor, newCard, type Project, type ProjectCard } from '../src/project/schema';
 import { THEME_PRESETS } from '../src/project/theme';
 import { Refusal } from './store';
@@ -91,6 +92,8 @@ function setData(card: ProjectCard, given: Data, images: Set<string>): void {
     card.data[key] = f.kind === 'group' ? { ...((card.data[key] as Data) ?? (defaultFor(f) as Data)), ...(next as Data) } : next;
     if (key === 'kicker' || key === 'line') delete card.caption;
   }
+  // trim times belong to the video they were set on
+  if (('videoIn' in given || 'videoOut' in given) && isVideoName(card.data.image)) card.data.videoFor = card.data.image.slice('assets/'.length);
 }
 
 const palette = (p: Project, letter: string): string =>
@@ -238,7 +241,7 @@ function fieldView(f: Field): Data {
   if (f.kind === 'number') Object.assign(out, f.min !== undefined ? { min: f.min } : {}, f.max !== undefined ? { max: f.max } : {});
   if (f.kind === 'group') out.fields = f.fields.map(fieldView);
   if (f.kind === 'list') Object.assign(out, { item: fieldView(f.item) }, f.max !== undefined ? { max: f.max } : {});
-  if (f.kind === 'image') out.note = 'set with add_image';
+  if (f.kind === 'image') out.note = f.video ? 'set with add_image, or add_video for a video' : 'set with add_image';
   if (typeof f.hint === 'string') out.hint = f.hint;
   return out;
 }

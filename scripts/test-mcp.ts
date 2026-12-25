@@ -1,12 +1,14 @@
 /** The MCP server, driven as an agent would, with a stand-in for the app. Run: npm run test:mcp */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { ackPath, connectedAgents, connectedDir, lockPath, settingsPath, takenPath, type Lock } from '../electron/agent-files';
 import { readProjectFile } from '../electron/project-file';
+import { writeProject } from '../electron/project-io';
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cards-mcp-')));
 const folder = path.join(root, 'Cards');
@@ -49,7 +51,7 @@ try {
   for (let i = 0; i < 40 && connectedAgents(data)[0] !== 'Claude Code'; i++) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(connectedAgents(data), ['Claude Code']);
   const tools = (await rpc('tools/list', {})).tools.map((t: { name: string }) => t.name);
-  assert.deepEqual(tools.sort(), ['add_cards', 'add_image', 'create_project', 'describe_cards', 'finish_editing', 'list_projects', 'move_card', 'read_project', 'remove_card', 'update_card', 'update_project']);
+  assert.deepEqual(tools.sort(), ['add_cards', 'add_image', 'add_video', 'create_project', 'describe_cards', 'export_video', 'finish_editing', 'list_projects', 'move_card', 'read_project', 'remove_card', 'update_card', 'update_project']);
   assert.ok((await must('describe_cards')).cards.blocks.length > 8);
 
   // a new project, then cards into it
@@ -92,6 +94,33 @@ try {
   assert.equal(project.cards[1].data.title, 'One, better');
   const copies = fs.readdirSync(path.join(data, 'agent-backups'), { recursive: true }).filter((f) => String(f).endsWith('.cards'));
   assert.ok(copies.length >= 5 && copies.length <= 10, `backups: ${copies.length}`);
+
+  // a video: copied into the project file, only on a card that plays one, and kept by later changes
+  const clip = path.join(root, 'Clip one.mp4');
+  const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
+  const made2 = spawnSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x284:rate=10:duration=2', '-pix_fmt', 'yuv420p', clip]);
+  assert.equal(made2.status, 0, String(made2.stderr));
+  const full = pictured.added[0].id;
+  await refused('add_video', { project: file, revision, card: 1, file: clip }, /full-image/);
+  await refused('add_video', { project: file, revision, card: full, file: png }, /full path of an mp4/);
+  await refused('add_video', { project: file, revision, card: full, file: clip, from: 1.8 }, /leave at least/);
+  const clipped = await must('add_video', { project: file, revision, card: full, file: clip, from: 0.5, screen: 'fit' });
+  revision = clipped.revision;
+  assert.match(clipped.video.name, /^assets\/clip-one-[0-9a-f]{8}\.mp4$/);
+  assert.deepEqual([clipped.video.width, clipped.video.height, clipped.video.sound, clipped.video.converted], [160, 284, false, false]);
+  const { data: d } = clipped.card;
+  assert.deepEqual([d.image, d.videoIn, d.videoOut, d.videoFor, d.videoFit], [clipped.video.name, 0.5, 0, clipped.video.name.slice(7), 'fit']);
+  revision = (await must('update_card', { project: file, revision, card: full, data: { videoOut: 1.5 } })).revision;
+  assert.deepEqual((await readProjectFile(file, path.join(root, 'work2'))).videos, [clipped.video.name]);
+  assert.equal(fs.statSync(path.join(root, 'work2', clipped.video.name)).size, fs.statSync(clip).size);
+  // the same in a project kept as a folder
+  const asFolder = path.join(folder, 'As a folder');
+  const opened = await readProjectFile(file, path.join(root, 'work3'));
+  writeProject(asFolder, opened.json, {});
+  const before = await must('read_project', { project: asFolder });
+  await must('add_video', { project: asFolder, revision: before.revision, card: full, file: clip });
+  assert.equal(fs.statSync(path.join(asFolder, clipped.video.name)).size, fs.statSync(clip).size);
+  await must('finish_editing', { project: asFolder });
 
   // outside the folder: refused, unless it is what the app opened last
   const outside = path.join(root, 'elsewhere.cards');
