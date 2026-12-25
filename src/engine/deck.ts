@@ -71,6 +71,18 @@ export interface VideoSegment {
 /** Whether any card says something beside it or under it. */
 const hasCaptions = (spec: DeckSpec): boolean => spec.cards.some((c) => !!(c.caption?.kicker?.trim() || c.caption?.line?.trim()));
 
+/** How close to the start, the middle or the end a held divider is drawn in, as a part of the width. */
+const MAGNET = 0.04;
+
+/** A held divider: it rests on 0, 50% and 100% when near one, and eases back to the hand without a jump. */
+export function magnet(split: number): number {
+  for (const stop of [0, 0.5, 1]) {
+    const off = split - stop;
+    if (Math.abs(off) < MAGNET) return stop + Math.sign(off) * Math.max(0, Math.abs(off) - MAGNET / 2) * 2;
+  }
+  return split;
+}
+
 /**
  * The whole composition: cards in a 3D scene plus a screen-space overlay. Everything is a pure
  * function of `t`, so live preview and frame-by-frame export share this path.
@@ -606,7 +618,7 @@ export class DeckScene {
   private across(i: number, fx: number, fy: number): { split: number; inside: boolean } | null {
     const area = this.faces[i]?.compare?.area;
     if (!area) return null;
-    return { split: clamp01((fx - area.x) / area.w), inside: fx >= area.x && fx <= area.x + area.w && fy >= area.y && fy <= area.y + area.h };
+    return { split: magnet(clamp01((fx - area.x) / area.w)), inside: fx >= area.x && fx <= area.x + area.w && fy >= area.y && fy <= area.y + area.h };
   }
 
   /** Where the line of sight through a point of the picture meets card i's front, in face pixels. */
