@@ -183,7 +183,7 @@ export function App(): React.JSX.Element {
     });
     select({ kind: 'card', id: card.id });
   };
-  const addCard = (typeId: string, palette: string, afterId?: string): void => insertCard({ ...newCard(project, typeId), palette }, afterId);
+  const addCard = (typeId: string, palette: string): void => insertCard({ ...newCard(project, typeId), palette });
 
   // ---- cards from a text -------------------------------------------------------------------------
   /** The open "Paste text" dialog's starting text; null while it is closed. */
@@ -793,7 +793,7 @@ export function App(): React.JSX.Element {
             edit={edit}
             canPaste={!!clip}
             actions={{
-              add: addCard,
+              add: (afterId) => insertCard(newCard(project, 'blank'), afterId),
               duplicate: duplicateCard,
               cut: cutCard,
               copy: copyCard,

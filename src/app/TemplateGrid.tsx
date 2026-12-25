@@ -30,19 +30,22 @@ export function TemplateGrid({
   pics,
   wide,
   current,
+  columns = 3,
   onPick,
 }: {
   pics: string[];
   wide: boolean;
   /** The template the card has now. */
   current?: string;
+  /** How many the styles put in a row, for the arrow keys. */
+  columns?: number;
   onPick: (id: string, index: number) => void;
 }): React.JSX.Element {
   return (
     <div
       className={`tgrid ${wide ? 'wide' : ''}`}
       onKeyDown={(e) => {
-        const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+        const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
         if (!d) return;
         e.preventDefault();
         const all = [...e.currentTarget.querySelectorAll('button')];

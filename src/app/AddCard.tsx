@@ -245,7 +245,7 @@ function Gallery({
 }
 
 /** Each template as a new card at position `at` would look, with the color it would get. */
-export function useNewCardPics(project: Project, at: number): { pics: string[]; paletteFor: (i: number) => string } {
+function useNewCardPics(project: Project, at: number): { pics: string[]; paletteFor: (i: number) => string } {
   const { urlOf } = useContext(FieldContext);
   const names = Object.keys(project.theme.palettes);
   const paletteFor = (i: number): string => names[i % names.length];
