@@ -116,6 +116,40 @@ export class Overlay {
     ctx.textAlign = 'center';
   }
 
+  /** The opening's words in a wide video: a column on the left, level with the stack on the right. */
+  private sideIntro(intro: ShellState['intro'], H: number, u: number, k: number): void {
+    const { ctx, colors: col, type } = this;
+    const x = 56 * u;
+    const maxW = 640 * u;
+    ctx.textAlign = 'left';
+    // smaller until the headline fits the column in a handful of lines
+    let size = 94 * u * k;
+    let lines: string[] = [];
+    for (;;) {
+      ctx.font = type.title(500, size);
+      lines = wrapLines(ctx, intro.headline, maxW);
+      if (size <= 44 * u || (lines.length <= 5 && lines.every((ln) => ctx.measureText(ln).width <= maxW))) break;
+      size -= 2 * u;
+    }
+    const step = (size * 104) / 94;
+    const above = intro.kicker.trim() ? 76 * u * k : 0;
+    const top = (H - above - lines.length * step) / 2;
+    if (intro.headlineAlpha > 0.001) {
+      ctx.globalAlpha = intro.headlineAlpha;
+      ctx.fillStyle = col.text;
+      lines.forEach((ln, i) => ctx.fillText(ln, x, top + above + size * 0.9 + i * step));
+    }
+    if (above && intro.kickerAlpha > 0.001) {
+      ctx.globalAlpha = intro.kickerAlpha;
+      ctx.fillStyle = col.muted;
+      ctx.font = type.body(500, 40 * u * k);
+      const kicker = wrapLines(ctx, intro.kicker, maxW);
+      kicker.forEach((ln, i) => ctx.fillText(ln, x, top + 32 * u * k - (kicker.length - 1 - i) * 48 * u * k));
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+  }
+
   draw(s: ShellState): void {
     const { ctx, colors: col, type } = this;
     const k = type.k; // text size for headlines and captions; the header stays put
@@ -165,18 +199,22 @@ export class Overlay {
 
     const maxW = Math.min(0.86 * W, 980 * u);
 
-    // Intro block.
-    if (s.intro.kickerAlpha > 0.001) {
-      ctx.globalAlpha = s.intro.kickerAlpha;
-      ctx.fillStyle = col.muted;
-      ctx.font = type.body(500, 40 * u * k);
-      ctx.fillText(s.intro.kicker, W / 2, (land ? 0.175 : 0.195) * H);
-    }
-    if (s.intro.headlineAlpha > 0.001) {
-      ctx.globalAlpha = s.intro.headlineAlpha;
-      ctx.fillStyle = col.text;
-      ctx.font = type.title(500, 94 * u * k);
-      wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, (land ? 0.275 : 0.26) * H + i * 104 * u * k));
+    // Intro block: over the stack, or beside it in a wide video.
+    if (land) {
+      if (s.intro.kickerAlpha > 0.001 || s.intro.headlineAlpha > 0.001) this.sideIntro(s.intro, H, u, k);
+    } else {
+      if (s.intro.kickerAlpha > 0.001) {
+        ctx.globalAlpha = s.intro.kickerAlpha;
+        ctx.fillStyle = col.muted;
+        ctx.font = type.body(500, 40 * u * k);
+        ctx.fillText(s.intro.kicker, W / 2, 0.195 * H);
+      }
+      if (s.intro.headlineAlpha > 0.001) {
+        ctx.globalAlpha = s.intro.headlineAlpha;
+        ctx.fillStyle = col.text;
+        ctx.font = type.title(500, 94 * u * k);
+        wrapLines(ctx, s.intro.headline, maxW).forEach((ln, i) => ctx.fillText(ln, W / 2, 0.26 * H + i * 104 * u * k));
+      }
     }
 
     // Captions (kicker + bold line), cross-fading: under the card, or beside it in a wide video.

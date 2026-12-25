@@ -41,8 +41,8 @@ const fmtTime = (t: number, of: number): string => (of >= 60 ? clockText(Math.fl
 /** `focusCard` values for the two ends of the deck (card ids never start with "@"). */
 const OPENING = '@opening';
 const CLOSING = '@closing';
-/** Where the opening's text is fully in. */
-const OPENING_AT = 1.2;
+/** Where the opening's text is fully in and the stack is between two shuffles. */
+const OPENING_AT = 1.45;
 /** How long the note about a deleted card stays. */
 const TOAST_MS = 5000;
 

@@ -92,26 +92,27 @@ function page(spec: DeckSpec): ReturnType<typeof small> {
   return out;
 }
 
-/** The two text lines of an end, as bars: real text would be unreadable at this size. */
-function textBars(ctx: CanvasRenderingContext2D, color: string, y: number): void {
+/** The two text lines of an end, as bars: real text would be unreadable at this size. Centred, or from `left`. */
+function textBars(ctx: CanvasRenderingContext2D, color: string, y: number, left?: number): void {
   ctx.fillStyle = color;
-  for (const [w, at] of [[120, y], [84, y + 18]]) {
+  const scale = left === undefined ? 1 : 0.75;
+  for (const [w, at] of [[120 * scale, y], [84 * scale, y + 18]]) {
     ctx.beginPath();
-    ctx.roundRect((ctx.canvas.width - w) / 2, at, w, 9, 4.5);
+    ctx.roundRect(left ?? (ctx.canvas.width - w) / 2, at, w, 9, 4.5);
     ctx.fill();
   }
 }
 
-/** The fanned stack with the headline above it. */
+/** The stack with the headline above it, or beside it in a wide video. */
 function openingThumb(spec: DeckSpec): string {
   const { canvas, ctx } = page(spec);
   const wide = spec.format === '16:9';
   const art = backSize(spec.format);
   const [cw, ch] = wide ? [108, 72] : [84, 112];
-  textBars(ctx, shellOf(spec).text, wide ? 18 : 34);
-  for (const [dx, angle] of [[-22, -0.16], [22, 0.16], [0, 0]]) {
+  textBars(ctx, shellOf(spec).text, wide ? canvas.height / 2 - 13 : 34, wide ? 14 : undefined);
+  for (const [dx, dy, angle] of wide ? [[0, -15, 0.06], [0, 15, -0.02], [0, 4, 0]] : [[-22, 0, -0.16], [22, 0, 0.16], [0, 0, 0]]) {
     ctx.save();
-    ctx.translate(canvas.width / 2 + dx, wide ? 101 : 145);
+    ctx.translate(wide ? canvas.width - cw / 2 - 16 : canvas.width / 2 + dx, (wide ? canvas.height / 2 : 145) + dy);
     ctx.rotate(angle);
     ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 10;

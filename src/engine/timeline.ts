@@ -30,6 +30,13 @@ export const VIDEO_GROW = 0.6;
 const VIDEO_TAIL = 0.45;
 
 const INTRO_SCALE = 0.57;
+/** A wide video opens with its words on the left and its stack on the right, shuffled up and down. */
+const WIDE_INTRO_SCALE = 0.47;
+const WIDE_STACK_NX = 0.685;
+/** Before the first card comes in, that stack opens out across the frame and rests a moment. */
+const SPREAD_SCALE = 0.382;
+const SPREAD_MOVE = 0.8;
+const SPREAD_REST = 0.45;
 const NEIGHBOR_SCALE = 0.93;
 
 /**
@@ -43,7 +50,7 @@ export interface ShellState {
   header: { brand: string; suffix: string };
   intro: { kicker: string; headline: string; kickerAlpha: number; headlineAlpha: number };
   captions: { kicker: string; line: string; alpha: number }[];
-  /** 0 = header centered (opening and closing), 1 = in the column beside the cards (wide videos). */
+  /** 0 = header centered, 1 = on the left: beside the cards, and over the opening's words (wide videos). */
   side: number;
   /** The header steps out of the column while a card crosses it. */
   headerAlpha: number;
@@ -169,10 +176,10 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const stageX = L.stageX;
   /** The stage is set to one side, leaving a column for words that no card may rest on. */
   const beside = stageX > 1e-6;
-  const introY = L.norm(0.5, 0.6).y;
-  // the fan sits under the opening's headline: smaller where the resting card nearly fills the frame
-  const fan = L.aspect > 1 ? 0.78 : 1;
-  const introScale = INTRO_SCALE * fan;
+  const wide = L.aspect > 1;
+  // a tall video has the stack under the opening's headline, a wide one beside it
+  const introY = wide ? 0 : L.norm(0.5, 0.6).y;
+  const introScale = wide ? WIDE_INTRO_SCALE : INTRO_SCALE;
 
   // ---- pose vocabulary ----------------------------------------------------------------------
   // Rule that keeps cards from clipping: cards that overlap in x/y are always parallel and sit at
@@ -208,18 +215,31 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     s: NEIGHBOR_SCALE,
   });
 
-  // Intro fan: backs showing, scaled down, front card left, second card right and tilted.
+  // Intro stack: backs showing, scaled down, the second card peeking out behind the front one and
+  // tilted: to its right in a tall video, above it in a wide one.
+  const stackX = L.norm(WIDE_STACK_NX, 0.5).x;
+  const stackH = L.cardH * introScale;
   const slotPose = (m: number): Pose => {
-    if (m === 0) return { x: -0.2 * W * fan, y: introY, z: 0.5, rx: 0, ry: Math.PI, rz: 0.03, s: introScale };
-    if (m === 1) return { x: 0.2 * W * fan, y: introY, z: 0.3, rx: 0, ry: Math.PI, rz: -0.07, s: introScale };
+    const z = m === 0 ? 0.5 : m === 1 ? 0.3 : 0.1 - 0.12 * (m - 2);
+    const back = { z, rx: 0, ry: Math.PI, s: introScale };
+    if (wide) {
+      const up = m === 1 ? 0.15 : -0.15 - 0.028 * Math.min(Math.max(0, m - 1), 3);
+      return { ...back, x: stackX, y: up * stackH, rz: m === 0 ? 0.02 : m === 1 ? -0.035 : m % 2 ? 0.012 : -0.012 };
+    }
+    if (m === 0) return { ...back, x: -0.2 * W, y: introY, rz: 0.03 };
+    if (m === 1) return { ...back, x: 0.2 * W, y: introY, rz: -0.07 };
+    return { ...back, x: (-0.2 - 0.012 * (m - 1)) * W, y: introY, rz: m % 2 ? -0.02 : 0.02 };
+  };
+
+  /** The stack of a wide video opened out into a row, the front card first. */
+  const spreadPose = (m: number): Pose => {
+    const step = N > 1 ? Math.min(0.1406, 0.5625 / (N - 1)) * L.visW : 0;
     return {
-      x: (-0.2 - 0.012 * (m - 1)) * W * fan,
-      y: introY,
-      z: 0.1 - 0.12 * (m - 2),
-      rx: 0,
-      ry: Math.PI,
-      rz: m % 2 ? -0.02 : 0.02,
-      s: introScale,
+      ...slotPose(m),
+      x: (m - (N - 1) / 2) * step,
+      y: L.norm(0.5, 0.556).y,
+      rz: N > 1 ? (0.5 - m / (N - 1)) * 0.11 : 0,
+      s: SPREAD_SCALE,
     };
   };
 
@@ -244,16 +264,18 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   // ---- intro shuffle -------------------------------------------------------------------------
   // The top card is tossed out to the side, drops behind the stack while nothing overlaps it,
   // then slides back in underneath. The rest of the stack steps forward.
-  const tossX = slotPose(1).x + introScale * W * 1.2;
+  // Sideways in a tall video, upwards in a wide one, a card and a bit clear of the second.
+  const tossed: Pose = wide
+    ? { ...slotPose(1), y: slotPose(1).y + stackH * 1.2, z: 0.6, rz: -0.07 }
+    : { ...slotPose(1), x: slotPose(1).x + introScale * W * 1.2, z: 0.6, rz: -0.12 };
   for (let s = 0; s < steps; s++) {
     const ts = SHUFFLE_START + s * SHUFFLE_STEP;
     for (let j = 0; j < N; j++) {
       const m = slotOf[j];
       if (m === 0) {
         const bottom = slotPose(N - 1);
-        const out: Pose = { ...slotPose(1), x: tossX, z: 0.6, rz: -0.12 };
-        tracks[j].move(ts, ts + 0.3, out);
-        tracks[j].move(ts + 0.3, ts + 0.45, { ...out, z: bottom.z - 0.1 });
+        tracks[j].move(ts, ts + 0.3, tossed);
+        tracks[j].move(ts + 0.3, ts + 0.45, { ...tossed, z: bottom.z - 0.1 });
         tracks[j].move(ts + 0.45, ts + SHUFFLE_STEP, bottom);
         slotOf[j] = N - 1;
       } else {
@@ -266,10 +288,15 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   /** When the opening starts to leave. */
   const introEnd = shuffleEnd + (opening ? Math.max(0, spec.intro.hold ?? 0) : 0);
 
+  const spreads = wide && opening;
+  /** From the opening starting to leave to the first card setting off. */
+  const exitGap = spreads ? SPREAD_MOVE + SPREAD_REST : INTRO_EXIT_GAP;
+  for (let j = 0; spreads && j < N; j++) tracks[j].move(introEnd, introEnd + SPREAD_MOVE, spreadPose(slotOf[j]));
+
   // ---- card transitions ----------------------------------------------------------------------
   const landing: number[] = [];
   const transStart: number[] = [];
-  let tCur = opening ? introEnd + INTRO_EXIT_GAP : 0;
+  let tCur = opening ? introEnd + exitGap : 0;
   const arrive: number[] = [];
   for (let c = 0; c < N; c++) {
     const kind = c === 0 ? 'flip' : spec.cards[c].transition;
@@ -403,9 +430,12 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     let crossing = 0;
     for (let c = 1; beside && c < N; c++) crossing = Math.max(crossing, Math.min(win(t, transStart[c], transStart[c] + 0.15), 1 - win(t, landing[c], landing[c] + 0.3)));
     if (beside && looping && !opening && !closing) crossing = Math.max(crossing, Math.min(win(t, played, played + 0.15), 1 - win(t, duration - 0.15, duration)));
-    let side = !beside ? 0 : (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1) * (closing ? 1 - easeInOutCubic(win(t, tp, tp + 0.6)) : 1);
+    // a wide video's opening has its words on the left, so its header starts there
+    const first = spreads ? 1 : opening ? 0 : beside ? 1 : 0;
+    let side = first + ((beside ? 1 : 0) - first) * (opening ? easeInOutCubic(win(t, introEnd, landing[0])) : 1);
+    if (closing) side *= 1 - easeInOutCubic(win(t, tp, tp + 0.6));
     // the header goes back to where the first frame has it
-    if (beside && looping && t > played) side += ((opening ? 0 : 1) - side) * easeInOutCubic(win(t, played, duration));
+    if (looping && t > played) side += (first - side) * easeInOutCubic(win(t, played, duration));
     return {
       header: spec.header,
       headerAlpha: 1 - crossing,
@@ -445,7 +475,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     return { grow, start, end: start + card.video, back: start + card.video + VIDEO_GROW };
   });
   const fixed = (start: number, end: number, auto: number, least: number, lead: number): Part => ({ start, end, auto, least, lead });
-  const openingAuto = shuffleEnd + INTRO_EXIT_GAP;
+  const openingAuto = shuffleEnd + exitGap;
   const gather = gridDone - tp;
   const parts: Timeline['parts'] = {
     opening: opening ? fixed(0, transStart[0], openingAuto, openingAuto, openingAuto) : null,
