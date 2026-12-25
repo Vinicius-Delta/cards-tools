@@ -382,7 +382,7 @@ export class Preview {
         return { first, end: first + Math.floor(v.duration * fps) };
       });
       const frames = Math.round(this.deck.duration * fps);
-      await window.api.exportStart({ ...opts, seconds: frames / fps, videos: videos.map((v, i) => ({ ...v, start: covered[i].first / fps })) });
+      await window.api.exportStart({ ...opts, seconds: frames / fps, videos: videos.map((v, i) => ({ ...v, start: covered[i].first / fps })), sound: this.deck.openingSound() ?? undefined });
       const gl = this.renderer.getContext();
       const buf = new Uint8Array(width * height * 4);
       let drawn = '';

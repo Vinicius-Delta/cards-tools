@@ -6,11 +6,11 @@ import { CARD_TYPES, cardTypeName, rendererFor, templateBlocks } from '../src/ca
 import { BLOCK_ORDER, BLOCKS, isLarge, MAX_BLOCKS, parseBlocks, type BlockKind } from '../src/cards/blocks';
 import type { Field } from '../src/cards/types';
 import { FONT_FAMILIES } from '../src/engine/fonts';
-import { TRANSITIONS } from '../src/engine/types';
+import { TRANSITIONS, type ClosingTemplate, type OpeningTemplate } from '../src/engine/types';
 import { isHex } from '../src/project/color';
 import { DECK_TEMPLATES } from '../src/project/deck-templates';
 import { isVideoName } from '../src/project/media';
-import { applyColors, blankProject, defaultFor, newCard, type Project, type ProjectCard } from '../src/project/schema';
+import { applyColors, blankProject, defaultFor, newCard, pointWords, usedAssets, type Project, type ProjectCard } from '../src/project/schema';
 import { THEME_PRESETS } from '../src/project/theme';
 import { Refusal } from './store';
 
@@ -153,8 +153,40 @@ export interface ProjectInput {
   fonts?: { title?: string; body?: string; size?: 'S' | 'M' | 'L' };
   transition?: string;
   header?: { brand?: string; suffix?: string; footer?: string };
-  intro?: { kicker?: string; headline?: string; hidden?: boolean; hold?: number };
-  outro?: { headline?: string; lead?: string; url?: string; hidden?: boolean; hold?: number };
+  intro?: { kicker?: string; headline?: string; hidden?: boolean; hold?: number; template?: OpeningTemplate; image?: string; before?: string; after?: string };
+  outro?: { headline?: string; lead?: string; url?: string; hidden?: boolean; hold?: number; template?: ClosingTemplate; name?: string; qr?: boolean; points?: { card: string | number; text?: string }[] };
+}
+
+/** The opening: its words and look, and the pictures of the looks that show some. */
+function updateOpening(p: Project, input: NonNullable<ProjectInput['intro']>): void {
+  const { template, ...given } = input;
+  const pictures = usedAssets(p);
+  for (const key of ['image', 'before', 'after'] as const) {
+    const value = given[key];
+    if (value === undefined) continue;
+    if (value && !pictures.has(value)) bad(`intro.${key} takes a picture of this project or "". Use add_image on "opening" to put a new one there.`);
+    if (key !== 'image' && isVideoName(value)) bad(`intro.${key} takes a picture, not a video.`);
+    // a framing belongs to the picture it was made on
+    if (key !== 'image' && value !== p.intro[key]) delete p.intro[`${key}Frame`];
+  }
+  p.intro = { ...p.intro, ...given };
+  for (const key of ['image', 'before', 'after'] as const) if (!p.intro[key]) delete p.intro[key];
+  // the first look is what a project has when it says nothing
+  if (template) p.intro.template = template === 'stack' ? undefined : template;
+}
+
+/** The closing: its words and look, and what a "Contact" or a "Recap" shows. */
+function updateClosing(p: Project, input: NonNullable<ProjectInput['outro']>): void {
+  const { template, qr, points, ...given } = input;
+  p.outro = { ...p.outro, ...given };
+  if (template) p.outro.template = template === 'grid' ? undefined : template;
+  if (qr !== undefined) p.outro.qr = qr ? undefined : false;
+  if (points) {
+    p.outro.points = points.map((point) => {
+      const card = p.cards[findCard(p, point.card)];
+      return { card: card.id, text: point.text ?? pointWords(p, card) };
+    });
+  }
 }
 
 export function updateProject(p: Project, input: ProjectInput): void {
@@ -178,8 +210,8 @@ export function updateProject(p: Project, input: ProjectInput): void {
   }
   if (input.transition !== undefined) p.transition = TRANSITIONS.find((t) => t === input.transition) ?? bad(`transition is one of: ${TRANSITIONS.join(', ')}.`);
   if (input.header) p.header = { ...p.header, ...input.header };
-  if (input.intro) p.intro = { ...p.intro, ...input.intro };
-  if (input.outro) p.outro = { ...p.outro, ...input.outro };
+  if (input.intro) updateOpening(p, input.intro);
+  if (input.outro) updateClosing(p, input.outro);
 }
 
 /** A new project: blank (no cards yet) or one of the outlines of "New from template". */

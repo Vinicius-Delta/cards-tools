@@ -18,7 +18,7 @@ import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
 import { shownClosing } from '../engine/closing';
 import { mosaicPick, shownOpening } from '../engine/opening';
 import { drawQr, qrModules } from '../engine/qr';
-import { mosaicBoxes } from '../engine/openingArt';
+import { comparePanel, mosaicBoxes } from '../engine/openingArt';
 import type { DeckSpec, FaceTheme, Format } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
 
@@ -141,8 +141,11 @@ async function coverOf(spec: DeckSpec): Promise<Still[]> {
   }
 }
 
-/** The opening in its template, with the headline as bars. `cards`: the pictures of the cards in the video. */
-function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], cards: Picture[]): string {
+/**
+ * The opening in its template, with the headline as bars. `cards`: the pictures of the cards in the
+ * video. `upright`: in a wide video, the four of a "Mosaic" drawn standing.
+ */
+function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], cards: Picture[], upright: Picture[]): string {
   const { canvas, ctx } = page(spec, wall);
   const wide = spec.format === '16:9';
   const art = backSize(spec.format);
@@ -150,7 +153,7 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
   const template = shownOpening(spec).template ?? 'stack';
   const cover = covers[0];
   if (template === 'compare') {
-    const box = wide ? { x: 100, y: 22, w: 118, h: 96 } : { x: 14, y: 24, w: 146, h: 140 };
+    const box = comparePanel(wide ? { x: 100, y: 22, w: 118, h: 96 } : { x: 14, y: 24, w: 146, h: 140 }, covers);
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(box.x, box.y, box.w, box.h, 10);
@@ -161,7 +164,7 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
       ctx.beginPath();
       ctx.rect(box.x + (i * box.w) / 2, box.y, box.w / 2, box.h);
       ctx.clip();
-      const k = Math.max(box.w / c.width, box.h / c.height);
+      const k = Math.min(box.w / c.width, box.h / c.height);
       ctx.drawImage(c, box.x + (box.w - c.width * k) / 2, box.y + (box.h - c.height * k) / 2, c.width * k, c.height * k);
       ctx.restore();
     });
@@ -170,7 +173,7 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
     return canvas.toDataURL();
   }
   if (template === 'mosaic') {
-    const faces = mosaicPick(spec.cards).map((i) => cards[i].canvas);
+    const faces = (upright.length ? upright : mosaicPick(spec.cards).map((i) => cards[i])).map((p) => p.canvas);
     const full = FORMAT_SIZE[spec.format ?? '9:16'];
     const k = canvas.width / full.width;
     mosaicBoxes(full.width, full.height, faces[0].width / faces[0].height).forEach((b, i) => ctx.drawImage(faces[i], b.x * k, b.y * k, b.w * k, b.h * k));
@@ -316,14 +319,17 @@ export function useDeckThumbs(project: Project, urlOf: (asset: string) => string
     const handle = window.setTimeout(() => {
       const spec = toDeckSpec(project, urlOf);
       const shown = shownCards(project);
-      void Promise.all([backdropOf(spec), coverOf(spec), ...project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))]).then((all) => {
+      // a "Mosaic" shows its four cards standing, so a wide video needs those drawn that way too
+      const standing = project.format === '16:9' && shownOpening(spec).template === 'mosaic' ? mosaicPick(spec.cards).map((i) => faceThumb({ ...cardFace(project, shown[i].id, urlOf, project.cards.indexOf(shown[i])), format: '9:16' })) : [];
+      void Promise.all([backdropOf(spec), coverOf(spec), Promise.all(standing), ...project.cards.map((c, i) => faceThumb(cardFace(project, c.id, urlOf, i)))]).then((all) => {
         const wall = all[0] as Backdrop | null;
         const covers = all[1] as Still[];
-        const pics = all.slice(2) as Picture[];
+        const upright = all[2] as Picture[];
+        const pics = all.slice(3) as Picture[];
         if (!live) return;
         setThumbs({
           cards: Object.fromEntries(project.cards.map((c, i) => [c.id, pics[i].url])),
-          opening: openingThumb(spec, wall, covers, pics.filter((_, i) => shown.includes(project.cards[i]))),
+          opening: openingThumb(spec, wall, covers, pics.filter((_, i) => shown.includes(project.cards[i])), upright),
           closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i])), wall),
         });
       });

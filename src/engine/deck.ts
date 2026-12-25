@@ -97,6 +97,13 @@ export function magnet(split: number): number {
  * function of `t`, so live preview and frame-by-frame export share this path.
  * Call `prepare()` once (loads images) before the first `render`.
  */
+/** The sound under an opening with a video; the file repeats for as long as the picture does. */
+export interface OpeningSound {
+  asset: string;
+  duration: number;
+  fade: number;
+}
+
 export class DeckScene {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV, 9 / 16, 0.1, 100);
@@ -290,14 +297,15 @@ export class DeckScene {
       return compareArt({ picture: before, frame: intro.beforeFrame }, { picture: after, frame: intro.afterFrame }, () => this.overlay.colors, fontStack(this.spec.fonts?.body ?? 'Figtree'));
     }
     if (intro.template === 'mosaic') {
-      const { w, h } = faceSize(this.spec.format);
+      // upright in a wide video too: four landscape faces in a row come out small
+      const { w, h } = faceSize('9:16');
       const faces = mosaicPick(this.spec.cards).map((i) => {
         const f = this.faces[i];
-        const { canvas, ctx } = makeFaceCanvas(this.spec.format);
-        f.type.draw({ ...this.faceContext(i, ctx), clock: f.duration }, f.data, f.prepared, f.duration);
+        const { canvas, ctx } = makeFaceCanvas('9:16');
+        f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: f.duration }, f.data, f.prepared, f.duration);
         return canvas;
       });
-      return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES[this.spec.format ?? '9:16'].w);
+      return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES['9:16'].w);
     }
     return null;
   }
@@ -567,6 +575,13 @@ export class DeckScene {
     return this.timeline.videos.flatMap((slot, i) =>
       slot ? [{ asset: assetOfUrl(String(this.faces[i].data.image)), from: this.faces[i].video!.from, start: slot.start, duration: slot.end - slot.start, fit: this.fitsVideo(i) }] : [],
     );
+  }
+
+  /** The sound of an opening's video in a written file: from the start, fading out as the picture does. */
+  openingSound(): OpeningSound | null {
+    const image = this.spec.intro.image;
+    const { coverEnd, coverFade } = this.timeline;
+    return this.cover?.video && image && coverEnd > 0 ? { asset: assetOfUrl(image), duration: coverEnd, fade: coverFade } : null;
   }
 
   /** For writing a file: brings the opening's video to the moment `t` before that picture is drawn. */

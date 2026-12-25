@@ -273,7 +273,7 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
           <>
             <h4 className="sec">Picture or video</h4>
             <ImageField value={project.intro.image ?? ''} video onChange={(v) => edit((d) => (d.intro.image = v || undefined))} />
-            <small>Only the opening, without sound. It stays if you switch templates.</small>
+            <small>Only the opening. A video keeps its sound, except in a GIF. It stays if you switch templates.</small>
           </>
         )}
         <h4 className="sec">Text</h4>

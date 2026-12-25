@@ -26,7 +26,8 @@ export interface Art {
  */
 export function pictureArt(source: Picture | Video, still = false): Art {
   if (source instanceof Video) {
-    source.element.muted = true;
+    // heard wherever it plays; a still one is never played
+    source.element.muted = still;
     source.element.loop = true;
   }
   const video = source instanceof Video && !still ? source : null;
@@ -63,11 +64,37 @@ export interface Compared {
   frame?: Framing;
 }
 
-/** Where a "Before / after" opening has its picture, as parts of the frame. */
+/** Where a "Before / after" opening has room for its picture, as parts of the frame. */
 export const compareBox = (W: number, H: number): Box => {
   const u = Math.min(W, H) / 1080;
   return W > H ? { x: W - 1100 * u, y: 98 * u, w: 1004 * u, h: 790 * u } : { x: 72 * u, y: 0.1125 * H, w: W - 144 * u, h: 0.6 * H };
 };
+
+/**
+ * The panel inside that room: the shape of the pictures, so that each shows whole. Two of different
+ * shapes get a panel that holds both, each over its own blur where it is narrower or shorter.
+ */
+export function comparePanel(room: Box, pictures: { width: number; height: number }[]): Box {
+  const fitted = pictures
+    .filter((p) => p.width && p.height)
+    .map((p) => {
+      const k = Math.min(room.w / p.width, room.h / p.height);
+      return { w: p.width * k, h: p.height * k };
+    });
+  if (!fitted.length) return room;
+  const w = Math.max(...fitted.map((f) => f.w));
+  const h = Math.max(...fitted.map((f) => f.h));
+  return { x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h };
+}
+
+/** A picture in that panel: whole, unless it was zoomed into on its card. */
+function inPanel(picture: Still, panel: Box, frame: Framing | undefined): Framing {
+  const made = framingOf(frame);
+  if (made.zoom > 1.001) return made;
+  // the same shape fills the panel as it is, with no blur behind to draw
+  const same = Math.abs(picture.width / picture.height / (panel.w / panel.h) - 1) < 0.01;
+  return { ...UNFRAMED, fit: !same };
+}
 
 export function compareArt(before: Compared, after: Compared, colors: () => ShellColors, font: string): Art {
   const swept = (t: number): number => easeInOutCubic(clamp01((t - COMPARE_REST) / COMPARE_SWEEP));
@@ -76,7 +103,7 @@ export function compareArt(before: Compared, after: Compared, colors: () => Shel
     key: (t) => `${swept(t)} ${moving(before.picture, t)} ${moving(after.picture, t)}`,
     draw(ctx, W, H, t) {
       const u = Math.min(W, H) / 1080;
-      const box = compareBox(W, H);
+      const box = comparePanel(compareBox(W, H), [frameOf(before.picture, t), frameOf(after.picture, t)]);
       const p = swept(t);
       const radius = 38 * u;
       const panel = (): void => {
@@ -85,8 +112,7 @@ export function compareArt(before: Compared, after: Compared, colors: () => Shel
       };
       const picture = (side: Compared): void => {
         const still = frameOf(side.picture, t);
-        // a screen reads from the top, so one that was not framed keeps it
-        drawFramed(ctx, still, box, side.frame ? framingOf(side.frame) : { ...UNFRAMED, y: 0 });
+        drawFramed(ctx, still, box, inPanel(still, box, side.frame));
       };
       ctx.save();
       ctx.shadowColor = 'rgba(30,20,12,0.24)';
@@ -182,14 +208,14 @@ export function mosaicBoxes(W: number, H: number, ratio: number): Box[] {
   if (W > H) {
     const w = (W - 2 * margin - 3 * gap) / 4;
     const h = w / ratio;
-    return [0, 1, 2, 3].map((i) => ({ x: margin + i * (w + gap), y: 0.51 * H - h / 2, w, h }));
+    return [0, 1, 2, 3].map((i) => ({ x: margin + i * (w + gap), y: 190 * u, w, h }));
   }
   const w = (W - 2 * margin - gap) / 2;
   const h = w / ratio;
   return [0, 1, 2, 3].map((i) => ({ x: margin + (i % 2) * (w + gap), y: 0.103 * H + Math.floor(i / 2) * (h + gap), w, h }));
 }
 
-/** `faces` are the four cards, each already drawn in full. */
+/** `faces` are the four cards, each already drawn in full, upright in a wide video too. */
 export function mosaicArt(faces: Still[], radius: number): Art {
   const risen = (i: number, t: number): number => clamp01((t - RISE_AT - i * RISE_STEP) / RISE);
   return {
@@ -297,7 +323,12 @@ export class OpeningLayer {
     if (!v) return;
     if (on) {
       v.element.currentTime = v.from;
-      void v.element.play().catch(() => undefined);
+      v.element.muted = false;
+      // with sound if the browser allows it, which it does once the page has been clicked
+      void v.element.play().catch(() => {
+        v.element.muted = true;
+        void v.element.play().catch(() => undefined);
+      });
     } else v.element.pause();
   }
 

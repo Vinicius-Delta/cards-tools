@@ -125,6 +125,10 @@ export interface Timeline {
   videos: (VideoSlot | null)[];
   /** The video cut where each part takes over; their lengths, and the loop's, add up to the whole. */
   parts: { opening: Part | null; cards: Part[]; closing: Part | null };
+  /** When what an opening has behind its words is gone from the frame; 0 where it has nothing there. */
+  coverEnd: number;
+  /** How long it takes to leave. */
+  coverFade: number;
   /** The way back to the first frame, when the video loops; `reset`: from when each card's face is as it was there. */
   loop: { start: number; end: number; reset: number[] } | null;
   poses(t: number): Pose[];
@@ -589,5 +593,6 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     closing: closing ? fixed(tp, played, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
   };
   const loop = looping ? { start: played, end: duration, reset } : null;
-  return { duration, revealAt, landing, holdEnd, rest, videos, parts, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
+  const coverEnd = opening && !stacked ? introEnd - 0.1 + COVER_OUT : 0;
+  return { duration, revealAt, landing, holdEnd, rest, videos, parts, coverEnd, coverFade: COVER_OUT, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
 }

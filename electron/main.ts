@@ -25,6 +25,8 @@ interface ExportOptions {
   videos: { asset: string; from: number; start: number; duration: number; fit: boolean }[];
   /** Length of the whole video. */
   seconds: number;
+  /** The sound of an opening's video, whose picture the app draws itself. */
+  sound?: { asset: string; duration: number; fade: number };
   /** Write a GIF instead of an MP4; `alpha` when the frames have see-through parts. */
   gif?: { alpha: boolean };
 }
@@ -347,6 +349,13 @@ ipcMain.handle('still:save', (_e, name: string, png: Uint8Array) => {
   fs.writeFileSync(file, Buffer.from(png.buffer, png.byteOffset, png.byteLength));
 });
 
+/** The opening's sound, when the file written has sound and its video does. */
+function openingSound(o: ExportOptions): { file: string; duration: number; fade: number } | null {
+  if (o.gif || !o.sound || !mediaHasSound(o.sound.asset)) return null;
+  const file = mediaFile(o.sound.asset);
+  return file && fs.existsSync(file) ? { ...o.sound, file } : null;
+}
+
 /** ffmpeg arguments that lay the videos over the frames from the app, and mix in their sound. */
 function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph: string[]; picture: string; args: string[] } {
   const { width: W, height: H, fps } = o;
@@ -380,8 +389,9 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph:
     graph.push(`[base${i}][v${k}]overlay=enable='between(t,${v.start},${v.start + Math.floor(v.duration * fps) / fps - 0.5 / fps})':eof_action=repeat[base${k}]`);
   });
   const heard = o.gif ? [] : videos.flatMap((v, i) => (mediaHasSound(v.asset) ? [{ ...v, k: i + 1 }] : []));
+  const opening = openingSound(o);
   const maps = [];
-  if (heard.length) {
+  if (heard.length || opening) {
     graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${o.seconds}[silence]`);
     for (const v of heard) {
       const ms = Math.round(v.start * 1000);
@@ -389,11 +399,19 @@ function videoArgs(o: ExportOptions, frames: string): { inputs: string[]; graph:
       // restarting its clock instead would play it early
       graph.push(`[${v.k}:a]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,atrim=duration=${v.duration},adelay=${ms}|${ms}[a${v.k}]`);
     }
-    graph.push(`[silence]${heard.map((v) => `[a${v.k}]`).join('')}amix=inputs=${heard.length + 1}:duration=first:normalize=0[sound]`);
+    const labels = heard.map((v) => `[a${v.k}]`);
+    if (opening) {
+      const { duration, fade } = opening;
+      graph.push(`[${videos.length + 1}:a]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,atrim=duration=${duration},afade=t=out:st=${Math.max(0, duration - fade)}:d=${fade}[opening]`);
+      labels.push('[opening]');
+    }
+    graph.push(`[silence]${labels.join('')}amix=inputs=${labels.length + 1}:duration=first:normalize=0[sound]`);
     maps.push('-map', '[sound]', '-c:a', 'aac', '-b:a', '192k');
   }
   // only the part that plays is read from each file
-  return { inputs: videos.flatMap((v) => ['-ss', String(v.from), '-t', String(v.duration), '-i', v.file]), graph, picture: `[base${videos.length}]`, args: maps };
+  const inputs = videos.flatMap((v) => ['-ss', String(v.from), '-t', String(v.duration), '-i', v.file]);
+  if (opening) inputs.push('-stream_loop', '-1', '-t', String(opening.duration), '-i', opening.file);
+  return { inputs, graph, picture: `[base${videos.length}]`, args: maps };
 }
 
 /**
@@ -419,7 +437,7 @@ ipcMain.handle('export:start', async (_e, o: ExportOptions) => {
 
   // GL readPixels is bottom-up; tag the conversion as BT.709 limited range.
   const frames = 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p';
-  const videos = o.videos.length ? videoArgs(o, frames) : null;
+  const videos = o.videos.length || openingSound(o) ? videoArgs(o, frames) : null;
   const input = ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${o.width}x${o.height}`, '-framerate', String(o.fps), '-i', '-'];
   let args: string[];
   if (o.gif) {

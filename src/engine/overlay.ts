@@ -323,7 +323,7 @@ export class Overlay {
     const x = (land ? 56 : intro.template === 'mosaic' ? 56 : 72) * u;
     const maxW = beside ? 690 * u : W - 2 * x;
     // the first line of the headline, and the room under the pictures
-    const first = (beside ? 0.42 : land ? 0.84 : intro.template === 'mosaic' ? 0.89 : 0.877) * H;
+    const first = (beside ? 0.42 : intro.template === 'mosaic' ? (land ? 0.865 : 0.89) : land ? 0.84 : 0.877) * H;
     const most = beside ? 0.9 : 0.96;
     ctx.textAlign = 'left';
     const head = this.fitted('intro.headline', intro.headline, {

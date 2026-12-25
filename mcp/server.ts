@@ -15,6 +15,7 @@ import { assetName } from '../src/project/assets';
 import { isVideoName, TRIM_MIN } from '../src/project/media';
 import { DECK_TEMPLATES, fromTemplate } from '../src/project/deck-templates';
 import { rendererFor } from '../src/cards';
+import { CLOSING_TEMPLATES, OPENING_TEMPLATES, type ClosingTemplate, type OpeningTemplate } from '../src/engine/types';
 import { connectedDir, PRESENCE_MS, remove, writeJson, type Connected } from '../electron/agent-files';
 import { takeVideo } from '../electron/video-file';
 import { usedAssets } from '../src/project/schema';
@@ -39,6 +40,8 @@ const cardShape = {
 };
 const newCardArg = z.object({ type: z.string().optional(), ...cardShape });
 const endShape = { hidden: z.boolean().optional(), hold: z.number().min(0).optional() };
+const openingLook = z.enum(OPENING_TEMPLATES.map((t) => t.id) as [OpeningTemplate, ...OpeningTemplate[]]);
+const closingLook = z.enum(CLOSING_TEMPLATES.map((t) => t.id) as [ClosingTemplate, ...ClosingTemplate[]]);
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 type Result = { content: Content[]; isError?: boolean };
@@ -207,7 +210,8 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
   server.registerTool(
     'update_project',
     {
-      description: 'Changes the project itself: name, format, theme or five colors, fonts, how cards arrive, header and footer, opening and closing.',
+      description:
+        'Changes the project itself: name, format, theme or five colors, fonts, how cards arrive, header and footer, opening and closing. Each end has a template. intro.template: stack (cards in a pile, the usual), big (large headline), picture (intro.image fills the frame, a video keeps its sound), compare (intro.before sweeps to intro.after) or mosaic (four cards, needs four). outro.template: grid (every card, the usual), contact (outro.name, outro.url and a QR code of it unless outro.qr is false) or recap (outro.points, two or three of {card, text}). A template missing what it needs shows as a simpler one: look with preview_cards.',
       inputSchema: z.object({
         project: projectArg,
         revision: revisionArg,
@@ -218,8 +222,29 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
         fonts: z.object({ title: z.string().optional(), body: z.string().optional(), size: z.enum(['S', 'M', 'L']).optional() }).optional(),
         transition: z.string().optional(),
         header: z.object({ brand: z.string().optional(), suffix: z.string().optional(), footer: z.string().optional() }).optional(),
-        intro: z.object({ kicker: z.string().optional(), headline: z.string().optional(), ...endShape }).optional(),
-        outro: z.object({ headline: z.string().optional(), lead: z.string().optional(), url: z.string().optional(), ...endShape }).optional(),
+        intro: z
+          .object({
+            kicker: z.string().optional(),
+            headline: z.string().optional(),
+            template: openingLook.optional(),
+            image: z.string().optional().describe('A picture or video of this project, or "". For a new one use add_image or add_video on "opening".'),
+            before: z.string().optional(),
+            after: z.string().optional(),
+            ...endShape,
+          })
+          .optional(),
+        outro: z
+          .object({
+            headline: z.string().optional(),
+            lead: z.string().optional(),
+            url: z.string().optional(),
+            template: closingLook.optional(),
+            name: z.string().optional(),
+            qr: z.boolean().optional(),
+            points: z.array(z.object({ card: cardRef, text: z.string().optional() })).max(3).optional().describe('The text defaults to the line under the card, or its title.'),
+            ...endShape,
+          })
+          .optional(),
       }),
     },
     ({ project, revision, ...input }) =>
@@ -237,7 +262,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
   server.registerTool(
     'add_image',
     {
-      description: 'Copies a picture from this computer into the project and puts it on a card. field: "image" (default), "compareBefore", "compareAfter" or "images" (adds a device screenshot).',
+      description: 'Copies a picture from this computer into the project and puts it on a card. field: "image" (default), "compareBefore", "compareAfter" or "images" (adds a device screenshot). With card "opening", field is "image" (the picture template), "before" or "after" (the compare template).',
       inputSchema: z.object({ project: projectArg, revision: revisionArg, card: cardRef, file: z.string().describe('Full path of a png, jpg, webp, gif, svg or avif.'), field: z.string().optional() }),
     },
     ({ project, revision, card, file, field = 'image' }) =>
@@ -249,6 +274,17 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
         if (stat.size > MOST_BYTES) throw new Refusal('The picture is over 25 MB.');
         const bytes = new Uint8Array(fs.readFileSync(file));
         const name = assetName(file, bytes);
+        if (card === 'opening') {
+          const end = (['image', 'before', 'after'] as const).find((key) => key === field);
+          if (!end) throw new Refusal('The opening has pictures at "image", "before" and "after".');
+          const out = await store.change(p, agent(), revision, (draft, _loaded, added) => {
+            added[name] = bytes;
+            draft.intro[end] = name;
+            if (end !== 'image') delete draft.intro[`${end}Frame`];
+            return undefined;
+          });
+          return { revision: out.revision, picture: name, intro: out.project.intro };
+        }
         let id = '';
         const out = await store.change(p, agent(), revision, (draft, _loaded, added) => {
           const target = draft.cards[findCard(draft, card)];
@@ -274,7 +310,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
   server.registerTool(
     'add_video',
     {
-      description: 'Copies a video from this computer into the project and puts it on a full-image card, where it grows to full screen and plays once, with sound. "from" and "to" play only that part, in seconds.',
+      description: 'Copies a video from this computer into the project and puts it on a full-image card, where it grows to full screen and plays once, with sound. "from" and "to" play only that part, in seconds. With card "opening" it becomes the background of the picture template, playing under the headline with its sound.',
       inputSchema: z.object({
         project: projectArg,
         revision: revisionArg,
@@ -296,6 +332,16 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
         const before = (await store.load(p)).project;
         const takes = (c: (typeof before.cards)[number]): boolean => rendererFor(c).fields.some((f) => f.key === 'image' && f.kind === 'image' && f.video);
         const noVideo = 'Only a full-image card plays a video. Add one with add_cards {"type": "full-image"}.';
+        if (card === 'opening') {
+          if (from !== undefined || to !== undefined || screen !== undefined) throw new Refusal('The opening plays the whole video, filling the frame: leave from, to and screen out.');
+          const video = await takeVideo(file);
+          const out = await store.change(p, agent(), revision, (draft, _loaded, _pictures, videos) => {
+            videos[video.name] = video.file;
+            draft.intro.image = video.name;
+            return undefined;
+          });
+          return { revision: out.revision, video: { name: video.name, seconds: Math.round(video.probe.duration * 10) / 10, sound: video.probe.hasAudio, converted: video.converted }, intro: out.project.intro };
+        }
         if (!takes(before.cards[findCard(before, card)])) throw new Refusal(noVideo);
         const video = await takeVideo(file);
         const length = video.probe.duration;

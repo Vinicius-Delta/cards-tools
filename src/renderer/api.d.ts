@@ -18,6 +18,13 @@ export interface PageRequest {
   videos: string[];
 }
 
+/** The sound of an opening's video: from the start of the output, repeated to `duration`, then faded out. */
+export interface ExportSound {
+  asset: string;
+  duration: number;
+  fade: number;
+}
+
 /** A video that takes the whole screen from `start` seconds of the output, for `duration` seconds. */
 export interface ExportVideo {
   asset: string;
@@ -83,7 +90,7 @@ export interface ExportResult {
 
 export interface CardsApi {
   args(): Promise<LaunchArgs>;
-  exportStart(opts: ExportOptions & { videos: ExportVideo[]; seconds: number }): Promise<void>;
+  exportStart(opts: ExportOptions & { videos: ExportVideo[]; seconds: number; sound?: ExportSound }): Promise<void>;
   exportFrame(rgba: Uint8Array): Promise<void>;
   /** Writes the previous frame once more. */
   exportRepeat(): Promise<void>;
