@@ -10,6 +10,7 @@ import { countedFields, cutNow, safeLength } from './limits';
 import { FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, ImageEditor, type Target } from './ImageEditor';
+import type { ThemeLibrary } from './useThemes';
 import { WallpaperSection } from './Wallpaper';
 import { FontPicker } from './FontPicker';
 import { ContentIcon, DesignIcon, ExportIcon } from './icons';
@@ -309,20 +310,12 @@ export function FormatPicker({ project, edit }: { project: Project; edit: Edit }
   );
 }
 
-export function Design({ project, card, edit }: { project: Project; card: ProjectCard | null; edit: Edit }): React.JSX.Element {
+export function Design({ project, card, edit, library }: { project: Project; card: ProjectCard | null; edit: Edit; library: ThemeLibrary }): React.JSX.Element {
   return (
     <div className="inspector-body">
       <FormatPicker project={project} edit={edit} />
       <h4 className="sec">Theme</h4>
-      <ThemePicker
-        project={project}
-        onPick={(t) =>
-          edit((d) => {
-            applyColors(d, t.colors, t.back);
-            d.fonts = { ...d.fonts, ...t.fonts };
-          })
-        }
-      />
+      <ThemePicker project={project} edit={edit} library={library} />
       <h4 className="sec">Colors</h4>
       <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
       <WallpaperSection project={project} edit={edit} />

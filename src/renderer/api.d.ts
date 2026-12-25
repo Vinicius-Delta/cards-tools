@@ -99,6 +99,9 @@ export interface CardsApi {
   /** Opens a project file or folder (a dialog when `dir` is null); null if cancelled. */
   openProject(dir: string | null): Promise<OpenedProject | null>;
   lastProject(): Promise<string | null>;
+  /** The user's own themes (`json`: the list) and the pictures they use. */
+  loadThemes(): Promise<{ json: string; assets: Record<string, Uint8Array> }>;
+  saveThemes(files: { json: string; assets: Record<string, Uint8Array> }): Promise<void>;
   /** Saves the project; returns its file or folder, or null if the dialog was cancelled. */
   saveProject(o: SaveRequest): Promise<{ dir: string } | null>;
   /** Save dialog for an MP4, GIF or web page, by the name's ending; null if cancelled. */

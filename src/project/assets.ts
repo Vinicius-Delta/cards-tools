@@ -76,6 +76,13 @@ export class AssetStore {
     return this.videos.get(name);
   }
 
+  /** Adds a picture that already has its name (one from a saved theme), to be written on the next save. */
+  put(name: string, bytes: Uint8Array): void {
+    if (this.items.has(name)) return;
+    this.load(name, bytes);
+    this.items.get(name)!.saved = false;
+  }
+
   /** Registers an asset loaded from disk under its stored name (keeps the name as saved). */
   load(name: string, bytes: Uint8Array): void {
     const ext = name.split('.').pop()?.toLowerCase() ?? '';

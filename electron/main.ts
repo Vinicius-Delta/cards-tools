@@ -8,6 +8,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { FORMAT_SIZE, type Format } from '../src/engine/types';
 import { isProjectFile, PROJECT_EXT, readProjectFile, workDirFor, writeProjectFile } from './project-file';
 import { readProject, writeProject } from './project-io';
+import { readThemes, writeThemes, type ThemeFiles } from './themes';
 import { recordPage } from './capture';
 import { setGifLength } from './gif-timing';
 import { fontFaces, pageHtml } from './page';
@@ -167,6 +168,10 @@ ipcMain.handle('site:record', (e, address: string, device: string) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   return win ? recordPage(win, String(address), device === 'browser' ? 'browser' : 'phone') : null;
 });
+
+const themesDir = (): string => path.join(app.getPath('userData'), 'themes');
+ipcMain.handle('themes:load', () => readThemes(themesDir()));
+ipcMain.handle('themes:save', (_e, files: ThemeFiles) => writeThemes(themesDir(), files));
 
 ipcMain.handle('project:last', () => {
   try {

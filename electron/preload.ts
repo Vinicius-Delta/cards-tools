@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('api', {
   savePage: (o: unknown) => ipcRenderer.invoke('html:save', o),
   openProject: (dir: string | null) => ipcRenderer.invoke('project:open', dir),
   lastProject: () => ipcRenderer.invoke('project:last'),
+  loadThemes: () => ipcRenderer.invoke('themes:load'),
+  saveThemes: (files: unknown) => ipcRenderer.invoke('themes:save', files),
   saveProject: (o: unknown) => ipcRenderer.invoke('project:save', o),
   pickExportPath: (suggested: string) => ipcRenderer.invoke('export:pick', suggested),
   pickPngFolder: (name: string) => ipcRenderer.invoke('png:pick', name),

@@ -72,6 +72,8 @@ export interface Project {
   format: Format;
   theme: ProjectTheme;
   wallpaper?: ProjectWallpaper;
+  /** The user's own theme this look was taken from, if it was; the look itself is all above and `fonts`. */
+  themeId?: string;
   fonts: Fonts;
   /** How the cards arrive. The first one always flips in from the opening. */
   transition: TransitionKind;
@@ -279,7 +281,7 @@ const seconds = (v: unknown): number | undefined => (typeof v === 'number' && Nu
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
-function parseWallpaper(v: unknown): ProjectWallpaper | undefined {
+export function parseWallpaper(v: unknown): ProjectWallpaper | undefined {
   if (!isObj(v) || typeof v.image !== 'string' || !v.image.startsWith(ASSET_PREFIX)) return undefined;
   const amount = typeof v.amount === 'number' && Number.isFinite(v.amount) ? Math.min(100, Math.max(1, Math.round(v.amount))) : BLUR_AMOUNT;
   return { image: v.image, frame: framingOf(v.frame), blur: v.blur === true, amount };
@@ -364,6 +366,7 @@ export function parseProject(json: unknown): Project {
     format: json.format === '16:9' ? '16:9' : '9:16',
     theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },
     wallpaper: parseWallpaper(json.wallpaper),
+    themeId: typeof json.themeId === 'string' ? json.themeId : undefined,
     fonts: parseFonts(json.fonts),
     header: parseHeader(json.header, base.header),
     intro: isObj(json.intro) ? { ...base.intro, ...(json.intro as object), hold: seconds(json.intro.hold), hidden: json.intro.hidden === true } : base.intro,

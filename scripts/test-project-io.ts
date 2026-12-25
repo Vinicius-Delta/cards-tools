@@ -6,6 +6,8 @@ import path from 'node:path';
 import { readProject, writeProject } from '../electron/project-io';
 import { readProjectFile, workDirFor, writeProjectFile } from '../electron/project-file';
 import { writeZip } from '../electron/zip';
+import { readThemes, writeThemes } from '../electron/themes';
+import { applyTheme, freeName, lookOf, parseThemes, sameLook } from '../src/project/themes';
 import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
@@ -501,6 +503,37 @@ assert.deepEqual([accents({ accent: '#d8668a' }), accents({ accent: '#336699' })
   // sharp under the opening, blurred from the first card on, and sharp again where a loop ends
   const tl = buildTimeline(resolveTimelineSpec({ ...toDeckSpec(back), loop: true }), computeLayout(9 / 16));
   assert.deepEqual([tl.backdrop(0), tl.backdrop(tl.landing[0]), tl.backdrop(tl.duration)].map((k) => Math.round(k * 100) / 100), [0, 1, 0]);
+}
+
+// ---- the user's own themes -----------------------------------------------------------------
+{
+  const from = { ...blankProject(), wallpaper: { image: 'assets/dusk-1.jpg', frame: { fit: false, zoom: 2, x: 0.2, y: 0.5 }, blur: true, amount: 40 } };
+  from.fonts = { ...from.fonts, size: 'L' };
+  const theme = { id: 't1', name: 'Acme', ...lookOf(from) };
+  assert.deepEqual(parseThemes(JSON.parse(JSON.stringify([theme, { id: 'bad', name: 'Bad', colors: ['red'] }]))), [theme]);
+  const onto = blankProject();
+  onto.cards = [newCard(onto, 'blank'), newCard(onto, 'blank')];
+  onto.title = 'Kept';
+  applyTheme(onto, theme);
+  assert.ok(sameLook(lookOf(onto), theme), 'the whole look is given');
+  assert.deepEqual([onto.themeId, onto.title], ['t1', 'Kept']);
+  assert.equal(parseProject(JSON.parse(JSON.stringify(onto))).themeId, 't1', 'the project remembers its theme');
+  onto.wallpaper!.frame.zoom = 3;
+  assert.equal(theme.wallpaper!.frame.zoom, 2, 'the project has its own copy');
+  assert.ok(!sameLook(lookOf(onto), theme));
+  applyTheme(onto, { ...theme, wallpaper: undefined });
+  assert.equal(onto.wallpaper, undefined, 'a theme without a wallpaper takes it off');
+  assert.equal(freeName('Acme', [theme]), 'Acme 2');
+  assert.equal(freeName('Acme 2', [theme, { ...theme, name: 'acme 2' }]), 'Acme 3');
+
+  // on disk: the list with its pictures; a picture no theme uses is cleared away
+  const home = path.join(dir, 'themes');
+  assert.deepEqual(readThemes(home), { json: '[]', assets: {} });
+  writeThemes(home, { json: JSON.stringify([theme]), assets: { 'assets/dusk-1.jpg': new Uint8Array([1, 2, 3]), 'assets/old-2.jpg': new Uint8Array([4]) } });
+  const read = readThemes(home);
+  assert.deepEqual([parseThemes(JSON.parse(read.json)), Object.keys(read.assets), [...read.assets['assets/dusk-1.jpg']]], [[theme], ['assets/dusk-1.jpg'], [1, 2, 3]]);
+  assert.ok(!fs.existsSync(path.join(home, 'assets', 'old-2.jpg')));
+  assert.throws(() => writeThemes(home, { json: '[]', assets: { '../out.jpg': new Uint8Array() } }));
 }
 
 console.log('project io + schema + retype + timeline + theme: ok');

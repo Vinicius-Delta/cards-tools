@@ -26,6 +26,7 @@ import { CardMenu, type MenuAt } from './CardMenu';
 import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
 import { useHistory } from './history';
+import { useThemes } from './useThemes';
 
 interface Status {
   text: string;
@@ -83,6 +84,10 @@ export function App(): React.JSX.Element {
 
   const dirty = project !== saved;
   const say = useCallback((text: string, kind: Status['kind'] = 'info') => setStatus({ text, kind }), []);
+  const library = useThemes(
+    assets,
+    useCallback((text: string) => say(text, 'error'), [say]),
+  );
 
   // ---- preview lifecycle ----------------------------------------------------------------------
   useEffect(() => {
@@ -780,7 +785,7 @@ export function App(): React.JSX.Element {
               preview={preview}
             />
           ) : null}
-          {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} /> : null}
+          {tab === 'design' ? <Design project={project} card={selectedCard} edit={edit} library={library} /> : null}
           {tab === 'export' && preview ? (
             <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
           ) : null}
@@ -815,6 +820,14 @@ export function App(): React.JSX.Element {
               </button>
               <button type="button" className="close" aria-label="Close" title="Close" onClick={() => setDone(null)}>
                 ✕
+              </button>
+            </div>
+          ) : null}
+          {library.deleted ? (
+            <div className="toast" role="status">
+              <span>Theme “{library.deleted.name}” deleted</span>
+              <button type="button" onClick={library.restore}>
+                Undo
               </button>
             </div>
           ) : null}

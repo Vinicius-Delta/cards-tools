@@ -28,17 +28,25 @@ export function Popover({
 
   useLayoutEffect(() => {
     const el = box.current!;
-    const a = anchor.getBoundingClientRect();
-    const panel = (anchor.closest('.right') ?? anchor).getBoundingClientRect();
-    const h = el.offsetHeight;
-    const middle = a.top + a.height / 2;
-    const top = Math.max(54, Math.min(window.innerHeight - h - 10, middle - h / 2));
-    setPlace({ left: panel.left - el.offsetWidth - 10, top, ['--arrow' as string]: `${Math.min(h - 18, Math.max(8, middle - top - 6))}px` });
+    const put = (): void => {
+      const a = anchor.getBoundingClientRect();
+      const panel = (anchor.closest('.right') ?? anchor).getBoundingClientRect();
+      const h = el.offsetHeight;
+      const middle = a.top + a.height / 2;
+      const top = Math.max(54, Math.min(window.innerHeight - h - 10, middle - h / 2));
+      setPlace({ left: panel.left - el.offsetWidth - 10, top, ['--arrow' as string]: `${Math.min(h - 18, Math.max(8, middle - top - 6))}px` });
+    };
+    put();
+    // what it holds can grow while it is open
+    const sizes = new ResizeObserver(put);
+    sizes.observe(el);
+    return () => sizes.disconnect();
   }, [anchor]);
 
+  const shown = place.visibility !== 'hidden';
   useEffect(() => {
-    if (focus && place.visibility !== 'hidden') (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector<HTMLElement>('button, input'))?.focus();
-  }, [focus, place]);
+    if (focus && shown) (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector<HTMLElement>('button, input'))?.focus();
+  }, [focus, shown]);
 
   useEffect(() => {
     const outside = (e: PointerEvent): void => {
