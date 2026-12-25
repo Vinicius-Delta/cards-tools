@@ -3,7 +3,7 @@ import { cardTypeName } from '../cards';
 import { clockText, isVideoName, trimRange, trimRequest } from '../project/media';
 import type { Project, ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
-import { CardMenu, type MenuAt } from './CardMenu';
+import { menuAt, type MenuAt } from './CardMenu';
 import { FieldContext, LineInput, Meter } from './Fields';
 import { chromeCut, chromeLimit, type ChromeKey } from './limits';
 import { useFlip, useReorderDrag } from './motion';
@@ -30,7 +30,7 @@ export function DeckList({
   addCard,
   onFromText,
   onFromImages,
-  onRetype,
+  onMenu,
 }: {
   project: Project;
   selection: Selection;
@@ -39,9 +39,8 @@ export function DeckList({
   addCard: (typeId: string, palette: string) => void;
   onFromText: () => void;
   onFromImages: () => void;
-  onRetype: (cardId: string, typeId: string) => void;
+  onMenu: (at: MenuAt) => void;
 }): React.JSX.Element {
-  const [menu, setMenu] = useState<MenuAt | null>(null);
   const activeRow = useRef<HTMLButtonElement>(null);
   // the selection follows the video while it plays: keep the picked row in view
   useEffect(() => {
@@ -128,15 +127,11 @@ export function DeckList({
               <button
                 ref={active ? activeRow : undefined}
                 className={`carditem ${active ? 'active' : ''}`}
-                title="Right-click for color and template"
+                title="Right-click for actions"
                 onClick={() => onSelect({ kind: 'card', id: c.id })}
                 onContextMenu={(e) => {
-                  e.preventDefault();
-                  // the menu key gives no pointer position: use the row's
-                  const r = e.currentTarget.getBoundingClientRect();
-                  const byKey = e.button !== 2;
                   onSelect({ kind: 'card', id: c.id });
-                  setMenu({ cardId: c.id, x: byKey ? r.right - 40 : e.clientX, y: byKey ? r.top + r.height / 2 : e.clientY, anchor: e.currentTarget });
+                  onMenu(menuAt(e, c.id));
                 }}
               >
                 <span className="thumb">
@@ -172,7 +167,6 @@ export function DeckList({
         />
       </div>
       <AddCard project={project} at={addAt} onAdd={addCard} onFromText={onFromText} onFromImages={onFromImages} />
-      {menu ? <CardMenu project={project} at={menu} edit={edit} onRetype={onRetype} onClose={() => setMenu(null)} /> : null}
     </div>
   );
 }

@@ -29,7 +29,8 @@ function arrive(row: HTMLElement): void {
 /** Plays a card out of the list; resolves when the caller may take it off the deck. */
 export async function leaveList(id: string): Promise<void> {
   const row = document.querySelector<HTMLElement>(`.cards [data-flip="${CSS.escape(id)}"]`);
-  if (!row) return;
+  // the list is off screen while the grid is up: nothing to play
+  if (!row?.offsetParent) return;
   let last: Animation;
   if (still()) last = row.animate({ opacity: [1, 0] }, { duration: 180, fill: 'forwards' });
   else {

@@ -21,7 +21,8 @@ import { CardContent, Design, EndContent, Tabs, type Tab } from './Inspector';
 import { DurationStrip, ExportPanel, FIRST_CHOICE, GifView, HtmlView, PngView, type ExportChoice } from './ExportScreen';
 import { exportGif, type GifPlan } from './gif';
 import { ASSET_REF } from '../player/data';
-import { DeckList, type Selection } from './Panels';
+import { cardSummary, DeckList, type Selection } from './Panels';
+import { CardMenu, type MenuAt } from './CardMenu';
 import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
 import { useHistory } from './history';
@@ -58,7 +59,7 @@ export function App(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page'; left?: number } | null>(null);
   /** The card just deleted, offered back for a few seconds. */
-  const [deleted, setDeleted] = useState<{ card: ProjectCard; at: number } | null>(null);
+  const [deleted, setDeleted] = useState<{ card: ProjectCard; at: number; cut?: boolean } | null>(null);
   useEffect(() => {
     if (!deleted) return;
     const timer = window.setTimeout(() => setDeleted(null), TOAST_MS);
@@ -173,15 +174,16 @@ export function App(): React.JSX.Element {
     [preview, showFocusedCard],
   );
 
-  const addCard = (typeId: string, palette: string): void => {
-    const card = { ...newCard(project, typeId), palette };
-    const at =
-      selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
+  /** Puts `card` in the deck, after `afterId` or by the selection, and picks it. */
+  const insertCard = (card: ProjectCard, afterId?: string): void => {
     edit((d) => {
-      d.cards.splice(at, 0, card);
+      const after = afterId ?? (selection.kind === 'card' ? selection.id : null);
+      const i = d.cards.findIndex((c) => c.id === after);
+      d.cards.splice(i >= 0 ? i + 1 : selection.kind === 'intro' ? 0 : d.cards.length, 0, card);
     });
     select({ kind: 'card', id: card.id });
   };
+  const addCard = (typeId: string, palette: string, afterId?: string): void => insertCard({ ...newCard(project, typeId), palette }, afterId);
 
   // ---- cards from a text -------------------------------------------------------------------------
   /** The open "Paste text" dialog's starting text; null while it is closed. */
@@ -200,12 +202,25 @@ export function App(): React.JSX.Element {
     select({ kind: 'card', id: cards[0].id });
   };
 
+  /** The card cut or copied, and what was put on the system clipboard with it. */
+  const [clip, setClip] = useState<{ card: ProjectCard; marker: string } | null>(null);
+  const clipRef = useRef(clip);
+  clipRef.current = clip;
+  const pasteRef = useRef<() => void>(() => undefined);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+
   useEffect(() => {
     const fn = (e: ClipboardEvent): void => {
       // a paste into a text box is that box's, and nothing opens over another dialog or popover
       if (e.target instanceof HTMLElement && e.target.closest('textarea, input:not([type=range], [type=checkbox], [type=radio]), [contenteditable]')) return;
       if (document.querySelector('.modal, .pop, .gallery, .cardmenu')) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
+      // a copied card leaves its name on the clipboard: anything else copied since is text for new cards
+      if (clipRef.current && (!text.trim() || text === clipRef.current.marker)) {
+        e.preventDefault();
+        pasteRef.current();
+        return;
+      }
       if (!text.trim()) return;
       e.preventDefault();
       setPaste(text);
@@ -218,14 +233,30 @@ export function App(): React.JSX.Element {
   const videoCards = shownCards(project);
   const shown: Selection = selection.kind === 'card' && selectedIndex < 0 ? { kind: 'intro' } : selection;
 
-  const duplicateCard = (): void => {
-    if (selectedIndex < 0) return;
-    const copy = { ...structuredClone(project.cards[selectedIndex]), id: uid() };
-    edit((d) => {
-      d.cards.splice(selectedIndex + 1, 0, copy);
-    });
-    select({ kind: 'card', id: copy.id });
+  const cardById = (id: string): ProjectCard | undefined => projectRef.current.cards.find((c) => c.id === id);
+  const duplicateCard = (id: string): void => {
+    const card = cardById(id);
+    if (card) insertCard({ ...structuredClone(card), id: uid() }, id);
   };
+  const copyCard = (id: string): void => {
+    const card = cardById(id);
+    if (!card) return;
+    const marker = cardSummary(card);
+    const taken = { card: structuredClone(card), marker };
+    setClip(taken);
+    clipRef.current = taken;
+    navigator.clipboard?.writeText(marker).catch(() => undefined);
+  };
+  /** After `afterId`, or by the selection. */
+  const pasteCard = (afterId?: string): void => {
+    if (clipRef.current) insertCard({ ...structuredClone(clipRef.current.card), id: uid() }, afterId);
+  };
+  pasteRef.current = () => pasteCard();
+  const toggleHidden = (id: string): void =>
+    edit((d) => {
+      const c = d.cards.find((x) => x.id === id);
+      if (c) c.hidden = c.hidden ? undefined : true;
+    });
 
   const applyRetype = (cardId: string, typeId: string): void => {
     edit((d) => {
@@ -244,9 +275,9 @@ export function App(): React.JSX.Element {
 
   /** The card playing its way out of the list: it is deleted when it has gone. */
   const leaving = useRef<string | null>(null);
-  const deleteCard = async (): Promise<void> => {
-    if (selectedIndex < 0 || leaving.current) return;
-    const c = project.cards[selectedIndex];
+  const deleteCard = async (id: string, cut = false): Promise<void> => {
+    const c = cardById(id);
+    if (!c || leaving.current) return;
     leaving.current = c.id;
     await leaveList(c.id);
     leaving.current = null;
@@ -261,7 +292,12 @@ export function App(): React.JSX.Element {
     });
     if (focusCard.current === c.id) focusCard.current = neighbour?.id ?? null;
     setSelection((s) => (s.kind === 'card' && s.id === c.id ? (neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' }) : s));
-    setDeleted({ card: cards[at], at });
+    setDeleted({ card: cards[at], at, cut });
+  };
+
+  const cutCard = (id: string): void => {
+    copyCard(id);
+    void deleteCard(id, true);
   };
 
   /** Puts the deleted card back where it was, whatever was edited meanwhile. */
@@ -298,6 +334,9 @@ export function App(): React.JSX.Element {
   const loadProject = (p: Project, at: string | null): void => {
     focusCard.current = null;
     setDeleted(null);
+    // its pictures are the old project's
+    setClip(null);
+    setMenu(null);
     hist.replace(p);
     setSaved(p);
     setDir(at);
@@ -530,6 +569,30 @@ export function App(): React.JSX.Element {
   }, []);
 
   // ---- keyboard -------------------------------------------------------------------------------
+  /** Runs the shortcut for the picked card, if `e` is one; paste comes in as a paste event. */
+  const cardShortcut = (e: KeyboardEvent, id: string): boolean => {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (e.shiftKey || e.altKey || e.repeat) return false;
+    if (mod && k === 'd') {
+      duplicateCard(id);
+      return true;
+    }
+    // cut, copy and delete only when the keys are on the deck: elsewhere they are that panel's
+    const onDeck = e.target === document.body || (e.target instanceof Element && !!e.target.closest('.cards, .deckgrid, .center'));
+    if (!onDeck) return false;
+    if (mod && (k === 'c' || k === 'x')) {
+      // text selected on the page is what gets copied
+      if (window.getSelection()?.toString()) return false;
+      (k === 'c' ? copyCard : cutCard)(id);
+      return true;
+    }
+    if (!mod && (e.key === 'Delete' || (navigator.platform.startsWith('Mac') && e.key === 'Backspace'))) {
+      void deleteCard(id);
+      return true;
+    }
+    return false;
+  };
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
     if (exporting) {
@@ -567,6 +630,8 @@ export function App(): React.JSX.Element {
     } else if (mod && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       hist.redo();
+    } else if (!typing && !onExportScreen && selectedIndex >= 0 && !document.querySelector('.modal, .pop, .gallery, .cardmenu') && cardShortcut(e, project.cards[selectedIndex].id)) {
+      e.preventDefault();
     } else if (e.key === 'Escape' && gridOn && !typing) {
       setGrid(false);
     } else if (!typing && !onButton && !mod && e.key === ' ' && !ownView) {
@@ -650,7 +715,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onRetype={changeType} />
+          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onMenu={setMenu} />
         </aside>
 
         <main className="center" inert={!!exporting}>
@@ -670,6 +735,7 @@ export function App(): React.JSX.Element {
               selection={shown}
               edit={edit}
               onSelect={select}
+              onMenu={setMenu}
               onOpen={(s) => {
                 setGrid(false);
                 select(s);
@@ -708,8 +774,8 @@ export function App(): React.JSX.Element {
               card={selectedCard}
               index={selectedIndex}
               edit={edit}
-              onDuplicate={duplicateCard}
-              onDelete={() => void deleteCard()}
+              onDuplicate={() => duplicateCard(selectedCard.id)}
+              onDelete={() => void deleteCard(selectedCard.id)}
               onMove={moveCard}
               preview={preview}
             />
@@ -720,6 +786,25 @@ export function App(): React.JSX.Element {
           ) : null}
         </aside>
 
+        {menu ? (
+          <CardMenu
+            project={project}
+            at={menu}
+            edit={edit}
+            canPaste={!!clip}
+            actions={{
+              add: addCard,
+              duplicate: duplicateCard,
+              cut: cutCard,
+              copy: copyCard,
+              paste: pasteCard,
+              toggleHidden,
+              remove: (id) => void deleteCard(id),
+            }}
+            onRetype={changeType}
+            onClose={() => setMenu(null)}
+          />
+        ) : null}
         <div className="toasts">
           {done ? (
             <div className="toast" role="status">
@@ -735,7 +820,7 @@ export function App(): React.JSX.Element {
           ) : null}
           {deleted && !project.cards.some((c) => c.id === deleted.card.id) ? (
             <div className="toast" role="status">
-              <span>Card deleted</span>
+              <span>{deleted.cut ? 'Card cut' : 'Card deleted'}</span>
               <button type="button" onClick={restoreCard}>
                 Undo
               </button>

@@ -192,27 +192,7 @@ function Gallery({
   const pop = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  const { urlOf } = useContext(FieldContext);
-  const names = Object.keys(project.theme.palettes);
-  const paletteFor = (i: number): string => names[i % names.length];
-  const pics = useTemplatePics(
-    (id, i) => ({
-      type: id,
-      blocks: templateBlocks(id),
-      format: project.format,
-      data: {
-        ...(getCardType(id).defaults as Record<string, unknown>),
-        ...(id === 'cover' ? { accent: coverAccent(project, paletteFor(i)) } : null),
-      },
-      theme: project.theme.palettes[paletteFor(i)],
-      fonts: project.fonts,
-      brand: project.header.brand,
-      footer: project.header.footer,
-      index: at,
-      total: project.cards.length + 1,
-    }),
-    [project, at, urlOf],
-  );
+  const { pics, paletteFor } = useNewCardPics(project, at);
 
   useLayoutEffect(() => {
     if (!button.current) return;
@@ -262,4 +242,30 @@ function Gallery({
       />
     </div>
   );
+}
+
+/** Each template as a new card at position `at` would look, with the color it would get. */
+export function useNewCardPics(project: Project, at: number): { pics: string[]; paletteFor: (i: number) => string } {
+  const { urlOf } = useContext(FieldContext);
+  const names = Object.keys(project.theme.palettes);
+  const paletteFor = (i: number): string => names[i % names.length];
+  const pics = useTemplatePics(
+    (id, i) => ({
+      type: id,
+      blocks: templateBlocks(id),
+      format: project.format,
+      data: {
+        ...(getCardType(id).defaults as Record<string, unknown>),
+        ...(id === 'cover' ? { accent: coverAccent(project, paletteFor(i)) } : null),
+      },
+      theme: project.theme.palettes[paletteFor(i)],
+      fonts: project.fonts,
+      brand: project.header.brand,
+      footer: project.header.footer,
+      index: at,
+      total: project.cards.length + 1,
+    }),
+    [project, at, urlOf],
+  );
+  return { pics, paletteFor };
 }

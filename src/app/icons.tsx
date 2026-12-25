@@ -77,3 +77,9 @@ export function BlocksIcon(): React.JSX.Element {
     </svg>
   );
 }
+
+export const PlusIcon = (): React.JSX.Element => <Icon size={16} d="M12 5v14M5 12h14" />;
+export const CopyIcon = (): React.JSX.Element => <Icon size={16} d="M10 8h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />;
+export const CutIcon = (): React.JSX.Element => <Icon size={16} d="M6.5 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM6.5 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM20 5 8.5 15.5M20 19 8.500 8.500" />;
+export const PasteIcon = (): React.JSX.Element => <Icon size={16} d="M9 5H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M10 3h4a1 1 0 0 1 1 1v2H9V4a1 1 0 0 1 1-1z" />;
+export const ChevronIcon = (): React.JSX.Element => <Icon size={14} d="m9 5 7 7-7 7" />;
