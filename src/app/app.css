@@ -43,7 +43,7 @@ h3 { margin: 0 0 10px; }
 
 .app {
   display: grid; height: 100%;
-  grid-template-columns: 250px minmax(360px, 1fr) 340px;
+  grid-template-columns: var(--left, 250px) minmax(360px, 1fr) var(--right, 340px);
   grid-template-rows: 46px 1fr;
   grid-template-areas: 'top top top' 'left center right';
 }
@@ -440,7 +440,7 @@ button.fontitem i { font-style: normal; color: var(--muted); }
 input[aria-invalid='true'] { border-color: var(--danger); }
 
 /* export */
-.app.exporting-view { grid-template-columns: minmax(360px, 1fr) 340px; grid-template-areas: 'top top' 'center right'; }
+.app.exporting-view { grid-template-columns: minmax(360px, 1fr) var(--right, 340px); grid-template-areas: 'top top' 'center right'; }
 .app > [hidden], .center > [hidden] { display: none; }
 
 /* the export panel: its button stays at the foot */
@@ -472,19 +472,21 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .exportopt .seg button { padding: 8px 4px; font-size: 13px; }
 
 /* the strip of parts under the export preview */
-.xstrip { flex: none; padding: 10px 14px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+.xstrip { position: relative; flex: none; padding: 10px 14px 12px; background: var(--panel); border-top: 1px solid var(--line); }
 .xstrip header { display: flex; gap: 12px; align-items: baseline; margin-bottom: 8px; }
 .xstrip h4 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .xstrip header span { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
-.xstrip ul { display: grid; grid-auto-flow: column; grid-auto-columns: 124px; gap: 8px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; justify-content: safe center; }
-.xstrip ul.tall { grid-auto-columns: 92px; }
+/* the pictures are as tall as usual (--base) plus what the strip was dragged by, while the preview keeps its room */
+.xstrip ul { --base: 64px; --least: 40px; --ratio: calc(16 / 9); --room: 507px; --picture: clamp(var(--least), calc(var(--base) + var(--grow, 0px)), max(var(--base), calc(100vh - var(--room)))); }
+.xstrip ul.tall { --base: 146px; --least: 76px; --ratio: calc(9 / 16); }
+.xstrip ul.pick { --base: 76px; --least: 52px; --ratio: 1.5; --room: 530px; }
+.xstrip ul.tall.pick { --base: 109px; --least: 72px; --ratio: 0.75; }
+.xstrip ul { display: grid; grid-auto-flow: column; grid-auto-columns: max(124px, calc(var(--picture) * var(--ratio) + 10px)); gap: 8px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; justify-content: safe center; }
+.xstrip ul.tall { grid-auto-columns: max(92px, calc(var(--picture) * var(--ratio) + 10px)); }
 .xstrip li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 5px; border-radius: 9px; }
 .xstrip li.on { background: #2f2a24; }
 .xstrip li.off { opacity: 0.45; }
-.xstrip li > button.shot, .xstrip li > button[role] { position: relative; padding: 0; border: 2px solid transparent; border-radius: 7px; overflow: hidden; background: #131417; aspect-ratio: 16 / 9; }
-.xstrip ul.pick li > button[role] { aspect-ratio: 3 / 2; }
-.xstrip ul.tall li > button.shot { aspect-ratio: 9 / 16; }
-.xstrip ul.tall.pick li > button[role] { aspect-ratio: 3 / 4; }
+.xstrip li > button.shot, .xstrip li > button[role] { position: relative; padding: 0; border: 2px solid transparent; border-radius: 7px; overflow: hidden; background: #131417; align-self: center; width: calc(var(--picture) * var(--ratio)); height: var(--picture); }
 .xstrip li.on > button.shot, .xstrip li.on > button[role] { border-color: var(--accent); }
 .xstrip li > button:disabled { opacity: 1; }
 .xstrip img, .xstrip .blank { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -657,7 +659,7 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 }
 
 /* the whole deck as a grid, in place of the list and the stage */
-.app.grid-view { grid-template-columns: minmax(360px, 1fr) 340px; grid-template-areas: 'top top' 'center right'; }
+.app.grid-view { grid-template-columns: minmax(360px, 1fr) var(--right, 340px); grid-template-areas: 'top top' 'center right'; }
 .deckgrid { flex: 1; min-height: 0; overflow: auto; padding: 0 13px 20px; animation: fade 140ms ease; }
 .deckgrid header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 14px 2px 12px; background: var(--bg); }
 .deckgrid header b { font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -842,3 +844,22 @@ button.icon[aria-pressed='true'] { background: var(--accent); border-color: var(
 .agentspanel .servername { margin-bottom: 8px; }
 .servername span { color: var(--muted); margin-right: 14px; }
 .servername code { font: inherit; user-select: text; }
+
+/* the edge of a panel, to drag: 10 px to take hold of, and a line while pointed at or held */
+.sizer { position: relative; z-index: 4; touch-action: none; outline: none; }
+.sizer::after { content: ''; position: absolute; transition: background 120ms; }
+.sizer:hover::after, .sizer.on::after, .sizer:focus-visible::after { background: var(--accent); }
+.sizer.x { width: 10px; cursor: col-resize; }
+.sizer.x::after { top: 0; bottom: 0; left: 4px; width: 2px; }
+/* mostly off the side where a scrollbar can be */
+.sizer.left { grid-area: left; justify-self: end; margin-right: -8px; }
+.sizer.right { grid-area: right; justify-self: start; margin-left: -2px; }
+.sizer.left::after, .sizer.right::after { left: 1px; }
+.sizer.y { position: absolute; left: 0; right: 0; top: -6px; height: 10px; cursor: row-resize; }
+.sizer.y::after { left: 0; right: 0; top: 4px; height: 2px; }
+.app > .sizer[hidden] { display: none; }
+body.sizing-x, body.sizing-x * { cursor: col-resize !important; user-select: none; }
+body.sizing-y, body.sizing-y * { cursor: row-resize !important; user-select: none; }
+.app.settling { transition: grid-template-columns 160ms ease; }
+.app.settling .xstrip li > button { transition: width 160ms ease, height 160ms ease; }
+@media (prefers-reduced-motion: reduce) { .app.settling, .app.settling .xstrip li > button { transition: none; } }

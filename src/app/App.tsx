@@ -18,6 +18,7 @@ import { DeckName } from './DeckName';
 import { DoneCheck, GridIcon, PauseIcon, PlayIcon, RedoIcon, ReplayIcon, UndoIcon } from './icons';
 import { leaveList } from './motion';
 import { CardContent, Design, EndContent, Tabs, type Tab } from './Inspector';
+import { Sizer, useSizes } from './Sizer';
 import { DurationStrip, ExportPanel, FIRST_CHOICE, GifView, HtmlView, PngView, type ExportChoice } from './ExportScreen';
 import { exportGif, type GifPlan } from './gif';
 import { ASSET_REF } from '../player/data';
@@ -613,6 +614,7 @@ export function App(): React.JSX.Element {
   const ownView = onExportScreen && choice.as !== 'mp4';
   // the grid of all cards takes the place of the list and the stage; the export screen has its own strip
   const gridOn = grid && !onExportScreen;
+  const sizes = useSizes(!onExportScreen && !gridOn);
   useEffect(() => {
     if (ownView) preview?.pause();
   }, [ownView, preview]);
@@ -756,7 +758,10 @@ export function App(): React.JSX.Element {
 
   return (
     <FieldContext.Provider value={fieldCtx}>
-      <div className={`${onExportScreen ? 'app exporting-view' : gridOn ? 'app grid-view' : 'app'}${locked ? ' agent-editing' : ''}`}>
+      <div
+        className={`${onExportScreen ? 'app exporting-view' : gridOn ? 'app grid-view' : 'app'}${locked ? ' agent-editing' : ''}`}
+        style={{ '--left': `${sizes.left}px`, '--right': `${sizes.right}px`, '--grow': `${sizes.grow}px` } as React.CSSProperties}
+      >
         <header className="topbar" inert={!!exporting}>
           <div className="lead">
             <div className="title" inert={locked}>
@@ -802,6 +807,7 @@ export function App(): React.JSX.Element {
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
           <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
         </aside>
+        <Sizer kind="left" hidden={onExportScreen || gridOn} />
 
         <main className="center" inert={!!exporting}>
           <div className="stage" ref={stageRef} hidden={ownView || gridOn}>
@@ -887,6 +893,7 @@ export function App(): React.JSX.Element {
           ) : null}
           </div>
         </aside>
+        <Sizer kind="right" />
 
         {menu ? (
           <CardMenu

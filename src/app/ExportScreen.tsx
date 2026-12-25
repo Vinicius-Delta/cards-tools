@@ -19,6 +19,7 @@ import { cardSummary, type Edit } from './Panels';
 import { Preview, type PngKind } from './preview';
 import { pngNames } from './names';
 import { cardFace, faceThumb } from './thumbs';
+import { Sizer } from './Sizer';
 
 export type ExportAs = 'mp4' | 'gif' | 'png' | 'html';
 
@@ -419,6 +420,7 @@ export function DurationStrip({
   const activeAt = Number(playingAt.split(' ')[1] ?? -1);
   return (
     <section className="xstrip" aria-label="Duration of each part">
+      <Sizer kind="grow" />
       <header>
         <h4>Cards</h4>
         <b>{seconds(preview.duration)} total</b>
@@ -632,6 +634,7 @@ export function GifView({
         </div>
       </div>
       <section className="xstrip" aria-label="Cards in the GIF">
+        <Sizer kind="grow" />
         <header>
           <h4>Cards</h4>
           <b>{choice.gifMode === 'one' ? 'Pick one card' : `${picks.length} of ${GIF_MAX_CARDS} chosen`}</b>
