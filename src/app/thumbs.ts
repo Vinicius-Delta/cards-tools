@@ -46,6 +46,8 @@ export interface FaceInput {
 interface Picture {
   canvas: HTMLCanvasElement;
   url: string;
+  /** A card of its own shape again, by itself: in a wide video it is small on `url`. */
+  own?: string;
 }
 
 const cache = new Map<string, Promise<Picture>>();
@@ -78,7 +80,14 @@ async function render(i: FaceInput): Promise<Picture> {
   // a card of its own shape stands whole in the picture, the rest of it see-through
   if (shape) contain(out.ctx, face.canvas, shape.radius, 1);
   else out.ctx.drawImage(face.canvas, 0, 0, w, h);
-  return { canvas: out.canvas, url: out.canvas.toDataURL() };
+  let own: string | undefined;
+  if (shape) {
+    const tall = SIZES['9:16'].h;
+    const whole = small(Math.round((tall * shape.w) / shape.h), tall);
+    contain(whole.ctx, face.canvas, shape.radius, 1);
+    own = whole.canvas.toDataURL();
+  }
+  return { canvas: out.canvas, url: out.canvas.toDataURL(), own };
 }
 
 export function faceThumb(input: FaceInput): Promise<Picture> {
@@ -324,13 +333,15 @@ export function cardFace(project: Project, id: string, urlOf: (asset: string) =>
 
 export interface DeckThumbs {
   cards: Record<string, string>;
+  /** The cards of a shape of their own, each by itself. */
+  own: Record<string, string>;
   opening?: string;
   closing?: string;
 }
 
 /** Thumbnails for the card list, refreshed shortly after the project stops changing. */
 export function useDeckThumbs(project: Project, urlOf: (asset: string) => string | undefined): DeckThumbs {
-  const [thumbs, setThumbs] = useState<DeckThumbs>({ cards: {} });
+  const [thumbs, setThumbs] = useState<DeckThumbs>({ cards: {}, own: {} });
   useEffect(() => {
     let live = true;
     const handle = window.setTimeout(() => {
@@ -346,6 +357,7 @@ export function useDeckThumbs(project: Project, urlOf: (asset: string) => string
         if (!live) return;
         setThumbs({
           cards: Object.fromEntries(project.cards.map((c, i) => [c.id, pics[i].url])),
+          own: Object.fromEntries(project.cards.flatMap((c, i) => (pics[i].own ? [[c.id, pics[i].own!]] : []))),
           opening: openingThumb(spec, wall, covers, pics.filter((_, i) => shown.includes(project.cards[i])), upright),
           closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i])), wall),
         });

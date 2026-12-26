@@ -45,7 +45,8 @@ export function Swatches({ label, which, value, onChange }: { label: string; whi
           ))}
         </div>
       </div>
-      <small className="hint">{picked ? picked.label : !auto ? 'Follows the theme.' : creature ? 'Follows the type.' : 'The border this kind of card comes with.'}</small>
+      {/* a card's color goes without a caption: each swatch gives its name on hover */}
+      {which === 'border' ? <small className="hint">{picked ? picked.label : 'The border this kind of card comes with.'}</small> : null}
     </>
   );
 }
@@ -57,7 +58,7 @@ function Face({ project, card, change, urlOf }: { project: Project; card: Projec
     let live = true;
     const position = project.cards.findIndex((c) => c.id === card.id);
     const input = cardFace(project, card.id, urlOf, position);
-    void faceThumb({ ...input, data: { ...input.data, ...(JSON.parse(what) as Record<string, unknown>) } }).then((p) => live && setUrl(p.url));
+    void faceThumb({ ...input, data: { ...input.data, ...(JSON.parse(what) as Record<string, unknown>) } }).then((p) => live && setUrl(p.own ?? p.url));
     return () => {
       live = false;
     };

@@ -175,19 +175,19 @@ const FRAMES = {
 };
 
 /** A dark seal with a cream edge and glyph: the spell's mark, or the duel's attribute. */
-export function seal(g: Ctx, x: number, y: number, size: number, frame: 'circle' | 'gear', kind: SealKind): void {
+export function seal(g: Ctx, x: number, y: number, size: number, frame: 'circle' | 'gear', kind: SealKind, face: string = SEAL, rim: string = FOIL): void {
   const r = size * 0.58;
   g.save();
   g.lineJoin = 'round';
   poly(g, FRAMES[frame](x, y, r));
-  g.fillStyle = SEAL;
+  g.fillStyle = face;
   g.fill();
-  g.strokeStyle = FOIL;
+  g.strokeStyle = rim;
   g.lineWidth = Math.max(1, r * 0.1);
   g.stroke();
-  g.fillStyle = FOIL;
-  g.strokeStyle = FOIL;
-  GLYPHS[kind](g, x, y, r * 0.55, SEAL);
+  g.fillStyle = rim;
+  g.strokeStyle = rim;
+  GLYPHS[kind](g, x, y, r * 0.55, face);
   g.restore();
 }
 

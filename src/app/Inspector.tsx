@@ -191,7 +191,7 @@ export function CardContent({
           {card.type === 'collectible' && modelOf(data.model) === 'spell' ? (
             <>
               <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} />
-              <div className="row">
+              <div className="row checkrow">
                 <span>Foil</span>
                 <label className="check">
                   <input type="checkbox" aria-label="Foil" data-field="foil" checked={data.foil === true} onChange={(e) => set('foil', e.target.checked)} />

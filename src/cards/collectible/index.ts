@@ -532,13 +532,14 @@ function spellGlass(g: CanvasRenderingContext2D, c: Ground, box: { x: number; y:
     g.lineWidth = width;
     g.stroke();
   };
-  const barTint = 'rgba(16,11,30,0.66)';
-  const barLine = 'rgba(232,226,255,0.55)';
+  // without a border or a field, the card's color is in the glass: deep enough for the pale words
+  const barTint = bleed ? alpha(mix(c.base, '#140d24', 0.55), 0.8) : 'rgba(16,11,30,0.66)';
+  const barLine = bleed ? alpha(mix(c.base, '#ffffff', 0.45), 0.75) : 'rgba(232,226,255,0.55)';
   if (bleed) {
     g.fillStyle = down(g, 1420, H, ['rgba(8,5,18,0)', 'rgba(8,5,18,0.82)']);
     g.fillRect(0, 1420, W, H - 1420);
     pane(78, 78, 1044, 108, 30, barTint, barLine, 4);
-    pane(100, 1056, 1000, 486, 14, 'rgba(20,13,36,0.68)', 'rgba(232,226,255,0.4)', 3);
+    pane(100, 1056, 1000, 486, 14, alpha(mix(c.base, '#140d24', 0.6), 0.8), alpha(mix(c.base, '#ffffff', 0.45), 0.6), 3);
     rounded(g, 1.5, 1.5, W - 3, H - 3, COLLECTIBLE_SIZE.radius - 2);
     g.strokeStyle = 'rgba(255,255,255,0.28)';
     g.lineWidth = 3;
@@ -640,11 +641,13 @@ function spell(c: Ground): void {
   g.shadowOffsetY = 5;
   g.beginPath();
   g.arc(990, 132, 34 * pop, 0, Math.PI * 2);
-  g.fillStyle = '#c9c4bd';
+  // the number and the seal are in the card's color too
+  const pip = mix(base, '#ffffff', 0.15);
+  g.fillStyle = pip;
   g.fill();
   g.restore();
-  write(g, String(num(d.cost, 0, 99)), 990, 149, spellFont(700, 52), INK, 'center');
-  seal(g, 1068, 132, 66 * pop, 'circle', 'eclipse');
+  write(g, String(num(d.cost, 0, 99)), 990, 149, spellFont(700, 52), isDark(pip) ? PALE : INK, 'center');
+  seal(g, 1068, 132, 66 * pop, 'circle', 'eclipse', mix(base, '#141016', 0.62), mix(base, '#ffffff', 0.6));
   g.restore();
 
   title(g, d.typeLine, 112, 1009, 52, 890, alegreya, layout === 'regular' ? INK : PALE);

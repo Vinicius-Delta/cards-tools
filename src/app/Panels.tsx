@@ -120,8 +120,8 @@ export function DeckList({
                   onMenu(menuAt(e, c.id));
                 }}
               >
-                <span className="thumb">
-                  {thumbs.cards[c.id] ? <img src={thumbs.cards[c.id]} alt="" draggable={false} /> : null}
+                <span className={thumbs.own[c.id] ? 'thumb own' : 'thumb'}>
+                  {thumbs.cards[c.id] ? <img src={thumbs.own[c.id] ?? thumbs.cards[c.id]} alt="" draggable={false} /> : null}
                 </span>
                 <span className="num">{place ?? '–'}</span>
                 <span className="meta">
