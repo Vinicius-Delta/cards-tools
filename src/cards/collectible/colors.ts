@@ -67,6 +67,15 @@ export const OWN_BORDER: Record<Model, string> = { creature: '#cfd4da', spell: '
 /** The kinds a card can be given. The others wait for more work: cards that have them still draw. */
 export const OFFERED: Model[] = ['spell'];
 
+/** A spell card's layouts: the art in its frame, run out to the black border, or all over the card. */
+export type Layout = 'regular' | 'extended' | 'borderless';
+export const LAYOUTS: { id: Layout; label: string }[] = [
+  { id: 'regular', label: 'Regular' },
+  { id: 'extended', label: 'Extended art' },
+  { id: 'borderless', label: 'Borderless' },
+];
+export const layoutOf = (v: unknown): Layout => (v === 'extended' || v === 'borderless' ? v : 'regular');
+
 export const modelOf = (v: unknown): Model => (v === 'creature' || v === 'duel' ? v : 'spell');
 
 /**

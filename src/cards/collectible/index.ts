@@ -9,10 +9,10 @@ import { drawFramed, framedRect, framingOf } from '../framing';
 import { fitText, win } from '../kit';
 import { Animation, frameOf, loadPicture, type Picture } from '../picture';
 import type { CardType, Field, FaceContext } from '../types';
-import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, mix, modelOf, MODELS, TEMPLATES, TYPES, type Model } from './colors';
+import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf, LAYOUTS, mix, modelOf, MODELS, TEMPLATES, TYPES, type Model } from './colors';
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
-import { energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
+import { cardFan, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
 /** The face in pixels, and the corner radius: a printed card's 5:7. */
@@ -30,6 +30,8 @@ export interface CollectibleData {
   kicker: string;
   line: string;
   model: string;
+  /** A spell's layout: regular, extended or borderless. */
+  layout: string;
   image: string;
   imageFrame?: unknown;
   name: string;
@@ -400,30 +402,37 @@ function creature(c: Ground): void {
 
 // ---- spell ----------------------------------------------------------------------------------------
 const SPELL_ART = { x: 100, y: 200, w: 1000, h: 730 };
+/** The extended art: the whole inner width, from under the name down behind the type line. */
+const SPELL_EXTENDED = { x: 48, y: 132, w: 1104, h: 880 };
+const SPELL_FULL = { x: 0, y: 0, w: W, h: H };
+const PALE = '#f7f4ff';
+
+/** A name or type bar in light printed stock. */
+function spellBar(g: CanvasRenderingContext2D, base: string, y: number, h: number): void {
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.5)';
+  g.shadowBlur = 10;
+  g.shadowOffsetX = 5;
+  g.shadowOffsetY = 6;
+  fill(g, 78, y, 1044, h, down(g, y, y + h, [mix(base, '#ffffff', 0.86), mix(base, '#ffffff', 0.56), mix(base, '#ffffff', 0.36)]), 30);
+  g.restore();
+  stock(g, 88, y + 6, 1024, h - 12, y, 'rgba(60,50,90,0.08)', 'rgba(255,255,255,0.3)', 24);
+  bevel(g, 78, y, 1044, h, 30, 5);
+}
 
 /**
- * All of the spell card that neither moves nor changes with its words: the solid black border, the
- * field in the card's color, the two bars and the empty text box. Its grain and shadows are slow to
- * draw, so it is drawn once and kept.
+ * All of the framed spell card that neither moves nor changes with its words: the solid black
+ * border, the field in the card's color, the text box and, where the art keeps to its window, the
+ * two bars. Its grain and shadows are slow to draw, so it is drawn once and kept.
  */
-function spellGround(g: CanvasRenderingContext2D, base: string, border: string, dim: number): void {
+function spellGround(g: CanvasRenderingContext2D, base: string, border: string, dim: number, bars: boolean): void {
   fill(g, 0, 0, W, H, border);
   fill(g, 48, 48, 1104, 1516, down(g, 48, 1564, [mix(base, '#ffffff', 0.12), mix(base, '#1c1630', 0.38 * dim), mix(base, '#1c1630', 0.55 * dim)]), 20);
   stock(g, 48, 48, 1104, 1516, 23, 'rgba(12,8,30,0.22)', 'rgba(220,210,255,0.14)', 190);
-
-  const bar = (y: number, h: number): void => {
-    g.save();
-    g.shadowColor = 'rgba(0,0,0,0.5)';
-    g.shadowBlur = 10;
-    g.shadowOffsetX = 5;
-    g.shadowOffsetY = 6;
-    fill(g, 78, y, 1044, h, down(g, y, y + h, [mix(base, '#ffffff', 0.86), mix(base, '#ffffff', 0.56), mix(base, '#ffffff', 0.36)]), 30);
-    g.restore();
-    stock(g, 88, y + 6, 1024, h - 12, y, 'rgba(60,50,90,0.08)', 'rgba(255,255,255,0.3)', 24);
-    bevel(g, 78, y, 1044, h, 30, 5);
-  };
-  bar(78, 108);
-  bar(944, 96);
+  if (bars) {
+    spellBar(g, base, 78, 108);
+    spellBar(g, base, 944, 96);
+  }
   fill(g, 100, 1056, 1000, 486, down(g, 1056, 1542, ['#f3eee4', '#e6dfd2']), 4);
   stock(g, 100, 1056, 1000, 486, 31, 'rgba(110,90,70,0.07)', 'rgba(255,255,255,0.45)', 70);
   g.strokeStyle = '#141116';
@@ -443,17 +452,120 @@ function spellGround(g: CanvasRenderingContext2D, base: string, border: string, 
   g.restore();
 }
 
+/** What lies over the extended art and holds still: black above it, shade at its foot, the name bar. */
+function spellExtendedTop(g: CanvasRenderingContext2D, base: string, border: string): void {
+  fill(g, 48, 40, 1104, 92, border);
+  g.fillStyle = down(g, 900, 1012, ['rgba(17,16,20,0)', 'rgba(17,16,20,0.55)']);
+  g.fillRect(48, 900, 1104, 112);
+  spellBar(g, base, 78, 108);
+}
+
+/** How much smaller than the card the blurred picture behind the glass is drawn. */
+const SOFT = 4;
+
+/**
+ * Dark glass over the art: the type line of the extended card, and on the borderless one the two
+ * bars, the text box, the shade under the small print and the card's cut edge. The picture behind
+ * the glass is blurred at a quarter of the size, which looks the same and is quick.
+ */
+function spellGlass(g: CanvasRenderingContext2D, c: Ground, box: { x: number; y: number; w: number; h: number }, bleed: boolean): void {
+  const soft = document.createElement('canvas');
+  soft.width = W / SOFT;
+  soft.height = H / SOFT;
+  const q = soft.getContext('2d', { willReadFrequently: true })!;
+  q.filter = `blur(${14 / SOFT}px)`;
+  q.scale(1 / SOFT, 1 / SOFT);
+  // the window is not told of this drawing: the picture's own box is the one it reports
+  art({ ...c, g: q, fc: { ...c.fc, onPicture: undefined } }, box);
+
+  const pane = (x: number, y: number, w: number, h: number, r: number, tint: string, line: string, width: number): void => {
+    g.save();
+    rounded(g, x, y, w, h, r);
+    g.clip();
+    g.drawImage(soft, x / SOFT, y / SOFT, w / SOFT, h / SOFT, x, y, w, h);
+    fill(g, x, y, w, h, tint);
+    g.restore();
+    rounded(g, x, y, w, h, r);
+    g.strokeStyle = line;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  const barTint = 'rgba(16,11,30,0.66)';
+  const barLine = 'rgba(232,226,255,0.55)';
+  if (bleed) {
+    g.fillStyle = down(g, 1420, H, ['rgba(8,5,18,0)', 'rgba(8,5,18,0.82)']);
+    g.fillRect(0, 1420, W, H - 1420);
+    pane(78, 78, 1044, 108, 30, barTint, barLine, 4);
+    pane(100, 1056, 1000, 486, 14, 'rgba(20,13,36,0.68)', 'rgba(232,226,255,0.4)', 3);
+    rounded(g, 1.5, 1.5, W - 3, H - 3, COLLECTIBLE_SIZE.radius - 2);
+    g.strokeStyle = 'rgba(255,255,255,0.28)';
+    g.lineWidth = 3;
+    g.stroke();
+  }
+  pane(78, 944, 1044, 96, 30, barTint, barLine, 4);
+}
+
 function spell(c: Ground): void {
-  const { g, fc, d, t, base, border } = c;
-  const onEdge = isLight(border) ? INK : '#f3f0ea';
+  const { g, fc, d, t, base, border, prep } = c;
+  const layout = layoutOf(d.layout);
+  const bleed = layout === 'borderless';
+  const wide = layout === 'extended';
+  const onEdge = '#f3f0ea';
   // the theme's color sinks into shade; a template stays pale
   const dim = TEMPLATES.spell.some((x) => x.id === d.color) ? 0.16 : 1;
-  g.drawImage(
-    kept(`spell ${base} ${border} ${dim}`, W, H, (q) => spellGround(q, base, border, dim)),
-    0,
-    0,
-  );
-  title(g, d.name, 112, 158, 76, 820, alegreya);
+  const A = bleed ? SPELL_FULL : wide ? SPELL_EXTENDED : SPELL_ART;
+  if (!bleed) {
+    g.drawImage(
+      kept(`spell ${base} ${border} ${dim} ${!wide}`, W, H, (q) => spellGround(q, base, border, dim, !wide)),
+      0,
+      0,
+    );
+  }
+
+  art(c, A);
+  // the mist opens on the picture
+  const mist = 1 - easeOutCubic(win(t, 0.2, 0.9));
+  if (mist > 0) {
+    const [mx, my] = [A.x + A.w / 2, A.y + A.h / 2];
+    const veil = g.createRadialGradient(mx, my, 0, mx, my, Math.hypot(A.w, A.h) * 0.535);
+    const inner = 1 - mist;
+    veil.addColorStop(Math.min(0.9, inner * 0.9), alpha(mix(base, '#ffffff', 0.4), inner > 0 ? 0 : mist));
+    veil.addColorStop(1, alpha(mix(base, '#ffffff', 0.4), mist));
+    g.fillStyle = veil;
+    g.fillRect(A.x, A.y, A.w, A.h);
+  }
+  if (layout === 'regular') {
+    g.strokeStyle = '#141116';
+    g.lineWidth = 8;
+    g.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
+    bevel(g, A.x - 12, A.y - 12, A.w + 24, A.h + 24, 2, 5);
+    // then its edges light
+    const glow = Math.sin(Math.PI * win(t, 0.8, 1));
+    if (glow > 0) {
+      // blurred once, then only faded
+      const edgeLight = kept('spell glow', W, H, (q) => {
+        q.shadowColor = '#fff6d8';
+        q.shadowBlur = 40;
+        q.strokeStyle = '#fff6d8';
+        q.lineWidth = 10;
+        q.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
+      });
+      g.save();
+      g.globalAlpha = glow;
+      g.drawImage(edgeLight, 0, 0);
+      g.restore();
+    }
+  } else {
+    if (wide) g.drawImage(kept(`spell top ${base} ${border}`, W, H, (q) => spellExtendedTop(q, base, border)), 0, 0);
+    // a moving picture moves behind the glass too; a still one is blurred once
+    if (prep instanceof Animation) spellGlass(g, c, A, bleed);
+    else {
+      const key = `spell glass ${layout} ${base} ${prep ? d.image : ''} ${JSON.stringify(framingOf(d.imageFrame))}`;
+      g.drawImage(kept(key, W, H, (q) => spellGlass(q, c, A, bleed)), 0, 0);
+    }
+  }
+
+  title(g, d.name, 112, 158, 76, 820, alegreya, bleed ? PALE : INK);
   // the cost lights up: a number and the spell's seal
   const lit = win(t, 1.1, 0.4);
   const pop = 1 + 0.25 * Math.sin(Math.PI * lit);
@@ -472,53 +584,21 @@ function spell(c: Ground): void {
   seal(g, 1068, 132, 66 * pop, 'circle', 'eclipse');
   g.restore();
 
-  const A = SPELL_ART;
-  art(c, A);
-  // the mist opens on the picture
-  const mist = 1 - easeOutCubic(win(t, 0.2, 0.9));
-  if (mist > 0) {
-    const veil = g.createRadialGradient(600, 565, 0, 600, 565, 660);
-    const inner = 1 - mist;
-    veil.addColorStop(Math.min(0.9, inner * 0.9), alpha(mix(base, '#ffffff', 0.4), inner > 0 ? 0 : mist));
-    veil.addColorStop(1, alpha(mix(base, '#ffffff', 0.4), mist));
-    g.fillStyle = veil;
-    g.fillRect(A.x, A.y, A.w, A.h);
-  }
-  g.strokeStyle = '#141116';
-  g.lineWidth = 8;
-  g.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
-  bevel(g, A.x - 12, A.y - 12, A.w + 24, A.h + 24, 2, 5);
-  // then its edges light
-  const glow = Math.sin(Math.PI * win(t, 0.8, 1));
-  if (glow > 0) {
-    // blurred once, then only faded
-    const lit = kept('spell glow', W, H, (q) => {
-      q.shadowColor = '#fff6d8';
-      q.shadowBlur = 40;
-      q.strokeStyle = '#fff6d8';
-      q.lineWidth = 10;
-      q.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
-    });
-    g.save();
-    g.globalAlpha = glow;
-    g.drawImage(lit, 0, 0);
-    g.restore();
-  }
+  title(g, d.typeLine, 112, 1009, 52, 890, alegreya, layout === 'regular' ? INK : PALE);
+  cardFan(g, 1062, 992);
 
-  title(g, d.typeLine, 112, 1009, 52, 890, alegreya);
-  setMark(g, 1064, 992, 32, 'spell');
-
+  const ink = bleed ? PALE : INK;
   g.save();
   g.globalAlpha = easeOutCubic(win(t, 1.8, 0.6));
-  const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 62, minSize: 38, font: crimson(), color: INK });
+  const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 62, minSize: 38, font: crimson(), color: ink });
   g.restore();
   if (d.quote) {
     g.save();
     g.globalAlpha = easeOutCubic(win(t, 2.6, 0.6));
     const y = Math.min(end + 20, 1420);
-    g.fillStyle = 'rgba(30,22,14,0.3)';
+    g.fillStyle = bleed ? 'rgba(240,235,255,0.35)' : 'rgba(30,22,14,0.3)';
     g.fillRect(190, y - 30, 820, 3);
-    lines(g, `“${d.quote}”`, { x: 142, y: y + 46, maxW: 920, maxLines: 2, size: 52, minSize: 32, font: crimson(true), color: INK });
+    lines(g, `“${d.quote}”`, { x: 142, y: y + 46, maxW: 920, maxLines: 2, size: 52, minSize: 32, font: crimson(true), color: ink });
     g.restore();
   }
 
@@ -618,6 +698,8 @@ export const collectible: CardType<CollectibleData> = {
   fields: [
     // picked with pictures, above the form
     { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Only spell can be picked for now; it reads cost, typeLine, rules and quote. Cards already made as creature or duel keep their kind and their fields.', showIf: () => false },
+    // picked with pictures, under the kind
+    { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
     { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: isCreature, hint: 'Optional: the subject alone, a transparent PNG the same size as the art. It steps over the frame.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
@@ -655,6 +737,7 @@ export const collectible: CardType<CollectibleData> = {
     kicker: '',
     line: '',
     model: 'spell',
+    layout: 'regular',
     image: '',
     name: 'Render Fox',
     color: 'auto',

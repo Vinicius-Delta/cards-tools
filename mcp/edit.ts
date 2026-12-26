@@ -90,7 +90,7 @@ function setData(card: ProjectCard, given: Data, images: Set<string>): void {
         : bad(`A ${cardTypeName(card)} card has no "${key}". It has: ${[...fields.keys()].join(', ')}.`));
     // a kind that is not offered stays on the cards that have it, and is given to no other
     if (card.type === 'collectible' && key === 'model' && value !== card.data.model && !OFFERED.some((m) => m === value)) bad(`model must be one of: ${OFFERED.join(', ')}.`);
-    if (card.type === 'collectible' && key === 'border' && value !== 'auto' && modelOf(card.data.model) === 'spell') bad("A spell card's border is solid black: there is no border to choose.");
+    if (card.type === 'collectible' && key === 'border' && value !== 'auto' && modelOf(card.data.model) === 'spell') bad("A spell card's border is not a choice: it is solid black, and layout borderless has none.");
     const next = check(f, value, key, images);
     // a group given in part keeps the rest
     card.data[key] = f.kind === 'group' ? { ...((card.data[key] as Data) ?? (defaultFor(f) as Data)), ...(next as Data) } : next;

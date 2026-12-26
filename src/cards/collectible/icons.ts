@@ -212,7 +212,6 @@ export function levelStar(g: Ctx, x: number, y: number, r: number): void {
 
 const SET_MARKS = {
   creature: { frame: 'scallop', metal: ['#fbe9a6', '#b98a24'], leaves: 4 },
-  spell: { frame: 'octagon', metal: ['#f2f8ff', '#86a9cc'], leaves: 3 },
   duel: { frame: 'hexagon', metal: ['#f0c39a', '#a9683a'], leaves: 2 },
   foil: { frame: 'burst', metal: ['#8ff0e0', '#b9a5ff', '#ff9fcf', '#ffe08a'], leaves: 0 },
 } as const;
@@ -238,7 +237,56 @@ export function setMark(g: Ctx, x: number, y: number, r: number, model: keyof ty
     g.fill();
     g.fillRect(x - k * 0.72, y + k * 0.48, k * 1.44, k * 0.2);
   } else if (mark.leaves === 4) for (let i = 0; i < 4; i++) leaf(g, x, y, k * 0.92, k * 0.6, Math.PI / 4 + (i * Math.PI) / 2);
-  else if (mark.leaves === 3) for (const d of [-1, 0, 1]) leaf(g, x, y + k * 0.48, k * (d ? 0.9 : 1.08), k * 0.42, -Math.PI / 2 + d * 0.95);
   else for (const d of [-1, 1]) leaf(g, x, y + k * 0.45, k * 0.98, k * 0.56, -Math.PI / 2 + d * 0.62);
+  g.restore();
+}
+
+/** The spell's set symbol, a fan of three cards, on a grid of 100: one card, turned round a pivot. */
+const FAN = { card: { x: 33, y: 18, w: 34, h: 50, r: 6 }, pivot: [50, 90], turns: [-32, 0, 32], pip: [[50, 31], [59, 43], [50, 55], [41, 43]] as Point[] };
+
+export function cardFan(g: Ctx, x: number, y: number): void {
+  // about 83px across on a 1200px card
+  const k = 0.832;
+  const { card, pivot, turns, pip } = FAN;
+  g.save();
+  g.translate(x - 50 * k, y - 52 * k);
+  g.scale(k, k);
+  g.lineJoin = 'round';
+  const each = (angles: number[], draw: () => void): void => {
+    for (const a of angles) {
+      g.save();
+      g.translate(pivot[0], pivot[1]);
+      g.rotate((a * Math.PI) / 180);
+      g.translate(-pivot[0], -pivot[1]);
+      g.beginPath();
+      g.roundRect(card.x, card.y, card.w, card.h, card.r);
+      draw();
+      g.restore();
+    }
+  };
+  // a light halo first, so the symbol also reads on the dark bars
+  each(turns, () => {
+    g.strokeStyle = 'rgba(255,255,255,0.92)';
+    g.lineWidth = 13;
+    g.stroke();
+  });
+  const metal = g.createLinearGradient(card.x, card.y, card.x + card.w, card.y + card.h);
+  metal.addColorStop(0, '#f5faff');
+  metal.addColorStop(1, '#86a9cc');
+  each(turns, () => {
+    g.fillStyle = metal;
+    g.fill();
+    g.strokeStyle = '#1b1712';
+    g.lineWidth = 5.5;
+    g.stroke();
+  });
+  // the dark diamond is on the front card alone
+  each([turns[2]], () => {
+    g.beginPath();
+    pip.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+    g.closePath();
+    g.fillStyle = '#1b1712';
+    g.fill();
+  });
   g.restore();
 }

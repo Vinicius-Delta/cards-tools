@@ -3,7 +3,7 @@
  * motion is, and the swatches for the card's color and its border.
  */
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BORDERS, MODELS, modelOf, OFFERED, OWN_BORDER, TEMPLATES, TYPES, type Model } from '../cards/collectible/colors';
+import { BORDERS, LAYOUTS, layoutOf, MODELS, modelOf, OFFERED, OWN_BORDER, TEMPLATES, TYPES, type Layout, type Model } from '../cards/collectible/colors';
 import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
@@ -50,55 +50,65 @@ export function Swatches({ label, which, value, onChange }: { label: string; whi
   );
 }
 
-function Face({ project, card, model, urlOf }: { project: Project; card: ProjectCard; model: Model; urlOf: (a: string) => string | undefined }): React.JSX.Element {
+function Face({ project, card, change, urlOf }: { project: Project; card: ProjectCard; change: Record<string, unknown>; urlOf: (a: string) => string | undefined }): React.JSX.Element {
   const [url, setUrl] = useState('');
+  const what = JSON.stringify(change);
   useEffect(() => {
     let live = true;
     const position = project.cards.findIndex((c) => c.id === card.id);
     const input = cardFace(project, card.id, urlOf, position);
-    void faceThumb({ ...input, data: { ...input.data, model } }).then((p) => live && setUrl(p.url));
+    void faceThumb({ ...input, data: { ...input.data, ...(JSON.parse(what) as Record<string, unknown>) } }).then((p) => live && setUrl(p.url));
     return () => {
       live = false;
     };
-  }, [project, card, model, urlOf]);
+  }, [project, card, what, urlOf]);
   return url ? <img src={url} alt="" /> : <span className="blank" />;
 }
 
-export function KindPicker({ project, card, onPick }: { project: Project; card: ProjectCard; onPick: (m: Model) => void }): React.JSX.Element {
+/** A choice made from pictures of the card itself, as each option would draw it. */
+function CardPicker<T extends string>({ label, field, value, options, project, card, onPick }: { label: string; field: string; value: T; options: { id: T; label: string }[]; project: Project; card: ProjectCard; onPick: (id: T) => void }): React.JSX.Element {
   const pop = usePopover();
   const { urlOf } = useContext(FieldContext);
-  const model = modelOf(card.data.model);
-  const label = MODELS.find((m) => m.id === model)!.label;
+  // a card made as a kind that is no longer offered still says what it is
+  const name = options.find((o) => o.id === value)?.label ?? MODELS.find((m) => m.id === value)?.label ?? value;
   return (
     <>
       <div className="row">
-        <span>Kind</span>
-        <button type="button" className="picker themepick kindpick" aria-haspopup="dialog" aria-expanded={pop.open?.id === 'kind'} onClick={(e) => pop.toggle('kind', e)}>
-          <Face project={project} card={card} model={model} urlOf={urlOf} />
-          {label}
+        <span>{label}</span>
+        <button type="button" className="picker themepick kindpick" data-field={field} aria-haspopup="dialog" aria-expanded={pop.open?.id === field} onClick={(e) => pop.toggle(field, e)}>
+          <Face project={project} card={card} change={{ [field]: value }} urlOf={urlOf} />
+          {name}
           <i aria-hidden="true">⌄</i>
         </button>
       </div>
       {pop.open ? (
-        <Popover anchor={pop.open.anchor} label="Kind" className="themes kinds" focus={pop.open.focus} onClose={pop.close}>
-          {MODELS.filter((m) => OFFERED.includes(m.id)).map((m) => (
+        <Popover anchor={pop.open.anchor} label={label} className={`themes kinds ${field}s`} focus={pop.open.focus} onClose={pop.close}>
+          {options.map((o) => (
             <button
-              key={m.id}
+              key={o.id}
               type="button"
-              aria-label={m.label}
-              aria-pressed={m.id === model}
-              data-autofocus={m.id === model || undefined}
+              aria-label={o.label}
+              aria-pressed={o.id === value}
+              data-autofocus={o.id === value || undefined}
               onClick={() => {
                 pop.close(true);
-                onPick(m.id);
+                onPick(o.id);
               }}
             >
-              <Face project={project} card={card} model={m.id} urlOf={urlOf} />
-              <span>{m.label}</span>
+              <Face project={project} card={card} change={{ [field]: o.id }} urlOf={urlOf} />
+              <span>{o.label}</span>
             </button>
           ))}
         </Popover>
       ) : null}
     </>
   );
+}
+
+export function KindPicker({ project, card, onPick }: { project: Project; card: ProjectCard; onPick: (m: Model) => void }): React.JSX.Element {
+  return <CardPicker label="Kind" field="model" value={modelOf(card.data.model)} options={MODELS.filter((m) => OFFERED.includes(m.id))} project={project} card={card} onPick={onPick} />;
+}
+
+export function LayoutPicker({ project, card, onPick }: { project: Project; card: ProjectCard; onPick: (l: Layout) => void }): React.JSX.Element {
+  return <CardPicker label="Layout" field="layout" value={layoutOf(card.data.layout)} options={LAYOUTS} project={project} card={card} onPick={onPick} />;
 }
