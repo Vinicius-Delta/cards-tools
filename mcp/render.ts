@@ -54,9 +54,12 @@ function electron(): string {
   }
 }
 
+/** `name` as part of a file name: no folders, nothing a file system refuses. */
+const cleanName = (name: string, or: string): string => name.replace(/[^\p{L}\p{N} _.-]+/gu, '').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60) || or;
+
 /** `name` as a new .mp4 in `folder`: never a path, and never over a file that is there. */
 function newFile(folder: string, name: string): string {
-  const base = name.replace(/\.mp4$/i, '').replace(/[^\p{L}\p{N} _.-]+/gu, '').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60) || 'video';
+  const base = cleanName(name.replace(/\.mp4$/i, ''), 'video');
   let file = path.join(folder, `${base}.mp4`);
   for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.part`); n++) file = path.join(folder, `${base} ${n}.mp4`);
   return file;
@@ -103,6 +106,39 @@ export class Renderer {
       throw err;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /** The pictures of a 4:5 project, as the app exports them, in a new folder inside `folder`. */
+  images(project: string, folder: string, name: string): Promise<{ folder: string; files: string[] }> {
+    const next = this.pictures.catch(() => {}).then(() => this.post(project, folder, name));
+    this.pictures = next;
+    return next;
+  }
+
+  private async post(project: string, folder: string, name: string): Promise<{ folder: string; files: string[] }> {
+    electron(); // before anything is made
+    fs.mkdirSync(folder, { recursive: true });
+    const base = path.join(folder, `${cleanName(name, 'post')} - 4x5 PNG`);
+    let into = base;
+    for (let n = 2; fs.existsSync(into); n++) into = `${base} ${n}`;
+    fs.mkdirSync(into);
+    try {
+      const child = run([`--project=${project}`, `--pngs=${into}`], path.join(this.data, 'preview'));
+      let said = '';
+      child.stdout!.on('data', (d: Buffer) => (said = (said + d.toString()).slice(-16000)));
+      const stuck = setTimeout(() => child.kill(), 2 * PICTURES_MS);
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.on('error', reject);
+        child.on('close', resolve);
+      }).finally(() => clearTimeout(stuck));
+      const { ok, failed } = answerIn(said);
+      if (!ok) throw new Refusal(`The pictures could not be made: ${failed ?? `the app closed early (${code})`}`);
+      return { folder: into, files: (JSON.parse(ok) as { files: string[] }).files };
+    } catch (err) {
+      // the folder was made here and holds only what this run wrote
+      fs.rmSync(into, { recursive: true, force: true });
+      throw err;
     }
   }
 

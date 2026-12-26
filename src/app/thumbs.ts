@@ -23,7 +23,7 @@ import type { DeckSpec, FaceTheme, Format } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
 
 /** Thumbnail size, for tall and wide videos. */
-const SIZES: Record<Format, { w: number; h: number }> = { '9:16': { w: 174, h: 232 }, '16:9': { w: 232, h: 155 } };
+const SIZES: Record<Format, { w: number; h: number }> = { '9:16': { w: 174, h: 232 }, '16:9': { w: 232, h: 155 }, '4:5': { w: 174, h: 218 } };
 const sizeOf = (format: Format | undefined): { w: number; h: number } => SIZES[format ?? '9:16'];
 
 export interface FaceInput {

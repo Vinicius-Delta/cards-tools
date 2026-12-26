@@ -96,8 +96,9 @@ function inPanel(picture: Still, panel: Box, frame: Framing | undefined): Framin
   return { ...UNFRAMED, fit: !same };
 }
 
-export function compareArt(before: Compared, after: Compared, colors: () => ShellColors, font: string): Art {
-  const swept = (t: number): number => easeInOutCubic(clamp01((t - COMPARE_REST) / COMPARE_SWEEP));
+/** `side`: 0 or 1 holds it on Before or After, for the two pictures a post makes of it. */
+export function compareArt(before: Compared, after: Compared, colors: () => ShellColors, font: string, side: () => number | null = () => null): Art {
+  const swept = (t: number): number => side() ?? easeInOutCubic(clamp01((t - COMPARE_REST) / COMPARE_SWEEP));
   const moving = (p: Picture, t: number): number => (p instanceof Animation ? p.indexAt(t) : 0);
   return {
     key: (t) => `${swept(t)} ${moving(before.picture, t)} ${moving(after.picture, t)}`,
@@ -210,9 +211,11 @@ export function mosaicBoxes(W: number, H: number, ratio: number): Box[] {
     const h = w / ratio;
     return [0, 1, 2, 3].map((i) => ({ x: margin + i * (w + gap), y: 190 * u, w, h }));
   }
-  const w = (W - 2 * margin - gap) / 2;
+  // on a 4:5 page the block is held by its height, to leave the words their room
+  const w = Math.min((W - 2 * margin - gap) / 2, H < 1.5 * W ? ((0.627 * H - gap) / 2) * ratio : Infinity);
   const h = w / ratio;
-  return [0, 1, 2, 3].map((i) => ({ x: margin + (i % 2) * (w + gap), y: 0.103 * H + Math.floor(i / 2) * (h + gap), w, h }));
+  const left = (W - 2 * w - gap) / 2;
+  return [0, 1, 2, 3].map((i) => ({ x: left + (i % 2) * (w + gap), y: 0.103 * H + Math.floor(i / 2) * (h + gap), w, h }));
 }
 
 /** `faces` are the four cards, each already drawn in full, upright in a wide video too. */

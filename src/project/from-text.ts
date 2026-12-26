@@ -37,6 +37,7 @@ const TITLE_MAX = 48;
 const ROOM: Record<Format, { rows: number; chars: number; chips: number }> = {
   '9:16': { rows: 12, chars: 45, chips: 3 },
   '16:9': { rows: 7, chars: 80, chips: 6 },
+  '4:5': { rows: 6, chars: 60, chips: 6 },
 };
 
 /** The rows a block of content takes; the headline is not counted. */

@@ -6,7 +6,7 @@ import { CARD_TYPES, cardTypeName, rendererFor, templateBlocks } from '../src/ca
 import { BLOCK_ORDER, BLOCKS, isLarge, MAX_BLOCKS, parseBlocks, type BlockKind } from '../src/cards/blocks';
 import type { Field } from '../src/cards/types';
 import { FONT_FAMILIES } from '../src/engine/fonts';
-import { TRANSITIONS, type ClosingTemplate, type OpeningTemplate } from '../src/engine/types';
+import { type Format, TRANSITIONS, type ClosingTemplate, type OpeningTemplate } from '../src/engine/types';
 import { isHex } from '../src/project/color';
 import { DECK_TEMPLATES } from '../src/project/deck-templates';
 import { isVideoName } from '../src/project/media';
@@ -147,7 +147,7 @@ export function updateCard(p: Project, ref: string | number, input: CardInput, i
 
 export interface ProjectInput {
   name?: string;
-  format?: '9:16' | '16:9';
+  format?: Format;
   theme?: string;
   colors?: string[];
   fonts?: { title?: string; body?: string; size?: 'S' | 'M' | 'L' };
@@ -220,7 +220,7 @@ export function updateProject(p: Project, input: ProjectInput): void {
 }
 
 /** A new project: blank (no cards yet) or one of the outlines of "New from template". */
-export function startProject(name: string, template: string | undefined, format: '9:16' | '16:9' | undefined, fromTemplate: (i: number) => Project): Project {
+export function startProject(name: string, template: string | undefined, format: Format | undefined, fromTemplate: (i: number) => Project): Project {
   let p: Project;
   if (template && template.toLowerCase() !== 'blank') {
     const i = DECK_TEMPLATES.findIndex((t) => t.name.toLowerCase() === template.toLowerCase());
@@ -304,6 +304,6 @@ export function describe(): Data {
     fonts: Object.keys(FONT_FAMILIES),
     transitions: TRANSITIONS,
     templates: ['blank', ...DECK_TEMPLATES.map((t) => `${t.name}: ${t.about}`)],
-    lengths: 'preview_cards shows whether text fits. As a first guess keep headlines under 60 characters, body text under 180, list items under 30, the header name under 20 (9:16) or 35 (16:9) and the footer under 50.',
+    lengths: 'preview_cards shows whether text fits. As a first guess keep headlines under 60 characters, body text under 180, list items under 30, the header name under 20 (9:16 and 4:5) or 35 (16:9) and the footer under 50.',
   };
 }

@@ -3,6 +3,7 @@
  * cards (modelled as thin oriented boxes) interpenetrate, or a card crosses the shadow-catcher
  * plane. Run: npm run check:clip
  */
+import type { Format } from '../src/engine/types';
 import * as THREE from 'three';
 import { computeLayout, groundZ, type Layout } from '../src/engine/layout';
 import { buildTimeline } from '../src/engine/timeline';
@@ -68,8 +69,8 @@ function minZ(p: Pose, size: Layout): number {
 interface Hit { key: string; t0: number; t1: number; max: number; tMax: number }
 
 /** Samples one timeline for one aspect; returns the intersection intervals found. */
-function scan(spec: TimelineSpec, aspect: number, fps: number): Hit[] {
-  const layout = computeLayout(aspect);
+function scan(spec: TimelineSpec, aspect: number, fps: number, format?: Format): Hit[] {
+  const layout = computeLayout(aspect, format);
   const tl = buildTimeline(spec, layout);
   const GROUND_Z = groundZ(spec.cards.length);
   const open = new Map<string, Hit>();
@@ -145,9 +146,9 @@ if (process.env.MATRIX) {
           caption: { kicker: '', line: '' },
         })),
       };
-      for (const [aname, aspect] of [['9:16', 9 / 16], ['16:9', 16 / 9]] as const) {
+      for (const [aname, aspect] of [['9:16', 9 / 16], ['16:9', 16 / 9], ['4:5', 4 / 5]] as const) {
         try {
-          const hits = scan(spec, aspect, 20);
+          const hits = scan(spec, aspect, 20, aname);
           problems += hits.length;
           console.log(`n=${String(n).padStart(2)} ${pname.padEnd(11)} ${ends.padEnd(13)} ${aname}: ${hits.length ? hits.length + ' interval(s)' : 'ok'}`);
           show(hits.slice(0, 6));
@@ -160,10 +161,10 @@ if (process.env.MATRIX) {
     }
   }
 } else {
-  for (const [name, aspect] of [['9:16', 9 / 16], ['16:9', 16 / 9]] as const) {
+  for (const [name, aspect] of [['9:16', 9 / 16], ['16:9', 16 / 9], ['4:5', 4 / 5]] as const) {
     for (const motion of TRANSITIONS) {
       const deck = { ...DEMO_DECK, cards: DEMO_DECK.cards.map((c) => ({ ...c, transition: motion })) };
-      const hits = scan(resolveTimelineSpec(deck), aspect, FPS);
+      const hits = scan(resolveTimelineSpec(deck), aspect, FPS, name);
       console.log(`${name} ${motion}: ${hits.length} intersection interval(s)`);
       show(hits);
       problems += hits.length;

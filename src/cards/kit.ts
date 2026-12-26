@@ -1,14 +1,14 @@
 import { clamp01, easeInOutCubic, easeOutCubic } from '../engine/ease';
 import { wrapLines } from '../engine/overlay';
-import type { Box, FaceTheme } from '../engine/types';
+import type { Box, FaceTheme, Format } from '../engine/types';
 import type { FaceContext } from './types';
 
 export const FACE_W = 1200;
 export const FACE_H = 1600;
 
-/** Face size in pixels: tall cards for 9:16, wide ones for 16:9. */
-export const faceSize = (format: '9:16' | '16:9' = '9:16'): { w: number; h: number } =>
-  format === '16:9' ? { w: 1800, h: 1200 } : { w: FACE_W, h: FACE_H };
+/** Face size in pixels: tall cards for 9:16, wide ones for 16:9, 4:5 ones for posts. */
+export const faceSize = (format: Format = '9:16'): { w: number; h: number } =>
+  format === '16:9' ? { w: 1800, h: 1200 } : format === '4:5' ? { w: FACE_W, h: 1500 } : { w: FACE_W, h: FACE_H };
 export const PAD = 72;
 /** The header and footer on a card, in face pixels: big enough to read with the video on a phone. */
 export const BRAND_SIZE = 48;

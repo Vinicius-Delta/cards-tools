@@ -62,7 +62,7 @@ export function App(): React.JSX.Element {
   const [saved, setSaved] = useState<Project>(project);
   const [selection, setSelection] = useState<Selection>({ kind: 'intro' });
   const [tab, setTab] = useState<Tab>('content');
-  const [choice, setChoice] = useState<ExportChoice>(FIRST_CHOICE);
+  const [asked, setChoice] = useState<ExportChoice>(FIRST_CHOICE);
   const [gif, setGif] = useState<{ plan: GifPlan; length: number } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page'; left?: number } | null>(null);
@@ -145,6 +145,13 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look]);
 
+  // 4:5 is for a post: pictures only, and what was picked comes back with the other formats
+  const post = project.format === '4:5';
+  const choice = useMemo((): ExportChoice => (post ? { ...asked, as: 'png', pngKind: 'post' } : asked), [asked, post]);
+  // the styles of the pictures of cards follow the shape of the format
+  useEffect(() => {
+    document.documentElement.dataset.format = project.format;
+  }, [project.format]);
   // on the export screen the player shows the video as it will be written, loop and all
   const previewLoop = tab === 'export' && choice.as === 'mp4' && choice.loopMp4;
   // Rebuild the 3D deck as the project changes, typing included: at once after a quiet moment, and

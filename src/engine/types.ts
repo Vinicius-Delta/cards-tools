@@ -3,12 +3,17 @@ import type { BlockKind } from '../cards/blocks/types';
 import type { CardBack } from './backs';
 import type { Fonts } from './fonts';
 
-export type Format = '9:16' | '16:9';
+/** 4:5 is for pictures (an Instagram carousel): it has no video, GIF or web page. */
+export type Format = '9:16' | '16:9' | '4:5';
 
 export const FORMAT_SIZE: Record<Format, { width: number; height: number }> = {
   '9:16': { width: 1080, height: 1920 },
   '16:9': { width: 1920, height: 1080 },
+  '4:5': { width: 1080, height: 1350 },
 };
+
+/** The classes of a list of pictures in the video's shape, for the styles that size them. */
+export const shapeClass = (format: Format | undefined): 'tall' | 'wide' | 'tall post' => (format === '16:9' ? 'wide' : format === '4:5' ? 'tall post' : 'tall');
 
 /** How a card arrives; one choice for the whole deck. */
 export type TransitionKind = 'swipe' | 'flip' | 'deal' | 'rise';

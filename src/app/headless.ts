@@ -6,13 +6,14 @@ import { cardSpec, parseProject, shownCards, toDeckSpec, usedAssets, type Projec
 import { ASSET_REF } from '../player/data';
 import { exportGif, sequenceSpec, type GifPlan } from './gif';
 import { cutsOf } from './limits';
+import { pngNames } from './names';
 import { faceThumb } from './thumbs';
 import type { LaunchArgs } from '../renderer/api';
 import { pngOf, Preview } from './preview';
 
-const PREVIEW_WIDTH = { '9:16': 540, '16:9': 720 };
+const PREVIEW_WIDTH = { '9:16': 540, '16:9': 720, '4:5': 540 };
 
-/** Command-line modes: `--export=<mp4>`, `--stills=<dir>` and `--preview=<dir>`, for the demo or `--project=<dir>`. */
+/** Command-line modes: `--export=<mp4>`, `--pngs=<dir>` (a 4:5 post), `--stills=<dir>` and `--preview=<dir>`, for the demo or `--project=<dir>`. */
 export async function runHeadless(args: LaunchArgs): Promise<void> {
   const canvas = document.createElement('canvas');
   document.body.appendChild(canvas);
@@ -72,6 +73,24 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
         }
       }
       await window.api.quit(0, JSON.stringify({ cards: out }));
+      return;
+    }
+    if (args.pngs) {
+      if (project.format !== '4:5') throw new Error('Pictures are exported from a 4:5 project');
+      if (!shownCards(project).length) throw new Error('There are no cards to export');
+      preview.setFormat(project.format);
+      await preview.setDeck(toDeckSpec(project, (a) => assets.urlOf(a)));
+      const files: string[] = [];
+      await preview.exportPngs(
+        'post',
+        FORMAT_SIZE[project.format],
+        async (name, png) => {
+          await window.api.saveStill(name, png);
+          files.push(name);
+        },
+        pngNames(project),
+      );
+      await window.api.quit(0, JSON.stringify({ files }));
       return;
     }
     const size = { width: args.width, height: args.height };

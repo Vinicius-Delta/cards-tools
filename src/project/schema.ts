@@ -444,7 +444,7 @@ export function parseProject(json: unknown): Project {
     version: 2,
     transition: json.version === 1 ? commonTransition(cardsIn) : (TRANSITIONS.find((t) => t === json.transition) ?? base.transition),
     name: typeof json.name === 'string' ? json.name : base.name,
-    format: json.format === '16:9' ? '16:9' : '9:16',
+    format: json.format === '16:9' || json.format === '4:5' ? json.format : '9:16',
     theme: { background: base.theme.background, palettes: oldSets as Record<string, FaceTheme>, colors: base.theme.colors, back },
     wallpaper: parseWallpaper(json.wallpaper),
     themeId: typeof json.themeId === 'string' ? json.themeId : undefined,

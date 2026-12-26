@@ -48,6 +48,8 @@ export interface LaunchArgs {
   fps: number;
   /** Folder for --stills=<dir> (review PNGs); null when not capturing stills. */
   stills: string | null;
+  /** Folder for --pngs=<dir>: the pictures of a 4:5 project; null otherwise. */
+  pngs: string | null;
   /** Folder for --preview=<dir>: a picture of each card in `pick` and end in `ends`, and what of it is cut. */
   preview: string | null;
   /** --ends=opening,closing, for --preview. */

@@ -7,6 +7,8 @@ export const CARD_RADIUS = 0.2;
 /** Card size in world units and how much of the frame the resting card may fill, per format. */
 export const CARD_SHAPES: Record<Format, { w: number; h: number; fillW: number; fillH: number; stageNX: number; stageNY: number }> = {
   '9:16': { w: 3, h: 4, fillW: 0.74, fillH: 0.56, stageNX: 0.5, stageNY: 0.46 },
+  // the post format: a card of its own shape, which is also the shape of its picture
+  '4:5': { w: 3.2, h: 4, fillW: 0.74, fillH: 0.56, stageNX: 0.5, stageNY: 0.46 },
   // wide videos get wide cards, set to the right: the header and captions take the column on the left
   '16:9': { w: 6, h: 4, fillW: 0.8, fillH: 0.84, stageNX: 0.625, stageNY: 0.5 },
 };

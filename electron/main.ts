@@ -47,6 +47,7 @@ const [argW, argH] = argValue('size')
 const argFps = Number(argValue('fps') ?? 30);
 const stillsArg = argValue('stills') ?? null;
 const previewArg = argValue('preview') ?? null;
+const pngsArg = argValue('pngs') ?? null;
 const projectArg = argValue('project') ?? null;
 /** `--shot=<png>`: open the real window, wait for the first render, save a screenshot, quit. */
 const shotArg = argValue('shot') ?? null;
@@ -79,7 +80,7 @@ function createWindow(): void {
     useContentSize: true,
     title: 'cards',
     autoHideMenuBar: true,
-    show: !exportArg && !stillsArg && !previewArg && !gifArg && !htmlArg,
+    show: !exportArg && !stillsArg && !previewArg && !pngsArg && !gifArg && !htmlArg,
     backgroundColor: '#1a1a1a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -112,7 +113,7 @@ function createWindow(): void {
   }
   void win.loadFile(path.join(root, 'dist', 'index.html'));
   // an export run without a window has nothing to show a turn in, and opens no project to edit
-  if (!exportArg && !stillsArg && !previewArg && !gifArg && !htmlArg && !shotArg) {
+  if (!exportArg && !stillsArg && !previewArg && !pngsArg && !gifArg && !htmlArg && !shotArg) {
     const tell = (channel: string, value: unknown): void => {
       if (!win.isDestroyed()) win.webContents.send(channel, value);
     };
@@ -140,6 +141,7 @@ ipcMain.handle('app:args', () => ({
   fps: argFps,
   stills: stillsArg,
   preview: previewArg,
+  pngs: pngsArg,
   ends: (argValue('ends') ?? '').split(',').filter((e) => e === 'opening' || e === 'closing'),
   times: argTimes,
   faces: argFaces,
@@ -341,7 +343,7 @@ ipcMain.handle('png:write', (_e, name: string, png: Uint8Array) => {
 });
 
 ipcMain.handle('still:save', (_e, name: string, png: Uint8Array) => {
-  const into = stillsArg ?? previewArg;
+  const into = stillsArg ?? previewArg ?? pngsArg;
   if (!into) throw new Error('not capturing stills');
   const dir = path.resolve(root, into);
   const file = path.resolve(dir, path.basename(name)); // basename: never write outside the folder

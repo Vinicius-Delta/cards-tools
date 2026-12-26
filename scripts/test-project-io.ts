@@ -12,6 +12,7 @@ import { getCardType } from '../src/cards';
 import { DEMO_PROJECT } from '../src/demo/demo-deck';
 import { AssetStore } from '../src/project/assets';
 import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
+import { postCount } from '../src/app/names';
 import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
 import { contrast, mix } from '../src/project/color';
@@ -356,6 +357,13 @@ assert.deepEqual(
   [fitOf('auto', 1920, 1080, '16:9'), fitOf('auto', 1920, 1080, '9:16'), fitOf('auto', 1080, 1920, '9:16'), fitOf('auto', 1000, 1000, '9:16'), fitOf('fill', 1920, 1080, '9:16')],
   ['fill', 'fit', 'fill', 'fit', 'fill'],
 );
+// ---- 4:5: a post of pictures ------------------------------------------------------------------
+assert.equal(parseProject({ ...JSON.parse(JSON.stringify(DEMO_PROJECT)), format: '4:5' }).format, '4:5');
+// the opening, the demo's seven cards and the closing; a before and after, on a card or opening, makes two
+assert.equal(postCount(DEMO_PROJECT), 9);
+const compared = parseProject({ ...JSON.parse(JSON.stringify(DEMO_PROJECT)), intro: { kicker: '', headline: 'h', template: 'compare', before: 'assets/a.png', after: 'assets/b.png' } });
+compared.cards.push({ ...newCard(compared, 'before-after'), id: 'pair' });
+assert.equal(postCount(compared), 12);
 assert.equal(clockText(134.4), '2:14');
 const filmed = resolveTimelineSpec(toDeckSpec(DEMO_PROJECT));
 filmed.cards[1].video = 60;

@@ -14,8 +14,8 @@ export interface CardBack {
   colors: string[];
 }
 
-/** Size the patterns are drawn at (3:4, or 3:2 for wide cards); callers scale the context to their own size. */
-export const backSize = (format: Format = '9:16'): { w: number; h: number } => (format === '16:9' ? { w: 900, h: 600 } : { w: 600, h: 800 });
+/** Size the patterns are drawn at (3:4, 3:2 for wide cards, 4:5 for posts); callers scale the context to their own size. */
+export const backSize = (format: Format = '9:16'): { w: number; h: number } => (format === '16:9' ? { w: 900, h: 600 } : { w: 600, h: format === '4:5' ? 750 : 800 });
 
 // the size of the back being drawn (drawing is synchronous, so one at a time)
 let W = 600;

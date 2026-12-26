@@ -250,9 +250,11 @@ export class Overlay {
     const land = W > H;
     const x = (land ? 56 : 80) * u;
     const maxW = land ? 1130 * u : W - 150 * u;
+    // a 4:5 page is tall but short: the headline starts lower, to leave the kicker its room
+    const squat = !land && H < 1.5 * W;
     ctx.textAlign = 'left';
     if (intro.headlineAlpha > 0.001) {
-      const first = (land ? 0.45 : 0.27) * H;
+      const first = (land ? 0.45 : squat ? 0.325 : 0.27) * H;
       const floor = land ? 0.92 * H : this.room.stackTop * H - 32 * u;
       const head = this.fitted('intro.headline', intro.headline, {
         font: (px) => type.title(700, px),
@@ -271,7 +273,7 @@ export class Overlay {
     }
     if (intro.kickerAlpha > 0.001 && intro.kicker.trim()) {
       const kicker = this.fitted('intro.kicker', intro.kicker, { font: (px) => type.body(500, px), px: 44 * u * k, least: 30 * u, step: 2 * u, maxW, fits: (n) => n <= 2 });
-      const last = (land ? 0.275 : 0.168) * H;
+      const last = (land ? 0.275 : squat ? 0.18 : 0.168) * H;
       ctx.globalAlpha = intro.kickerAlpha;
       ctx.fillStyle = col.muted;
       ctx.font = type.body(500, kicker.px);
@@ -599,7 +601,8 @@ export class Overlay {
     }
     const under = first + (headline.lines.length - 1) * step;
     const top = Math.max((land ? 0.29 : 0.212) * H, under + 56 * u);
-    const bottom = (land ? 0.787 : 0.822) * H;
+    // a 4:5 page leaves the two lines under the points a little more room
+    const bottom = (land ? 0.787 : H < 1.5 * W ? 0.804 : 0.822) * H;
     const n = outro.points.length;
     const gap = (land ? 44 : 32) * u;
     const margin = (land ? 116 : 70) * u;

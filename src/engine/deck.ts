@@ -18,7 +18,7 @@ import { fontStack, typeface, type Typeface } from './fonts';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
 import type { Pose } from './pose';
-import type { ChromeSpot, DeckSpec, ShellColors } from './types';
+import type { ChromeSpot, DeckSpec, Format, ShellColors } from './types';
 import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
 
 const DEFAULT_BG = '#e7e4df';
@@ -134,6 +134,8 @@ export class DeckScene {
   private lastWall = -1;
   /** What the opening has behind its words, if anything, and what shows when it has gone. */
   private cover: OpeningLayer | null = null;
+  /** A "Before / after" opening held on one of its two, for a still picture of it. */
+  private side: number | null = null;
   private under: THREE.Color | THREE.Texture;
   /** A still of the opening is wanted: its video, if it has one, is left alone. */
   private readonly still: boolean;
@@ -300,18 +302,19 @@ export class DeckScene {
     }
     if (intro.template === 'compare') {
       const [before, after] = await Promise.all([loadPicture(intro.before!), loadPicture(intro.after!)]);
-      return compareArt({ picture: before, frame: intro.beforeFrame }, { picture: after, frame: intro.afterFrame }, () => this.shown ?? this.overlay.colors, fontStack(this.spec.fonts?.body ?? 'Figtree'));
+      return compareArt({ picture: before, frame: intro.beforeFrame }, { picture: after, frame: intro.afterFrame }, () => this.shown ?? this.overlay.colors, fontStack(this.spec.fonts?.body ?? 'Figtree'), () => this.side);
     }
     if (intro.template === 'mosaic') {
       // upright in a wide video too: four landscape faces in a row come out small
-      const { w, h } = faceSize('9:16');
+      const upright = this.spec.format === '4:5' ? '4:5' : '9:16';
+      const { w, h } = faceSize(upright);
       const faces = mosaicPick(this.spec.cards).map((i) => {
         const f = this.faces[i];
-        const { canvas, ctx } = makeFaceCanvas('9:16');
+        const { canvas, ctx } = makeFaceCanvas(upright);
         f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: f.duration }, f.data, f.prepared, f.duration);
         return canvas;
       });
-      return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES['9:16'].w);
+      return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES[upright].w);
     }
     return null;
   }
@@ -576,6 +579,34 @@ export class DeckScene {
       f.pixels = arriving ? pixels : null;
     }
     return f.canvas;
+  }
+
+  // ---- the two pictures of a before and after -----------------------------------------------------
+  get format(): Format {
+    return this.spec.format ?? '9:16';
+  }
+
+  /** Whether card i has a before and after on it. */
+  hasCompare(i: number): boolean {
+    return !!this.faces[i].compare;
+  }
+
+  /** Card i's face complete, showing one of its two screens whole, on a canvas of its own. */
+  drawSide(i: number, side: 'Before' | 'After'): HTMLCanvasElement {
+    const f = this.faces[i];
+    const { canvas, ctx } = makeFaceCanvas(this.spec.format);
+    f.type.draw({ ...this.faceContext(i, ctx), clock: f.duration }, { ...f.data, compareShow: side }, f.prepared, f.duration);
+    return canvas;
+  }
+
+  /** Whether the opening is a before and after. */
+  get openingCompares(): boolean {
+    return !this.spec.intro.hidden && this.spec.intro.template === 'compare';
+  }
+
+  /** Holds that opening on Before (0) or After (1) for what is drawn next; null lets it sweep. */
+  holdOpening(side: 0 | 1 | null): void {
+    this.side = side;
   }
 
   /** What a face shows at local time `lt`: the point its content reveal is at, and its animations' frames. */

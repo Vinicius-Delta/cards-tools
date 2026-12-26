@@ -17,7 +17,7 @@ import { examplesLeft, type Example } from './examples';
 import { FormatPicker } from './Inspector';
 import { cardSummary, type Edit } from './Panels';
 import { Preview, type PngKind } from './preview';
-import { pngNames } from './names';
+import { pngNames, postCount } from './names';
 import { cardFace, faceThumb } from './thumbs';
 import { Sizer } from './Sizer';
 
@@ -90,7 +90,9 @@ export function ExportPanel({
   const duration = useSyncExternalStore(preview.subscribe, () => preview.duration);
   const { width, height } = FORMAT_SIZE[project.format];
   const count = shownCards(project).length;
-  const files = choice.pngKind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  // 4:5 is a post: pictures only
+  const post = project.format === '4:5';
+  const files = post ? postCount(project) : choice.pngKind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
   const face = faceSize(project.format);
   const png = choice.pngKind === 'card' ? `${face.w} × ${face.h}` : `${width} × ${height}`;
   const options: { as: ExportAs; name: string; note: string }[] = [
@@ -101,7 +103,7 @@ export function ExportPanel({
   ];
   const over = choice.as === 'gif' && !!gif && gif.length > GIF_LIMIT + 0.001;
   const label = choice.as === 'png' ? `Export ${files} ${files === 1 ? 'PNG' : 'PNGs'}` : `Export ${choice.as.toUpperCase()}`;
-  const ends = choice.as === 'mp4' || choice.as === 'html' || (choice.as === 'png' && choice.pngKind === 'frame');
+  const ends = choice.as === 'mp4' || choice.as === 'html' || (choice.as === 'png' && choice.pngKind !== 'card');
   // a GIF takes only the cards picked for it
   const taken = choice.as !== 'gif' || !gif ? undefined : gif.plan.kind === 'card' ? [gif.plan.index] : gif.plan.spec.cards.map((c, i) => c.number?.index ?? i);
   const examples = examplesLeft(project, ends, taken);
@@ -139,15 +141,18 @@ export function ExportPanel({
         <FormatPicker project={project} edit={edit} />
         <fieldset className="exportas">
           <legend>Export as</legend>
-          {options.map((o) => (
-            <label key={o.as}>
-              <input type="radio" name="export-as" checked={choice.as === o.as} onChange={() => onChoice({ ...choice, as: o.as })} />
-              <span>
-                <b>{o.name}</b>
-                <small>{o.note}</small>
-              </span>
-            </label>
-          ))}
+          {options.map((o) => {
+            const off = post && o.as !== 'png';
+            return (
+              <label key={o.as} className={off ? 'off' : undefined}>
+                <input type="radio" name="export-as" disabled={off} checked={choice.as === o.as} onChange={() => onChoice({ ...choice, as: o.as })} />
+                <span>
+                  <b>{o.name}</b>
+                  <small>{off ? '9:16 and 16:9 only' : o.note}</small>
+                </span>
+              </label>
+            );
+          })}
         </fieldset>
         {choice.as === 'gif' ? (
           <div className="exportopt">
@@ -173,7 +178,7 @@ export function ExportPanel({
             <i aria-hidden="true" />
           </button>
         ) : null}
-        {choice.as === 'png' ? (
+        {choice.as === 'png' && !post ? (
           <div className="exportopt">
             <span id="png-what">Each picture shows</span>
             <div className="seg" role="group" aria-labelledby="png-what">
@@ -669,14 +674,15 @@ export function GifView({
 // ---- PNG ------------------------------------------------------------------------------------------
 export function PngView({ project, urlOf, kind }: { project: Project; urlOf: UrlOf; kind: PngKind }): React.JSX.Element {
   const shots = useShots(project, urlOf, kind, 640);
-  const ends = kind === 'frame' && (!project.intro.hidden || !project.outro.hidden);
+  const ends = kind !== 'card' && (!project.intro.hidden || !project.outro.hidden);
+  const pairs = kind === 'post' && postCount(project) > shownCards(project).length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
   return (
     <section className="pnggrid" aria-label="Pictures">
       <header>
         <b>
           {shots.length} {shots.length === 1 ? 'picture' : 'pictures'}
         </b>
-        <span>{kind === 'card' ? 'One per card, with see-through corners' : `One per card${ends ? ', with opening and closing' : ''}`}</span>
+        <span>{kind === 'card' ? 'One per card, with see-through corners' : `One per card${ends ? ', with opening and closing' : ''}${pairs ? ' · Before / after makes two' : ''}`}</span>
       </header>
       <ul className={`${project.format === '16:9' ? 'wide' : 'tall'} ${kind}`}>
         {shots.map((s) => (

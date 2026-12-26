@@ -314,7 +314,10 @@ export function EndContent({ project, edit, end }: { project: Project; edit: Edi
 const FORMATS: { id: Format; use: string }[] = [
   { id: '9:16', use: 'Reels' },
   { id: '16:9', use: 'Slides' },
+  { id: '4:5', use: 'Carousel' },
 ];
+/** The little rectangle beside each, in its shape. */
+const ICON: Record<Format, string> = { '9:16': 'tall', '16:9': 'wide', '4:5': 'post' };
 
 /** Video format on one line, for Design. */
 function FormatRow({ project, edit }: { project: Project; edit: Edit }): React.JSX.Element {
@@ -324,7 +327,7 @@ function FormatRow({ project, edit }: { project: Project; edit: Edit }): React.J
       <div className="seg" role="group" aria-label="Format">
         {FORMATS.map((f) => (
           <button key={f.id} type="button" title={f.use} aria-pressed={project.format === f.id} onClick={() => edit((d) => (d.format = f.id))}>
-            <i className={f.id === '9:16' ? 'tall' : 'wide'} aria-hidden="true" />
+            <i className={ICON[f.id]} aria-hidden="true" />
             {f.id}
           </button>
         ))}
@@ -341,7 +344,7 @@ export function FormatPicker({ project, edit }: { project: Project; edit: Edit }
       <div role="group" aria-label="Format">
         {FORMATS.map((f) => (
           <button key={f.id} type="button" aria-pressed={project.format === f.id} onClick={() => edit((d) => (d.format = f.id))}>
-            <i className={f.id === '9:16' ? 'tall' : 'wide'} aria-hidden="true" />
+            <i className={ICON[f.id]} aria-hidden="true" />
             <b>{f.id}</b>
             <small>{f.use}</small>
           </button>

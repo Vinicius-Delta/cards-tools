@@ -59,7 +59,10 @@ listed, and the captions under cards are not drawn.
 - `export_video` renders a new MP4 into the working folder with the app itself, which may be closed.
   It never replaces a file. A render takes minutes: while the answer says "rendering", the agent calls
   it again with the same project. One render at a time, and it stops if the agent's program closes.
+- `export_images` makes the pictures of a 4:5 project (an Instagram carousel), 1080 x 1350, in a new
+  folder of the working folder: opening, one per card with the card filling it, and closing; a before
+  and after makes two. A 4:5 project has no video, so `export_video` refuses it.
 - Both use what `npm install` brought: if ffmpeg is missing, `npm rebuild ffmpeg-static`; if Electron
   is, `npm install` again.
 
-Not in this version: recording a web page, GIF, web page and PNG export.
+Not in this version: recording a web page, GIF, web page and PNG export (except the 4:5 pictures).

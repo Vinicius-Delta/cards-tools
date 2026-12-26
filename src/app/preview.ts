@@ -4,7 +4,7 @@ import { DeckScene } from '../engine/deck';
 import { FORMAT_SIZE, type ChromeSpot, type DeckSpec, type Format } from '../engine/types';
 import type { ExportOptions, ExportResult } from '../renderer/api';
 
-export type PngKind = 'frame' | 'card';
+export type PngKind = 'frame' | 'card' | 'post';
 
 export const pngOf = (c: HTMLCanvasElement): Promise<Uint8Array> =>
   new Promise((resolve, reject) =>
@@ -22,6 +22,17 @@ function rounded(face: HTMLCanvasElement): HTMLCanvasElement {
   ctx.roundRect(0, 0, c.width, c.height, (CARD_RADIUS / world) * c.width);
   ctx.clip();
   ctx.drawImage(face, 0, 0);
+  return c;
+}
+
+/** A copy of a canvas at another size. */
+function sized(from: HTMLCanvasElement, width: number, height: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(from, 0, 0, width, height);
   return c;
 }
 
@@ -425,6 +436,8 @@ export class Preview {
   /**
    * One PNG per part of the deck. `frame`: the video's picture at rest, opening and closing included,
    * at `width` x `height`. `card`: each card alone at its own size, with see-through corners.
+   * `post` (for a 4:5 deck): each card fills its picture, the two ends are as on screen, and a before
+   * and after makes two pictures, one of each.
    */
   async exportPngs(
     kind: PngKind,
@@ -450,9 +463,24 @@ export class Preview {
         return this.canvas;
       };
       const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawFace(i, deck.faceDuration(i)));
-      const files: [string, () => HTMLCanvasElement][] = cards.map((t, i) => [`${names.cards[i]}.png`, kind === 'frame' ? scene(t) : card(i)]);
-      if (kind === 'frame') {
-        if (opening !== null) files.unshift([`${names.opening}.png`, scene(opening)]);
+      const post = kind === 'post';
+      const files: [string, () => HTMLCanvasElement][] = post
+        ? cards.flatMap((_, i): [string, () => HTMLCanvasElement][] => {
+            const full = (face: () => HTMLCanvasElement) => (): HTMLCanvasElement => sized(face(), width, height);
+            if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, full(() => deck.drawFace(i, deck.faceDuration(i)))]];
+            return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${side}.png`, full(() => deck.drawSide(i, side))]);
+          })
+        : cards.map((t, i) => [`${names.cards[i]}.png`, kind === 'frame' ? scene(t) : card(i)]);
+      if (kind === 'frame' || post) {
+        if (opening !== null && post && deck.openingCompares) {
+          const held = (side: 0 | 1) => (): HTMLCanvasElement => {
+            deck.holdOpening(side);
+            this.renderAt(opening);
+            deck.holdOpening(null);
+            return this.canvas;
+          };
+          files.unshift([`${names.opening} - Before.png`, held(0)], [`${names.opening} - After.png`, held(1)]);
+        } else if (opening !== null) files.unshift([`${names.opening}.png`, scene(opening)]);
         if (closing !== null) files.push([`${names.closing}.png`, scene(closing)]);
       }
       // Pictures are encoded a few at a time, which is most of the wait, and written in order.

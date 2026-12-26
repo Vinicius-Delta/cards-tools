@@ -373,12 +373,13 @@ button.link:hover:not(:disabled) { background: none; color: var(--text); }
 /* format: two buttons drawn in the shape of the video */
 .formats { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
 .formats > span { color: var(--muted); }
-.formats > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.formats > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .formats button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; height: 106px; padding: 10px 4px 8px; color: var(--muted); line-height: 1.1; }
 .formats button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
 .formats i { border: 2px solid currentColor; border-radius: 4px; }
 .formats i.tall { width: 29px; height: 52px; }
 .formats i.wide { width: 62px; height: 35px; margin-bottom: 8px; }
+.formats i.post { width: 40px; height: 50px; margin-bottom: 1px; }
 .formats small { color: var(--muted); }
 
 /* one row per base color */
@@ -472,10 +473,11 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .exportpanel > footer { position: sticky; bottom: 0; padding: 12px; background: var(--panel); border-top: 1px solid var(--line); }
 .exportpanel > footer button { width: 100%; padding: 10px; font-size: 14px; }
 .exportpanel > footer p { margin: 0 0 10px; text-align: center; color: var(--accent); font-weight: 600; }
-.exportpanel .formats button { flex-direction: row; justify-content: center; gap: 12px; height: 62px; }
-.exportpanel .formats button b, .exportpanel .formats button small { display: block; text-align: left; }
+.exportpanel .formats button { justify-content: center; gap: 6px; height: 86px; }
+.exportpanel .formats button b, .exportpanel .formats button small { display: block; text-align: center; }
 .exportpanel .formats i.tall { width: 17px; height: 30px; }
 .exportpanel .formats i.wide { width: 34px; height: 20px; margin: 0; }
+.exportpanel .formats i.post { width: 24px; height: 30px; margin: 0; }
 .exportas { border: 0; margin: 14px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .exportas legend { color: var(--muted); padding: 0; margin-bottom: 6px; }
 .exportas label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
@@ -778,12 +780,13 @@ button.icon[aria-pressed='true'] { background: var(--accent); border-color: var(
 .design > .block > h4 { margin: 0 0 8px; }
 .design > .block > :last-child { margin-bottom: 0; }
 .formatrow { margin: 0; }
-.formatrow .seg { grid-template-columns: 1fr 1fr; }
+.formatrow .seg { grid-template-columns: repeat(3, 1fr); }
 .formatrow .seg button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 32px; font-size: 13px; color: var(--muted); }
 .formatrow .seg button[aria-pressed='true'] { color: var(--text); }
 .formatrow i { border: 1.5px solid currentColor; border-radius: 2px; }
 .formatrow i.tall { width: 9px; height: 16px; }
 .formatrow i.wide { width: 18px; height: 11px; }
+.formatrow i.post { width: 11px; height: 14px; }
 
 /* header and footer: the counter sits in the field, while typing or while too long */
 .chromefield .row > span:first-child { align-self: start; padding-top: 6px; }
@@ -892,3 +895,14 @@ button.endpick.wide img, button.endpick.wide > b { width: 53px; height: 30px; }
 .pop.ends { padding: 10px; }
 .pop.ends .tgrid.openings { grid-template-columns: repeat(3, 62px); gap: 10px 6px; margin: 0; }
 .pop.ends.wide .tgrid.openings { grid-template-columns: repeat(2, 104px); }
+
+/* a 4:5 deck: the pictures of cards and ends take its shape */
+.exportas label.off { opacity: 0.45; cursor: default; }
+:root[data-format='4:5'] .carditem .thumb { height: 45px; }
+:root[data-format='4:5'] .deckgrid .tall li button { aspect-ratio: 4 / 5; }
+:root[data-format='4:5'] .paste-out li :is(img, i), :root[data-format='4:5'] .images-body .shot :is(img, i) { aspect-ratio: 4 / 5; }
+:root[data-format='4:5'] .tgrid:not(.openings) :is(img, i) { height: 120px; }
+:root[data-format='4:5'] .cardflyout .tgrid:not(.openings) :is(img, i) { height: calc(var(--tile) * 5 / 4); }
+:root[data-format='4:5'] .tgrid.openings :is(img, i) { aspect-ratio: 4 / 5; }
+:root[data-format='4:5'] button.endpick :is(img, b) { width: 35px; }
+:root[data-format='4:5'] .pnggrid ul.tall { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }

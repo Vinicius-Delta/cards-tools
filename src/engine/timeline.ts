@@ -157,7 +157,8 @@ function rowCounts(n: number, rows: number): number[] {
  * x/y/scale are compensated for perspective so the grid still reads as one flat layout.
  */
 function gridPoses(n: number, hero: number, L: Layout, zOf: (j: number) => number): Pose[] {
-  const cols = L.aspect < 1 ? 3 : 4;
+  // three across on a narrow page; a 4:5 one is wide enough for four
+  const cols = L.aspect < 0.7 ? 3 : 4;
   const rows = Math.ceil(n / cols);
   const counts = rowCounts(n, rows);
   const area = { x0: 0.08, x1: 0.92, y0: 0.2, y1: L.aspect < 1 ? 0.78 : 0.75 };
