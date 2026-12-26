@@ -60,7 +60,7 @@ export type Field = FieldLayout &
      * `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`.
      * `pictures`: a button that opens one small picture per option (the chart's views).
      */
-    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean; pictures?: boolean }
+    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean; pictures?: boolean; swatches?: 'card' | 'border' }
     /** `columns`: CSS grid columns that lay the sub-fields out in one row. */
     | { key: string; label: string; kind: 'group'; fields: Field[]; columns?: string }
     /**
@@ -102,6 +102,16 @@ export interface CardType<D> {
   label: string;
   fields: Field[];
   defaults: D;
+  /**
+   * A shape of its own, in face pixels, whatever the video's format: the face is drawn at this size and
+   * the card stands as tall as the others.
+   */
+  shape?: { w: number; h: number; radius: number };
+  /**
+   * How the card itself moves at local time `t` (negative before its content starts): `turn` 1 is face
+   * down, `rx`/`ry` lean it, `dy` lifts it, `s` scales it.
+   */
+  motion?(data: D, t: number): { turn: number; rx: number; ry: number; dy: number; s: number };
   /** Seconds the content reveal takes. */
   duration(data: D): number;
   /** Load images etc. before the first frame is rendered. */

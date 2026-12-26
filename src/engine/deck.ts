@@ -38,6 +38,29 @@ const luminance = (hex: string): number => {
   return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 };
 
+/** Draws a face whole in the middle of a canvas, `k` of its height or width at most, corners rounded. */
+export function contain(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, radius: number, k: number, shadow?: string): void {
+  const { width, height } = ctx.canvas;
+  const scale = Math.min(width / face.width, height / face.height) * k;
+  const [w, h] = [face.width * scale, face.height * scale];
+  const [x, y] = [(width - w) / 2, (height - h) / 2];
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius * scale);
+  if (shadow) {
+    ctx.shadowColor = shadow;
+    ctx.shadowBlur = w * 0.07;
+    ctx.shadowOffsetY = w * 0.035;
+    ctx.fillStyle = '#111017';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+  }
+  ctx.clip();
+  ctx.drawImage(face, x, y, w, h);
+  ctx.restore();
+}
+
 /** Counts the fonts that finished loading: a face drawn before one is not drawn the same after it. */
 let fontsSeen = 0;
 document.fonts.addEventListener('loadingdone', () => fontsSeen++);
@@ -183,7 +206,7 @@ export class DeckScene {
       }
       const type = rendererFor(c);
       const data = resolveData(c);
-      const { canvas, ctx } = makeFaceCanvas(spec.format);
+      const { canvas, ctx } = makeFaceCanvas(spec.format, type.shape);
       return { made, type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
     });
 
@@ -191,13 +214,20 @@ export class DeckScene {
     if (previous?.back.made === backMade) this.backLent = previous.back.tex;
     this.back = { made: backMade, tex: this.backLent ?? drawBack(spec.back, maxAniso, spec.format) };
     const back = this.back.tex;
-    const size = faceSize(spec.format);
-    const shape = CARD_SHAPES[spec.format ?? '9:16'];
+    // cards with a shape of their own have the same pattern drawn for it
+    const backs = new Map<CardType<unknown>['shape'], THREE.Texture>();
+    const backOf = (own: CardType<unknown>['shape']): THREE.Texture => {
+      if (!own) return back;
+      let tex = backs.get(own);
+      if (!tex) backs.set(own, (tex = drawBack(spec.back, maxAniso, spec.format, own)));
+      return tex;
+    };
     this.cards = spec.cards.map((c, i) => {
       const face = this.faces[i];
       let sticker: Parameters<typeof createCard>[0]['sticker'];
       const sp = face.type.sticker;
       if (sp) {
+        const size = this.faceSizeOf(i);
         const rect = sp.rect(face.data, this.faceContext(i, face.ctx));
         const sc = document.createElement('canvas');
         sc.width = rect.w;
@@ -211,13 +241,14 @@ export class DeckScene {
         tex.minFilter = THREE.LinearMipmapLinearFilter;
         sticker = { texture: tex, rect, faceW: size.w, faceH: size.h };
       }
+      const world = this.worldOf(i);
       const card = createCard({
-        width: shape.w,
-        height: shape.h,
-        radius: CARD_RADIUS,
+        width: world.w,
+        height: world.h,
+        radius: world.radius,
         depth: 0.07,
         front: face.tex,
-        back,
+        back: backOf(face.type.shape),
         sticker,
       });
       this.scene.add(card.group);
@@ -242,6 +273,7 @@ export class DeckScene {
     light.shadow.blurSamples = 25;
     light.shadow.bias = -0.0004;
     const sc = light.shadow.camera;
+    const shape = CARD_SHAPES[spec.format ?? '9:16'];
     // wide cards spread further, so the shadow covers more ground
     const reach = shape.w > shape.h ? 14 : 9;
     sc.left = -reach;
@@ -311,7 +343,14 @@ export class DeckScene {
       const faces = mosaicPick(this.spec.cards).map((i) => {
         const f = this.faces[i];
         const { canvas, ctx } = makeFaceCanvas(upright);
-        f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: f.duration }, f.data, f.prepared, f.duration);
+        if (!f.type.shape) {
+          f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: f.duration }, f.data, f.prepared, f.duration);
+          return canvas;
+        }
+        // a card of its own shape stands whole in the box, the rest of it see-through
+        const own = makeFaceCanvas(this.spec.format, f.type.shape);
+        f.type.draw({ ...this.faceContext(i, own.ctx), clock: f.duration }, f.data, f.prepared, f.duration);
+        contain(ctx, own.canvas, f.type.shape.radius, 1);
         return canvas;
       });
       return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES[upright].w);
@@ -511,13 +550,13 @@ export class DeckScene {
 
   /** How far up and down the cards in the frame reach at `t`, as fractions of its height. */
   private reach(t: number): { top: number; bottom: number } {
-    const { w, h } = CARD_SHAPES[this.spec.format ?? '9:16'];
     this.camera.updateMatrixWorld();
     const place = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
     let top = 1;
     let bottom = 0;
-    for (const p of this.timeline.poses(t)) {
+    for (const [i, p] of this.timeline.poses(t).entries()) {
+      const { w, h } = this.worldOf(i);
       place.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromEuler(new THREE.Euler(p.rx, p.ry, p.rz)), new THREE.Vector3(p.s, p.s, p.s));
       const corners = [0, 1, 2, 3].map((c) => new THREE.Vector3(((c % 2) - 0.5) * w, (0.5 - (c >> 1)) * h, 0).applyMatrix4(place).project(this.camera));
       if (corners.every((c) => c.x < -1) || corners.every((c) => c.x > 1)) continue;
@@ -544,7 +583,7 @@ export class DeckScene {
   }
 
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
-    const { w, h } = faceSize(this.spec.format);
+    const { w, h } = this.faceSizeOf(i);
     const { theme, number } = this.spec.cards[i];
     return { ctx, w, h, theme, type: this.type, brand: this.spec.header.brand, footer: this.spec.header.footer, index: number?.index ?? i, total: number?.total ?? this.spec.cards.length };
   }
@@ -581,6 +620,60 @@ export class DeckScene {
     return f.canvas;
   }
 
+  // ---- cards with a shape or a motion of their own ----------------------------------------------
+  /** Card i's face in pixels. */
+  faceSizeOf(i: number): { w: number; h: number } {
+    return this.faces[i].type.shape ?? faceSize(this.spec.format);
+  }
+
+  /** Card i in the scene: a card of its own shape stands as tall as the others, or as wide. */
+  private worldOf(i: number): { w: number; h: number; radius: number } {
+    const box = CARD_SHAPES[this.spec.format ?? '9:16'];
+    const own = this.faces[i].type.shape;
+    if (!own) return { w: box.w, h: box.h, radius: CARD_RADIUS };
+    const h = Math.min(box.h, (box.w * own.h) / own.w);
+    const w = (h * own.w) / own.h;
+    return { w, h, radius: (own.radius / own.w) * w };
+  }
+
+  /** Card i's corner radius in the pixels of its face. */
+  faceRadius(i: number): number {
+    return (this.worldOf(i).radius / this.worldOf(i).w) * this.faceSizeOf(i).w;
+  }
+
+  /** Whether card i is not the shape of the video's frame cards. */
+  ownShape(i: number): boolean {
+    return !!this.faces[i].type.shape;
+  }
+
+  /**
+   * A post picture of a card with a shape of its own: the card whole on the page, where the other
+   * cards fill the picture.
+   */
+  drawPost(i: number, width: number, height: number): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+    const wall = this.wall?.canvas;
+    ctx.fillStyle = this.spec.background && /^#[0-9a-f]{6}$/i.test(this.spec.background) ? this.spec.background : DEFAULT_BG;
+    ctx.fillRect(0, 0, width, height);
+    if (wall) ctx.drawImage(wall, 0, 0, width, height);
+    contain(ctx, this.drawFace(i, this.faces[i].duration), this.faces[i].type.shape!.radius, 0.9, 'rgba(30,22,14,0.34)');
+    return canvas;
+  }
+
+  /** Where the cards are at `t`, with the motion of those that move by themselves. */
+  private posesAt(t: number): Pose[] {
+    return this.timeline.poses(t).map((p, i) => {
+      const m = this.faces[i].type.motion?.(this.faces[i].data, this.localTime(i, t));
+      if (!m) return p;
+      // face down whatever way it comes in, then turned over once
+      const ry = p.ry + (Math.PI - p.ry) * m.turn + m.ry;
+      return { ...p, y: p.y + m.dy * p.s, rx: p.rx + m.rx, ry, s: p.s * m.s };
+    });
+  }
+
   // ---- the two pictures of a before and after -----------------------------------------------------
   get format(): Format {
     return this.spec.format ?? '9:16';
@@ -594,7 +687,7 @@ export class DeckScene {
   /** Card i's face complete, showing one of its two screens whole, on a canvas of its own. */
   drawSide(i: number, side: 'Before' | 'After'): HTMLCanvasElement {
     const f = this.faces[i];
-    const { canvas, ctx } = makeFaceCanvas(this.spec.format);
+    const { canvas, ctx } = makeFaceCanvas(this.spec.format, f.type.shape);
     f.type.draw({ ...this.faceContext(i, ctx), clock: f.duration }, { ...f.data, compareShow: side }, f.prepared, f.duration);
     return canvas;
   }
@@ -638,7 +731,7 @@ export class DeckScene {
     return JSON.stringify([
       this.width,
       this.height,
-      this.timeline.poses(t),
+      this.posesAt(t),
       this.faces.map((f, i) => {
         this.drawFace(i, this.localTime(i, t));
         return [f.version, this.peelAt(i, t)];
@@ -741,7 +834,8 @@ export class DeckScene {
   cardSignature(i: number, lt: number): string {
     this.drawFace(i, lt);
     const sp = this.faces[i].type.sticker;
-    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''}`;
+    const motion = this.faces[i].type.motion?.(this.faces[i].data, lt);
+    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''} ${motion ? JSON.stringify(motion) : ''}`;
   }
 
   /**
@@ -760,9 +854,10 @@ export class DeckScene {
     this.scene.background = null;
     this.ground.visible = false;
     this.cards.forEach((c, j) => (c.group.visible = j === i));
-    card.group.position.set(0, 0, 0);
-    card.group.rotation.set(0, 0, 0);
-    card.group.scale.setScalar(1);
+    const m = this.faces[i].type.motion?.(this.faces[i].data, lt);
+    card.group.position.set(0, m?.dy ?? 0, 0);
+    card.group.rotation.set(m?.rx ?? 0, m ? m.ry + Math.PI * m.turn : 0, 0);
+    card.group.scale.setScalar(m?.s ?? 1);
     const frame = this.cardFrame;
     this.camera.aspect = frame.w / frame.h;
     // the face sits a little in front of the card's middle
@@ -787,10 +882,10 @@ export class DeckScene {
   chromeAt(t: number): ChromeSpot[] {
     // a video that has the screen hides everything else
     if (this.timeline.videos.some((s) => s && t > s.grow && t < s.back)) return [];
-    const size = faceSize(this.spec.format);
-    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
     const footers: (ChromeSpot & { far: number })[] = [];
     this.cards.forEach((card, i) => {
+      const size = this.faceSizeOf(i);
+      const shape = this.worldOf(i);
       const box = footerOn(this.faces[i].canvas);
       if (!box || !card.group.visible) return;
       card.face.updateWorldMatrix(true, false);
@@ -811,7 +906,8 @@ export class DeckScene {
       const at = this.pointOnFace(i, ...mid);
       const over = at && this.cards.some((_, j) => {
         const o = j === i ? null : this.pointOnFace(j, ...mid);
-        return !!o && o.fx >= 0 && o.fx <= size.w && o.fy >= 0 && o.fy <= size.h && o.far < at.far - 0.001;
+        const its = this.faceSizeOf(j);
+        return !!o && o.fx >= 0 && o.fx <= its.w && o.fy >= 0 && o.fy <= its.h && o.far < at.far - 0.001;
       });
       if (at && !over) footers.push({ key: 'footer', x, y, w, h, far: at.far });
     });
@@ -830,9 +926,9 @@ export class DeckScene {
     this.lastShell = '';
     const { width: W, height: H } = this.overlay.picture;
     const u = Math.min(W, H) / 1080;
-    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
-    const cards = this.cards.flatMap((card) => {
+    const cards = this.cards.flatMap((card, i) => {
       if (!card.group.visible) return [];
+      const shape = this.worldOf(i);
       card.face.updateWorldMatrix(true, false);
       const corners = [0, 1, 2, 3].map((c) => new THREE.Vector3(((c % 2) - 0.5) * shape.w, (0.5 - (c >> 1)) * shape.h, 0).applyMatrix4(card.face.matrixWorld).project(this.camera));
       const xs = corners.map((p) => ((p.x + 1) / 2) * W);
@@ -858,8 +954,8 @@ export class DeckScene {
   compareAt(x: number, y: number): { card: number; split: number } | null {
     if (!this.faces.some((f) => f.compare)) return null;
     let near: { card: number; fx: number; fy: number; far: number } | null = null;
-    const { w, h } = faceSize(this.spec.format);
     for (let i = 0; i < this.cards.length; i++) {
+      const { w, h } = this.faceSizeOf(i);
       const at = this.pointOnFace(i, x, y);
       if (at && at.fx >= 0 && at.fx <= w && at.fy >= 0 && at.fy <= h && (!near || at.far < near.far)) near = { card: i, ...at };
     }
@@ -875,8 +971,8 @@ export class DeckScene {
 
   /** The same for the picture `renderCard` draws of card i; `held` follows the pointer outside the frame. */
   compareOnCard(i: number, x: number, y: number, held = false): number | null {
-    const size = faceSize(this.spec.format);
-    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    const size = this.faceSizeOf(i);
+    const shape = this.worldOf(i);
     const frame = this.cardFrame;
     const found = this.across(i, ((x * frame.w - frame.room) / shape.w) * size.w, ((y * frame.h - frame.room) / shape.h) * size.h);
     return found && (held || found.inside) ? found.split : null;
@@ -917,8 +1013,8 @@ export class DeckScene {
     if (local.direction.z >= 0) return null;
     const k = -local.origin.z / local.direction.z;
     const point = local.origin.clone().addScaledVector(local.direction, k);
-    const size = faceSize(this.spec.format);
-    const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
+    const size = this.faceSizeOf(i);
+    const shape = this.worldOf(i);
     return {
       fx: (point.x / shape.w + 0.5) * size.w,
       fy: (0.5 - point.y / shape.h) * size.h,
@@ -934,7 +1030,7 @@ export class DeckScene {
 
   /** Puts the cards, their faces and their stickers where they are at `t`. */
   private place(t: number): Pose[] {
-    const poses = this.timeline.poses(t);
+    const poses = this.posesAt(t);
     poses.forEach((p, i) => {
       const card = this.cards[i];
       const g = card.group;

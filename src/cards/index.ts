@@ -1,5 +1,6 @@
 import type { CardSpec, Caption, DeckSpec, TimelineSpec } from '../engine/types';
 import { BLOCKS, BLOCK_ORDER, type BlockKind } from './blocks';
+import { collectible } from './collectible';
 import { composeType } from './compose';
 import { cover } from './cover';
 import { fullImage } from './full-image';
@@ -38,6 +39,7 @@ export const CARD_TYPES: Record<string, CardType<any>> = Object.fromEntries(
     ...TEMPLATES.map((t) => composeType(t.id, t.label, t.blocks, { ...blockDefaults(t.blocks), ...t.defaults })),
     fullImage,
     cover,
+    collectible,
   ].map((t) => [t.id, t]),
 );
 

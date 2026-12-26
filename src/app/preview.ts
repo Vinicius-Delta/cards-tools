@@ -12,14 +12,14 @@ export const pngOf = (c: HTMLCanvasElement): Promise<Uint8Array> =>
   );
 
 /** A copy of a card face with the corners of the card in the video, the outside see-through. */
-function rounded(face: HTMLCanvasElement): HTMLCanvasElement {
+function rounded(face: HTMLCanvasElement, radius?: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = face.width;
   c.height = face.height;
   const ctx = c.getContext('2d')!;
   const world = CARD_SHAPES[face.width > face.height ? '16:9' : '9:16'].w;
   ctx.beginPath();
-  ctx.roundRect(0, 0, c.width, c.height, (CARD_RADIUS / world) * c.width);
+  ctx.roundRect(0, 0, c.width, c.height, radius ?? (CARD_RADIUS / world) * c.width);
   ctx.clip();
   ctx.drawImage(face, 0, 0);
   return c;
@@ -462,11 +462,12 @@ export class Preview {
         this.renderAt(t);
         return this.canvas;
       };
-      const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawFace(i, deck.faceDuration(i)));
+      const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawFace(i, deck.faceDuration(i)), deck.faceRadius(i));
       const post = kind === 'post';
       const files: [string, () => HTMLCanvasElement][] = post
         ? cards.flatMap((_, i): [string, () => HTMLCanvasElement][] => {
             const full = (face: () => HTMLCanvasElement) => (): HTMLCanvasElement => sized(face(), width, height);
+            if (deck.ownShape(i)) return [[`${names.cards[i]}.png`, () => deck.drawPost(i, width, height)]];
             if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, full(() => deck.drawFace(i, deck.faceDuration(i)))]];
             return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${side}.png`, full(() => deck.drawSide(i, side))]);
           })

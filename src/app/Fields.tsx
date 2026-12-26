@@ -7,6 +7,7 @@ import { TrimField } from './TrimField';
 import { MiddleColorField } from './MiddleColorField';
 import { defaultFor } from '../project/schema';
 import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
+import { Swatches } from './CollectibleFields';
 import { ChartPicker } from './ChartPicker';
 import { DropZone } from './DropZone';
 import { TrashIcon } from './icons';
@@ -135,6 +136,7 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
         </label>
       );
     case 'select':
+      if (field.swatches) return <Swatches label={field.label} which={field.swatches} value={str(value)} onChange={onChange} />;
       if (field.pictures) return <ChartPicker label={field.label} options={field.options} labels={field.optionLabels} value={str(value)} onChange={onChange} />;
       return field.segmented ? (
         <div className="row">
@@ -145,8 +147,10 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
         <label className="row">
           <span>{field.label}</span>
           <select value={str(value)} onChange={(e) => onChange(e.target.value)}>
-            {field.options.map((o) => (
-              <option key={o}>{o}</option>
+            {field.options.map((o, i) => (
+              <option key={o} value={o}>
+                {field.optionLabels?.[i] ?? o}
+              </option>
             ))}
           </select>
         </label>

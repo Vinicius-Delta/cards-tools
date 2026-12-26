@@ -38,7 +38,7 @@ export async function cardSurface(project: Project, cardId: string, targets: Tar
   if (urls.some((u) => !u)) throw new Error('missing');
   const [prepared, ...pictures] = await Promise.all([type.prepare ? type.prepare(data, input.theme) : null, ...urls.map((u) => loadPicture(u!))]);
   const stills = pictures.map((p) => frameOf(p));
-  const fs = faceSize(input.format);
+  const fs = type.shape ?? faceSize(input.format);
   const face = document.createElement('canvas');
   face.width = fs.w;
   face.height = fs.h;

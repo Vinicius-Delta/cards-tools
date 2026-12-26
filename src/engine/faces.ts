@@ -5,9 +5,8 @@ import type { Format } from './types';
 
 export { faceSize };
 
-export function makeFaceCanvas(format?: Format): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+export function makeFaceCanvas(format?: Format, size: { w: number; h: number } = faceSize(format)): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
-  const size = faceSize(format);
   canvas.width = size.w;
   canvas.height = size.h;
   // CPU-backed on purpose: Chrome may otherwise switch a busy canvas between GPU and CPU rasterization
@@ -26,10 +25,11 @@ export function toTexture(canvas: HTMLCanvasElement, srgb: boolean, maxAniso: nu
 }
 
 /** The back of every card in the deck. */
-export function drawBack(back: CardBack, maxAniso: number, format?: Format): THREE.CanvasTexture {
-  const { canvas, ctx } = makeFaceCanvas(format);
-  const art = backSize(format);
+export function drawBack(back: CardBack, maxAniso: number, format?: Format, shape?: { w: number; h: number }): THREE.CanvasTexture {
+  const { canvas, ctx } = makeFaceCanvas(format, shape);
+  // a card of its own shape has the pattern drawn tall, at that shape
+  const art = shape ? { w: 600, h: Math.round((600 * shape.h) / shape.w) } : backSize(format);
   ctx.scale(canvas.width / art.w, canvas.height / art.h);
-  drawBackArt(ctx, back, format);
+  drawBackArt(ctx, back, format, art);
   return toTexture(canvas, true, maxAniso);
 }

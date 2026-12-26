@@ -3,6 +3,7 @@
  * mistake comes back in words, not as a default quietly put in its place.
  */
 import { CARD_TYPES, cardTypeName, rendererFor, templateBlocks } from '../src/cards';
+import { TEMPLATES } from '../src/cards/collectible/colors';
 import { BLOCK_ORDER, BLOCKS, isLarge, MAX_BLOCKS, parseBlocks, type BlockKind } from '../src/cards/blocks';
 import type { Field } from '../src/cards/types';
 import { FONT_FAMILIES } from '../src/engine/fonts';
@@ -281,6 +282,9 @@ export function projectView(p: Project): Data {
 function fieldView(f: Field): Data {
   const out: Data = { key: f.key, label: f.label, kind: f.kind };
   if (f.kind === 'select') out.options = f.options;
+  if (f.kind === 'select' && f.swatches === 'card') {
+    out.note = `"theme" follows the card's color (A to E). Or a template of its kind: ${Object.entries(TEMPLATES).map(([kind, list]) => `${kind}: ${list.map((t) => t.id).join(', ')}`).join('; ')}.`;
+  }
   if (f.kind === 'number') Object.assign(out, f.min !== undefined ? { min: f.min } : {}, f.max !== undefined ? { max: f.max } : {});
   if (f.kind === 'group') out.fields = f.fields.map(fieldView);
   if (f.kind === 'list') Object.assign(out, { item: fieldView(f.item) }, f.max !== undefined ? { max: f.max } : {});

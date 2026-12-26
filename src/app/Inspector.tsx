@@ -1,6 +1,8 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
+import { modelOf } from '../cards/collectible/colors';
+import { CollectibleContext, KindPicker } from './CollectibleFields';
 import { VIDEO_LEAD } from '../engine/timeline';
 import type { DeckSpec, Format } from '../engine/types';
 import { isVideoName } from '../project/media';
@@ -185,8 +187,11 @@ export function CardContent({
       {!templateBlocks(card.type) ? (
         <section className="block">
           <h4>{type.label}</h4>
+          {card.type === 'collectible' ? <KindPicker project={project} card={card} onPick={(model) => set('model', model)} /> : null}
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
-            <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />
+            <CollectibleContext.Provider value={{ model: modelOf(data.model), theme: project.theme.palettes[card.palette] ?? null }}>
+              <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />
+            </CollectibleContext.Provider>
           </CardColorContext.Provider>
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
         </section>

@@ -337,8 +337,8 @@ const PATTERNS: Record<BackPattern, { draw: (g: Ctx, colors: string[]) => void; 
 };
 
 /** Draws one back over a `backSize(format)` area, square-cornered (the card's shape rounds it). */
-export function drawBackArt(g: Ctx, back: CardBack, format?: Format): void {
-  ({ w: W, h: H } = backSize(format));
+export function drawBackArt(g: Ctx, back: CardBack, format?: Format, size: { w: number; h: number } = backSize(format)): void {
+  ({ w: W, h: H } = size);
   const { draw, frame, line } = PATTERNS[back.pattern];
   g.save();
   g.beginPath();

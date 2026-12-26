@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { rendererFor } from '../cards';
 import type { BlockKind } from '../cards/blocks';
 import { backSize, drawBackArt } from '../engine/backs';
+import { contain } from '../engine/deck';
 import { faceSize, makeFaceCanvas } from '../engine/faces';
 import { framingOf } from '../cards/framing';
 import { frameOf, loadPicture, type Still } from '../cards/picture';
@@ -64,14 +65,17 @@ async function render(i: FaceInput): Promise<Picture> {
   const size = faceSize(i.format);
   const prepared = type.prepare ? await type.prepare(data, i.theme) : null;
   // no await from here on: the full-size canvas is shared by every thumbnail
-  const face = (faces[i.format] ??= makeFaceCanvas(i.format));
+  const face = type.shape ? makeFaceCanvas(i.format, type.shape) : (faces[i.format] ??= makeFaceCanvas(i.format));
   face.ctx.reset();
-  type.draw({ ctx: face.ctx, w: size.w, h: size.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, footer: i.footer, index: i.index, total: i.total }, data, prepared, type.duration(data));
+  const drawn = type.shape ?? size;
+  type.draw({ ctx: face.ctx, w: drawn.w, h: drawn.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, footer: i.footer, index: i.index, total: i.total }, data, prepared, type.duration(data));
   // the peeling sticker is a separate object in the video: it is not on the picture
   const w = i.width ?? sizeOf(i.format).w;
   const h = Math.round((w * size.h) / size.w);
   const out = small(w, h);
-  out.ctx.drawImage(face.canvas, 0, 0, w, h);
+  // a card of its own shape stands whole in the picture, the rest of it see-through
+  if (type.shape) contain(out.ctx, face.canvas, type.shape.radius, 1);
+  else out.ctx.drawImage(face.canvas, 0, 0, w, h);
   return { canvas: out.canvas, url: out.canvas.toDataURL() };
 }
 
