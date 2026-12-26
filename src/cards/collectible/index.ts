@@ -399,22 +399,17 @@ function creature(c: Ground): void {
 }
 
 // ---- spell ----------------------------------------------------------------------------------------
-function spell(c: Ground): void {
-  const { g, fc, d, t, base, border } = c;
-  edge(g, W, H, border);
-  const onEdge = isLight(border) ? INK : '#f3f0ea';
-  // the theme's color sinks into shade; a template stays pale
-  const dim = TEMPLATES.spell.some((x) => x.id === d.color) ? 0.16 : 1;
+const SPELL_ART = { x: 100, y: 200, w: 1000, h: 730 };
+
+/**
+ * All of the spell card that neither moves nor changes with its words: the solid black border, the
+ * field in the card's color, the two bars and the empty text box. Its grain and shadows are slow to
+ * draw, so it is drawn once and kept.
+ */
+function spellGround(g: CanvasRenderingContext2D, base: string, border: string, dim: number): void {
+  fill(g, 0, 0, W, H, border);
   fill(g, 48, 48, 1104, 1516, down(g, 48, 1564, [mix(base, '#ffffff', 0.12), mix(base, '#1c1630', 0.38 * dim), mix(base, '#1c1630', 0.55 * dim)]), 20);
   stock(g, 48, 48, 1104, 1516, 23, 'rgba(12,8,30,0.22)', 'rgba(220,210,255,0.14)', 190);
-  rounded(g, 48, 48, 1104, 1516, 20);
-  g.strokeStyle = isLight(border) ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.22)';
-  g.lineWidth = 3;
-  g.stroke();
-  rounded(g, 1.5, 1.5, W - 3, H - 3, COLLECTIBLE_SIZE.radius - 2);
-  g.strokeStyle = 'rgba(0,0,0,0.55)';
-  g.lineWidth = 3;
-  g.stroke();
 
   const bar = (y: number, h: number): void => {
     g.save();
@@ -428,6 +423,36 @@ function spell(c: Ground): void {
     bevel(g, 78, y, 1044, h, 30, 5);
   };
   bar(78, 108);
+  bar(944, 96);
+  fill(g, 100, 1056, 1000, 486, down(g, 1056, 1542, ['#f3eee4', '#e6dfd2']), 4);
+  stock(g, 100, 1056, 1000, 486, 31, 'rgba(110,90,70,0.07)', 'rgba(255,255,255,0.45)', 70);
+  g.strokeStyle = '#141116';
+  g.lineWidth = 6;
+  g.strokeRect(100, 1056, 1000, 486);
+  // a faint star in the card's color behind the words
+  g.save();
+  g.globalAlpha = 0.09;
+  g.fillStyle = base;
+  g.beginPath();
+  g.moveTo(600, 1090);
+  g.quadraticCurveTo(628, 1272, 810, 1300);
+  g.quadraticCurveTo(628, 1328, 600, 1510);
+  g.quadraticCurveTo(572, 1328, 390, 1300);
+  g.quadraticCurveTo(572, 1272, 600, 1090);
+  g.fill();
+  g.restore();
+}
+
+function spell(c: Ground): void {
+  const { g, fc, d, t, base, border } = c;
+  const onEdge = isLight(border) ? INK : '#f3f0ea';
+  // the theme's color sinks into shade; a template stays pale
+  const dim = TEMPLATES.spell.some((x) => x.id === d.color) ? 0.16 : 1;
+  g.drawImage(
+    kept(`spell ${base} ${border} ${dim}`, W, H, (q) => spellGround(q, base, border, dim)),
+    0,
+    0,
+  );
   title(g, d.name, 112, 158, 76, 820, alegreya);
   // the cost lights up: a number and the spell's seal
   const lit = win(t, 1.1, 0.4);
@@ -447,7 +472,7 @@ function spell(c: Ground): void {
   seal(g, 1068, 132, 66 * pop, 'circle', 'eclipse');
   g.restore();
 
-  const A = { x: 100, y: 200, w: 1000, h: 730 };
+  const A = SPELL_ART;
   art(c, A);
   // the mist opens on the picture
   const mist = 1 - easeOutCubic(win(t, 0.2, 0.9));
@@ -466,36 +491,23 @@ function spell(c: Ground): void {
   // then its edges light
   const glow = Math.sin(Math.PI * win(t, 0.8, 1));
   if (glow > 0) {
+    // blurred once, then only faded
+    const lit = kept('spell glow', W, H, (q) => {
+      q.shadowColor = '#fff6d8';
+      q.shadowBlur = 40;
+      q.strokeStyle = '#fff6d8';
+      q.lineWidth = 10;
+      q.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
+    });
     g.save();
-    g.shadowColor = '#fff6d8';
-    g.shadowBlur = 40;
-    g.strokeStyle = alpha('#fff6d8', glow);
-    g.lineWidth = 10;
-    g.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
+    g.globalAlpha = glow;
+    g.drawImage(lit, 0, 0);
     g.restore();
   }
 
-  bar(944, 96);
   title(g, d.typeLine, 112, 1009, 52, 890, alegreya);
   setMark(g, 1064, 992, 32, 'spell');
 
-  fill(g, 100, 1056, 1000, 486, down(g, 1056, 1542, ['#f3eee4', '#e6dfd2']), 4);
-  stock(g, 100, 1056, 1000, 486, 31, 'rgba(110,90,70,0.07)', 'rgba(255,255,255,0.45)', 70);
-  g.strokeStyle = '#141116';
-  g.lineWidth = 6;
-  g.strokeRect(100, 1056, 1000, 486);
-  // a faint star in the card's color behind the words
-  g.save();
-  g.globalAlpha = 0.09;
-  g.fillStyle = base;
-  g.beginPath();
-  g.moveTo(600, 1090);
-  g.quadraticCurveTo(628, 1272, 810, 1300);
-  g.quadraticCurveTo(628, 1328, 600, 1510);
-  g.quadraticCurveTo(572, 1328, 390, 1300);
-  g.quadraticCurveTo(572, 1272, 600, 1090);
-  g.fill();
-  g.restore();
   g.save();
   g.globalAlpha = easeOutCubic(win(t, 1.8, 0.6));
   const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 62, minSize: 38, font: crimson(), color: INK });
@@ -605,12 +617,13 @@ export const collectible: CardType<CollectibleData> = {
   corner: (d) => (modelOf(d.model) === 'duel' ? DUEL_RADIUS : COLLECTIBLE_SIZE.radius),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Each kind reads its own fields. Creature: type, stage, hp, species, attack1, attack2, flavor, finish (standard or foil), cutout (a transparent PNG of the subject, the size of the art, that steps over the frame). Spell: cost, typeLine, rules, quote. Duel: attribute, level, tags, text, atk, def, code.', showIf: () => false },
-    { key: 'image', label: 'Art', kind: 'image' },
-    { key: 'cutout', label: 'Cut-out', kind: 'image', showIf: isCreature, hint: 'Optional: the subject alone, a transparent PNG the same size as the art. It steps over the frame.' },
-    { key: 'name', label: 'Name', kind: 'text' },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Only spell can be picked for now; it reads cost, typeLine, rules and quote. Cards already made as creature or duel keep their kind and their fields.', showIf: () => false },
+    { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
+    { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: isCreature, hint: 'Optional: the subject alone, a transparent PNG the same size as the art. It steps over the frame.' },
+    { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
     { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card' },
-    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !(isCreature(d) && d.finish === 'foil') },
+    // a spell's border is solid black: there is nothing to choose
+    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !isSpell(d) && !(isCreature(d) && d.finish === 'foil') },
     { key: 'finish', label: 'Finish', kind: 'select', options: ['standard', 'foil'], optionLabels: ['Standard', 'Foil'], showIf: isCreature },
 
     { ...typeSelect('type', 'Type', (d) => isCreature(d) && !TYPES.some((x) => x.id === d.color)) },
@@ -641,7 +654,7 @@ export const collectible: CardType<CollectibleData> = {
   defaults: {
     kicker: '',
     line: '',
-    model: 'creature',
+    model: 'spell',
     image: '',
     name: 'Render Fox',
     color: 'auto',
@@ -683,7 +696,7 @@ export const collectible: CardType<CollectibleData> = {
     // laid out at its own size, whatever canvas it is drawn on
     g.scale(fc.w / W, fc.h / H);
     const [picture, cut] = (prep ?? [null, null]) as [Picture | null, Picture | null];
-    DRAW[model]({ g, fc, d, prep: picture, cut, t, base: baseColor(model, d.color, theme, creatureType(d)), border: borderColor(model, d.border, theme) });
+    DRAW[model]({ g, fc, d, prep: picture, cut, t, base: baseColor(model, d.color, theme, creatureType(d)), border: borderColor(model, d.border) });
     g.restore();
   },
 };

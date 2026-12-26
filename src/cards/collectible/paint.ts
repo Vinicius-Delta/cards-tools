@@ -68,7 +68,7 @@ function grainOf(w: number, h: number): HTMLCanvasElement {
   grain = document.createElement('canvas');
   grain.width = w;
   grain.height = h;
-  const g = grain.getContext('2d')!;
+  const g = grain.getContext('2d', { willReadFrequently: true })!;
   const r = rng(91);
   for (let i = 0; i < GRAIN; i++) {
     g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.07)';

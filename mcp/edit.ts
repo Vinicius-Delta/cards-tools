@@ -3,7 +3,7 @@
  * mistake comes back in words, not as a default quietly put in its place.
  */
 import { CARD_TYPES, cardTypeName, rendererFor, templateBlocks } from '../src/cards';
-import { TEMPLATES } from '../src/cards/collectible/colors';
+import { modelOf, OFFERED, TEMPLATES } from '../src/cards/collectible/colors';
 import { BLOCK_ORDER, BLOCKS, isLarge, MAX_BLOCKS, parseBlocks, type BlockKind } from '../src/cards/blocks';
 import type { Field } from '../src/cards/types';
 import { FONT_FAMILIES } from '../src/engine/fonts';
@@ -88,6 +88,9 @@ function setData(card: ProjectCard, given: Data, images: Set<string>): void {
       (key === 'kicker' || key === 'line'
         ? { key, label: key, kind: 'text' }
         : bad(`A ${cardTypeName(card)} card has no "${key}". It has: ${[...fields.keys()].join(', ')}.`));
+    // a kind that is not offered stays on the cards that have it, and is given to no other
+    if (card.type === 'collectible' && key === 'model' && value !== card.data.model && !OFFERED.some((m) => m === value)) bad(`model must be one of: ${OFFERED.join(', ')}.`);
+    if (card.type === 'collectible' && key === 'border' && value !== 'auto' && modelOf(card.data.model) === 'spell') bad("A spell card's border is solid black: there is no border to choose.");
     const next = check(f, value, key, images);
     // a group given in part keeps the rest
     card.data[key] = f.kind === 'group' ? { ...((card.data[key] as Data) ?? (defaultFor(f) as Data)), ...(next as Data) } : next;
@@ -281,9 +284,9 @@ export function projectView(p: Project): Data {
 /** A field as `describe_cards` lists it. */
 function fieldView(f: Field): Data {
   const out: Data = { key: f.key, label: f.label, kind: f.kind };
-  if (f.kind === 'select') out.options = f.options;
+  if (f.kind === 'select') out.options = f.key === 'model' ? OFFERED : f.options;
   if (f.kind === 'select' && f.swatches === 'card') {
-    out.note = `"theme" follows the card's color (A to E). Or a template of its kind: ${Object.entries(TEMPLATES).map(([kind, list]) => `${kind}: ${list.map((t) => t.id).join(', ')}`).join('; ')}.`;
+    out.note = `"theme" follows the card's color (A to E). Or a template: ${OFFERED.map((kind) => TEMPLATES[kind].map((t) => t.id).join(', ')).join('; ')}.`;
   }
   if (f.kind === 'number') Object.assign(out, f.min !== undefined ? { min: f.min } : {}, f.max !== undefined ? { max: f.max } : {});
   if (f.kind === 'group') out.fields = f.fields.map(fieldView);
@@ -299,7 +302,7 @@ export function describe(): Data {
       'how': `Give add_cards a type, or blocks (at most ${MAX_BLOCKS}, only one large) to build a card. Every card also takes data.kicker and data.line, the caption under it. Fields left out keep the type's sample text, so set all the ones you want to read well.`,
       templates: Object.keys(CARD_TYPES).map((id) => {
         const blocks = templateBlocks(id);
-        return blocks ? { type: id, blocks } : { type: id, fields: CARD_TYPES[id].fields.map(fieldView) };
+        return blocks ? { type: id, blocks } : { type: id, fields: CARD_TYPES[id].fields.filter((f) => !(id === 'collectible' && f.key === 'border')).map(fieldView) };
       }),
       blocks: BLOCK_ORDER.map((k) => ({ block: k, large: isLarge(k), fields: BLOCKS[k].fields.filter((f) => !['page', 'pageHead', 'videoFor'].includes(f.key)).map(fieldView) })),
     },

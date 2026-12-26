@@ -60,11 +60,14 @@ export const BORDERS: Template[] = [
   { id: 'black', label: 'Black', color: '#141116' },
   { id: 'white', label: 'White', color: '#ece9e2' },
 ];
-/** `auto` is the card's own border, one for each kind; `theme` follows the theme. */
-export const BORDER_IDS = ['auto', 'theme', ...BORDERS.map((b) => b.id)];
+/** `auto` is the card's own border, one for each kind. A spell's is always its own, solid black. */
+export const BORDER_IDS = ['auto', ...BORDERS.map((b) => b.id)];
 export const OWN_BORDER: Record<Model, string> = { creature: '#cfd4da', spell: '#141116', duel: '#2c2936' };
 
-export const modelOf = (v: unknown): Model => (v === 'spell' || v === 'duel' ? v : 'creature');
+/** The kinds a card can be given. The others wait for more work: cards that have them still draw. */
+export const OFFERED: Model[] = ['spell'];
+
+export const modelOf = (v: unknown): Model => (v === 'creature' || v === 'duel' ? v : 'spell');
 
 /**
  * The card's color: the template picked for this kind of card, the theme's, or, left alone (`auto`),
@@ -73,8 +76,7 @@ export const modelOf = (v: unknown): Model => (v === 'spell' || v === 'duel' ? v
 export const baseColor = (model: Model, choice: unknown, theme: FaceTheme, type?: unknown): string =>
   TEMPLATES[model].find((t) => t.id === choice)?.color ?? (model === 'creature' && choice !== 'theme' ? TYPES.find((t) => t.id === type)?.color : undefined) ?? theme.top;
 
-export const borderColor = (model: Model, choice: unknown, theme: FaceTheme): string =>
-  BORDERS.find((t) => t.id === choice)?.color ?? (choice === 'theme' ? (theme.holo?.color ?? OWN_BORDER[model]) : OWN_BORDER[model]);
+export const borderColor = (model: Model, choice: unknown): string => (model === 'spell' ? undefined : BORDERS.find((t) => t.id === choice)?.color) ?? OWN_BORDER[model];
 
 export const isDark = (hex: string): boolean => luminance(hex) < 0.22;
 

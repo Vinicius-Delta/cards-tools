@@ -3,7 +3,7 @@
  * motion is, and the swatches for the card's color and its border.
  */
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BORDERS, MODELS, modelOf, OWN_BORDER, TEMPLATES, TYPES, type Model } from '../cards/collectible/colors';
+import { BORDERS, MODELS, modelOf, OFFERED, OWN_BORDER, TEMPLATES, TYPES, type Model } from '../cards/collectible/colors';
 import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
@@ -17,13 +17,12 @@ export function Swatches({ label, which, value, onChange }: { label: string; whi
   const { model, theme, type } = useContext(CollectibleContext);
   const list = which === 'card' ? TEMPLATES[model] : BORDERS;
   const picked = list.find((t) => t.id === value);
-  // a border has its own look besides the theme's color, and a creature's color has its type's; a
+  // a border has only its own look and the presets; a creature's color also has its type's, and a
   // template of another kind of card shows as whichever of those is drawn
   const creature = which === 'card' && model === 'creature';
-  const auto = (which === 'border' || creature) && !picked && value !== 'theme';
+  const auto = which === 'border' ? !picked : creature && !picked && value !== 'theme';
   const themed = !picked && !auto;
   const standard = which === 'border' ? OWN_BORDER[model] : (TYPES.find((t) => t.id === type)?.color ?? TYPES[0].color);
-  const own = which === 'card' ? theme?.top : (theme?.holo?.color ?? OWN_BORDER[model]);
   return (
     <>
       <div className="row swatchrow">
@@ -35,10 +34,12 @@ export function Swatches({ label, which, value, onChange }: { label: string; whi
               Default
             </button>
           ) : null}
-          <button type="button" className="mid theme" title="Follow the theme" aria-label="Theme" aria-pressed={themed} onClick={() => onChange('theme')}>
-            <i style={{ background: own }} />
-            Theme
-          </button>
+          {which === 'card' ? (
+            <button type="button" className="mid theme" title="Follow the theme" aria-label="Theme" aria-pressed={themed} onClick={() => onChange('theme')}>
+              <i style={{ background: theme?.top }} />
+              Theme
+            </button>
+          ) : null}
           {list.map((t) => (
             <button key={t.id} type="button" className="mid" title={t.label} aria-label={t.label} aria-pressed={picked?.id === t.id} style={{ background: t.color }} onClick={() => onChange(t.id)} />
           ))}
@@ -80,7 +81,7 @@ export function KindPicker({ project, card, onPick }: { project: Project; card: 
       </div>
       {pop.open ? (
         <Popover anchor={pop.open.anchor} label="Kind" className="themes kinds" focus={pop.open.focus} onClose={pop.close}>
-          {MODELS.map((m) => (
+          {MODELS.filter((m) => OFFERED.includes(m.id)).map((m) => (
             <button
               key={m.id}
               type="button"

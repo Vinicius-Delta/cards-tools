@@ -16,7 +16,8 @@ function layer(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  return [canvas, canvas.getContext('2d')!];
+  // a face is drawn in memory, to be read back: a layer on the graphics card would be fetched from it on every frame
+  return [canvas, canvas.getContext('2d', { willReadFrequently: true })!];
 }
 
 const layers = new Map<string, HTMLCanvasElement>();
