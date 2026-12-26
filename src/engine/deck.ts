@@ -348,12 +348,12 @@ export class DeckScene {
         const f = this.faces[i];
         const { canvas, ctx } = makeFaceCanvas(upright);
         if (!f.shape) {
-          f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: f.duration }, f.data, f.prepared, f.duration);
+          f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: this.stillClock(f) }, f.data, f.prepared, f.duration);
           return canvas;
         }
         // a card of its own shape stands whole in the box, the rest of it see-through
         const own = makeFaceCanvas(this.spec.format, f.shape);
-        f.type.draw({ ...this.faceContext(i, own.ctx), clock: f.duration }, f.data, f.prepared, f.duration);
+        f.type.draw({ ...this.faceContext(i, own.ctx), clock: this.stillClock(f) }, f.data, f.prepared, f.duration);
         contain(ctx, own.canvas, f.shape.radius, 1);
         return canvas;
       });
@@ -596,12 +596,12 @@ export class DeckScene {
    * Redraw card i's face for local time `lt` if it changed; returns the canvas. The content stops at
    * its duration, while animated pictures go on looping.
    */
-  drawFace(i: number, lt: number): HTMLCanvasElement {
+  drawFace(i: number, lt: number, clock = Math.max(lt, 0)): HTMLCanvasElement {
     if (!this.ready) throw new Error('DeckScene.prepare() must finish before drawing');
     const f = this.faces[i];
-    const clock = Math.max(lt, 0);
-    const at = Math.min(clock, f.duration);
-    const key = this.faceKey(f, lt);
+    const at = Math.min(Math.max(lt, 0), f.duration);
+    const loop = f.type.loop?.(f.data) ?? null;
+    const key = this.faceKey(f, at, clock, loop);
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
@@ -612,7 +612,7 @@ export class DeckScene {
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
       // same. Those are told apart, so the texture and the frame are not sent again.
-      const arriving = !f.animations.length && at < f.duration;
+      const arriving = !f.animations.length && !loop && at < f.duration;
       // (a first drawing has nothing to be compared with, and reading it back is slow)
       const pixels = !first && (arriving || f.pixels) ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
       if (!pixels || !f.pixels || !samePixels(pixels, f.pixels)) {
@@ -663,7 +663,7 @@ export class DeckScene {
     ctx.fillStyle = this.spec.background && /^#[0-9a-f]{6}$/i.test(this.spec.background) ? this.spec.background : DEFAULT_BG;
     ctx.fillRect(0, 0, width, height);
     if (wall) ctx.drawImage(wall, 0, 0, width, height);
-    contain(ctx, this.drawFace(i, this.faces[i].duration), this.faces[i].shape!.radius, 0.9, 'rgba(30,22,14,0.34)');
+    contain(ctx, this.drawStill(i), this.faces[i].shape!.radius, 0.9, 'rgba(30,22,14,0.34)');
     return canvas;
   }
 
@@ -706,12 +706,40 @@ export class DeckScene {
     this.side = side;
   }
 
-  /** What a face shows at local time `lt`: the point its content reveal is at, and its animations' frames. */
-  private faceKey(f: Face, lt: number): string {
-    const clock = Math.max(lt, 0);
-    const at = Math.min(clock, f.duration);
-    const key = f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
+  /** Card i's face with all its content in, as a picture of the card shows it. */
+  drawStill(i: number): HTMLCanvasElement {
+    const f = this.faces[i];
+    return this.drawFace(i, f.duration, this.stillClock(f));
+  }
+
+  private stillClock(f: Face): number {
+    return f.type.loop?.(f.data)?.still ?? f.duration;
+  }
+
+  /**
+   * What a face shows: the point its content reveal is at, its animations' frames at `clock` and
+   * where its loop is, which is one and the same all through the loop's rest.
+   */
+  private faceKey(f: Face, at: number, clock: number, loop: ReturnType<NonNullable<Face['type']['loop']>>): string {
+    let key = f.animations.length ? `${at}|${f.animations.map((a) => a.indexAt(clock))}` : `${at}`;
+    if (loop) {
+      const tau = clock % loop.seconds;
+      if (tau > loop.from && tau < loop.to) key += `|${tau.toFixed(3)}`;
+    }
     return f.compare?.split == null ? key : `${key}|${f.compare.split}`;
+  }
+
+  /**
+   * Card i's time for drawing it in the deck. A looping face finishes the turn it is in when the
+   * card leaves the middle and then holds still, so that only the card in view is drawn anew.
+   */
+  private liveTime(i: number, t: number): number {
+    const lt = this.localTime(i, t);
+    const f = this.faces[i];
+    const loop = f.type.loop?.(f.data);
+    if (!loop) return lt;
+    const leaves = this.timeline.holdEnd[i] - this.timeline.revealAt[i];
+    return Math.min(lt, (Math.floor(leaves / loop.seconds) + 1) * loop.seconds);
   }
 
   /** Card i's own time at `t`: seconds since its content started, counted afresh once a loop brought it back. */
@@ -737,7 +765,7 @@ export class DeckScene {
       this.height,
       this.posesAt(t),
       this.faces.map((f, i) => {
-        this.drawFace(i, this.localTime(i, t));
+        this.drawFace(i, this.liveTime(i, t));
         return [f.version, this.peelAt(i, t)];
       }),
       this.timeline.shell(t),
@@ -1042,7 +1070,7 @@ export class DeckScene {
       g.rotation.set(p.rx, p.ry, p.rz);
       g.scale.setScalar(p.s);
 
-      this.drawFace(i, this.localTime(i, t));
+      this.drawFace(i, this.liveTime(i, t));
       const peel = this.peelAt(i, t);
       if (card.sticker && peel !== null) card.sticker.setPeel(peel);
     });

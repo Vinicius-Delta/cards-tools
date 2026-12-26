@@ -188,7 +188,17 @@ export function CardContent({
         <section className="block">
           <h4>{type.label}</h4>
           {card.type === 'collectible' ? <KindPicker project={project} card={card} onPick={(model) => set('model', model)} /> : null}
-          {card.type === 'collectible' && modelOf(data.model) === 'spell' ? <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} /> : null}
+          {card.type === 'collectible' && modelOf(data.model) === 'spell' ? (
+            <>
+              <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} />
+              <div className="row">
+                <span>Foil</span>
+                <label className="check">
+                  <input type="checkbox" aria-label="Foil" data-field="foil" checked={data.foil === true} onChange={(e) => set('foil', e.target.checked)} />
+                </label>
+              </div>
+            </>
+          ) : null}
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
             <CollectibleContext.Provider value={{ model: modelOf(data.model), theme: project.theme.palettes[card.palette] ?? null, type: String(data.type ?? '') }}>
               <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />

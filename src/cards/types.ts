@@ -116,6 +116,11 @@ export interface CardType<D> {
   motion?(data: D, t: number): { turn: number; rx: number; ry: number; dy: number; s: number };
   /** Seconds the content reveal takes. */
   duration(data: D): number;
+  /**
+   * A card whose face keeps moving while it is in view, in a loop `seconds` long that rests outside
+   * `from` to `to`; a picture of the card shows the moment `still`. The drawing reads the clock.
+   */
+  loop?(data: D): { seconds: number; from: number; to: number; still: number } | null;
   /** Load images etc. before the first frame is rendered. */
   prepare?(data: D, theme: FaceTheme): Promise<unknown>;
   draw(fc: FaceContext, data: D, prepared: unknown, t: number): void;

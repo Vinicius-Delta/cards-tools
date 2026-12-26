@@ -462,13 +462,13 @@ export class Preview {
         this.renderAt(t);
         return this.canvas;
       };
-      const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawFace(i, deck.faceDuration(i)), deck.faceRadius(i));
+      const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawStill(i), deck.faceRadius(i));
       const post = kind === 'post';
       const files: [string, () => HTMLCanvasElement][] = post
         ? cards.flatMap((_, i): [string, () => HTMLCanvasElement][] => {
             const full = (face: () => HTMLCanvasElement) => (): HTMLCanvasElement => sized(face(), width, height);
             if (deck.ownShape(i)) return [[`${names.cards[i]}.png`, () => deck.drawPost(i, width, height)]];
-            if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, full(() => deck.drawFace(i, deck.faceDuration(i)))]];
+            if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, full(() => deck.drawStill(i))]];
             return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${side}.png`, full(() => deck.drawSide(i, side))]);
           })
         : cards.map((t, i) => [`${names.cards[i]}.png`, kind === 'frame' ? scene(t) : card(i)]);
