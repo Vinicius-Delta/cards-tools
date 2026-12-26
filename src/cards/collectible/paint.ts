@@ -1,10 +1,16 @@
-/** The printed look of the collectible cards: bevels, card stock, metal and the light over them. */
+/** The printed look of the collectible cards: flat borders, frames, card stock and the light over them. */
 import { rng } from '../kit';
-import { alpha, isDark, mix } from './colors';
+import { mix, rgb } from './colors';
 
 type Ctx = CanvasRenderingContext2D;
 
 export const INK = '#1b1712';
+
+/** Whether ink on this color should be dark. */
+export const isLight = (hex: string): boolean => {
+  const [r, g, b] = rgb(hex);
+  return 0.3 * r + 0.59 * g + 0.11 * b > 135;
+};
 
 export function rounded(g: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   g.beginPath();
@@ -29,20 +35,6 @@ export function shape(g: Ctx, points: [number, number][]): void {
   g.closePath();
 }
 
-/** A metal of this color: bands of light and shade across the whole card. */
-export function metal(g: Ctx, color: string, w: number, h: number, lx: number): CanvasGradient {
-  const k = isDark(color) ? 0.45 : 1;
-  const dark = mix(color, '#000000', 0.42);
-  const deep = mix(color, '#000000', 0.55);
-  const light = mix(color, '#ffffff', 0.5 * k);
-  const bright = mix(color, '#ffffff', 0.8 * k);
-  const shift = lx * 420;
-  const gr = g.createLinearGradient(-200 + shift, -100, w + 200 + shift, h + 100);
-  const seq = [dark, light, color, bright, color, dark, light, deep, color, bright, dark];
-  seq.forEach((c, i) => gr.addColorStop(i / (seq.length - 1), c));
-  return gr;
-}
-
 /** A bevelled edge: light from the top left, shade to the bottom right, the same on every card. */
 export function bevel(g: Ctx, x: number, y: number, w: number, h: number, r: number, width: number, raised = true): void {
   const gr = g.createLinearGradient(x, y, x + w * 0.75, y + h);
@@ -58,11 +50,63 @@ export function bevel(g: Ctx, x: number, y: number, w: number, h: number, r: num
   g.stroke();
 }
 
+/** A frame round a window: a flat stroke, lit at its outer edge and shaded at its inner one. */
+export function inlay(g: Ctx, box: { x: number; y: number; w: number; h: number }, width: number, color: string): void {
+  const { x, y, w, h } = box;
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.strokeRect(x - width / 2, y - width / 2, w + width, h + width);
+  bevel(g, x - width, y - width, w + width * 2, h + width * 2, 2, 3);
+  bevel(g, x, y, w, h, 1, 3, false);
+}
+
+const GRAIN = 24000;
+let grain: HTMLCanvasElement | null = null;
+/** The grain of the border stock, drawn once. */
+function grainOf(w: number, h: number): HTMLCanvasElement {
+  if (grain) return grain;
+  grain = document.createElement('canvas');
+  grain.width = w;
+  grain.height = h;
+  const g = grain.getContext('2d')!;
+  const r = rng(91);
+  for (let i = 0; i < GRAIN; i++) {
+    g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(r() * w, r() * h, 2, 2);
+  }
+  return grain;
+}
+
+/** A printed card border: one flat color, one soft light from the top left, a fine grain. */
+export function edge(g: Ctx, w: number, h: number, color: string): void {
+  fill(g, 0, 0, w, h, color);
+  const dark = !isLight(color);
+  const gr = g.createLinearGradient(0, 0, w * 0.6, h);
+  gr.addColorStop(0, `rgba(255,255,255,${dark ? 0.07 : 0.24})`);
+  gr.addColorStop(0.55, 'rgba(255,255,255,0)');
+  gr.addColorStop(1, `rgba(0,0,0,${dark ? 0.12 : 0.13})`);
+  fill(g, 0, 0, w, h, gr);
+  g.drawImage(grainOf(w, h), 0, 0, w, h);
+}
+
+/** The keylines that finish it: at the cut edge (radius `outer`) and where it meets the body. */
+export function keylines(g: Ctx, w: number, h: number, thick: number, inner: number, color: string, outer: number): void {
+  const line = (inset: number, r: number, style: string, width: number): void => {
+    rounded(g, inset, inset, w - inset * 2, h - inset * 2, r);
+    g.strokeStyle = style;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  const dark = !isLight(color);
+  line(1.5, outer - 1.5, 'rgba(0,0,0,0.55)', 3);
+  line(5, outer - 5, `rgba(255,255,255,${dark ? 0.16 : 0.6})`, 2.5);
+  line(thick - 3, inner + 3, `rgba(255,255,255,${dark ? 0.2 : 0.55})`, 2.5);
+  line(thick, inner, 'rgba(0,0,0,0.6)', 3);
+}
+
 /** Fine grain and veins, as printed card stock has. The same for the same seed. */
-export function stock(g: Ctx, x: number, y: number, w: number, h: number, seed: number, color: string, strength = 0.1, veins = 60): void {
+export function stock(g: Ctx, x: number, y: number, w: number, h: number, seed: number, dark: string, light: string, veins = 60): void {
   const r = rng(seed);
-  const dark = alpha(mix(color, '#000000', 0.6), strength);
-  const light = alpha('#ffffff', isDark(color) ? strength * 0.6 : strength * 1.4);
   g.save();
   g.beginPath();
   g.rect(x, y, w, h);
@@ -83,12 +127,15 @@ export function stock(g: Ctx, x: number, y: number, w: number, h: number, seed: 
     }
     g.stroke();
   }
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < 2600; i++) {
     g.fillStyle = r() < 0.5 ? dark : light;
     g.fillRect(x + r() * w, y + r() * h, 2.5, 2.5);
   }
   g.restore();
 }
+
+/** A tint of `color` pushed toward white by `k`. */
+export const pale = (color: string, k: number): string => mix(color, '#ffffff', k);
 
 /** A band of light across the card; `lx` from -1 to 1 is where it is. */
 export function glare(g: Ctx, w: number, h: number, lx: number, strength: number): void {

@@ -14,6 +14,7 @@ import { AgentWatch } from './agent-watch';
 import { recordPage } from './capture';
 import { setGifLength } from './gif-timing';
 import { fontFaces, pageHtml } from './page';
+import { CARD_FAMILIES } from '../src/cards/collectible/fonts';
 import type { PageData } from '../src/player/data';
 import { addMedia, copyMedia, mediaAssumedMatrix, mediaFile, mediaHasSound, openMedia, registerMediaScheme, serveMedia } from './media';
 
@@ -294,6 +295,8 @@ ipcMain.handle('html:save', async (_e, o: { out: string; title: string; spec: Pa
   const out = path.resolve(root, o.out);
   const fonts = o.spec.fonts;
   const families = [fonts?.title ?? 'Figtree', fonts?.body ?? 'Figtree', 'Gelasio', 'Cascadia Mono'];
+  // a collectible card is set in its own lettering
+  if (o.spec.cards.some((c) => c.type === 'collectible')) families.push(...CARD_FAMILIES);
   const assets = [
     ...Object.entries(o.images).map(([name, b]) => ({ name, bytes: Buffer.from(b.buffer, b.byteOffset, b.byteLength) })),
     ...o.videos.map((name) => {

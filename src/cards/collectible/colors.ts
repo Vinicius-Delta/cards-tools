@@ -19,35 +19,34 @@ export interface Template {
   color: string;
 }
 
-/** A creature's eight types: each a color and a mark. */
-export const TYPES: (Template & { id: IconKind; ink: string })[] = [
-  { id: 'grass', label: 'Grass', color: '#54ad52', ink: '#101512' },
-  { id: 'fire', label: 'Fire', color: '#d93a3f', ink: '#1a0b0b' },
-  { id: 'water', label: 'Water', color: '#2ea2da', ink: '#08141c' },
-  { id: 'lightning', label: 'Lightning', color: '#f3b12b', ink: '#1f1503' },
-  { id: 'psychic', label: 'Psychic', color: '#8d4a9e', ink: '#ffffff' },
-  { id: 'fighting', label: 'Fighting', color: '#c2562c', ink: '#180c06' },
-  { id: 'darkness', label: 'Darkness', color: '#2f333a', ink: '#ffffff' },
-  { id: 'metal', label: 'Metal', color: '#aeada6', ink: '#16181a' },
+/** A creature's eight types: the card's color for each, and the color of its mark. */
+export const TYPES: (Template & { id: IconKind })[] = [
+  { id: 'grass', label: 'Grass', color: '#4fae5c' },
+  { id: 'fire', label: 'Fire', color: '#e8644a' },
+  { id: 'water', label: 'Water', color: '#4aa8e6' },
+  { id: 'lightning', label: 'Lightning', color: '#f2bb38' },
+  { id: 'psychic', label: 'Psychic', color: '#a862bc' },
+  { id: 'fighting', label: 'Fighting', color: '#c0704a' },
+  { id: 'darkness', label: 'Darkness', color: '#55555f' },
+  { id: 'metal', label: 'Metal', color: '#9aa3ad' },
 ];
 
 export const TEMPLATES: Record<Model, Template[]> = {
   creature: TYPES,
-  // five pale tints, each with its mark in black
   spell: [
-    { id: 'white', label: 'White', color: '#fbf6d2' },
-    { id: 'blue', label: 'Blue', color: '#a9e0fa' },
-    { id: 'black', label: 'Black', color: '#cbc1bf' },
-    { id: 'red', label: 'Red', color: '#f9aa8f' },
-    { id: 'green', label: 'Green', color: '#9bd3ae' },
+    { id: 'white', label: 'White', color: '#f3ebbd' },
+    { id: 'blue', label: 'Blue', color: '#9fd6f4' },
+    { id: 'black', label: 'Black', color: '#bfb3b0' },
+    { id: 'red', label: 'Red', color: '#f4a085' },
+    { id: 'green', label: 'Green', color: '#93cba6' },
   ],
   duel: [
-    { id: 'beige', label: 'Beige', color: '#cdae74' },
-    { id: 'orange', label: 'Orange', color: '#c4753a' },
-    { id: 'purple', label: 'Purple', color: '#8b5fa6' },
-    { id: 'black', label: 'Black', color: '#2c2b31' },
-    { id: 'green', label: 'Green', color: '#1f9b8a' },
-    { id: 'magenta', label: 'Magenta', color: '#b73c8d' },
+    { id: 'beige', label: 'Beige', color: '#d3ac7c' },
+    { id: 'orange', label: 'Orange', color: '#cc7c42' },
+    { id: 'purple', label: 'Purple', color: '#8e5ba8' },
+    { id: 'black', label: 'Black', color: '#33313a' },
+    { id: 'green', label: 'Green', color: '#1f9d86' },
+    { id: 'magenta', label: 'Magenta', color: '#b8447f' },
   ],
 };
 
@@ -55,20 +54,23 @@ export const TEMPLATES: Record<Model, Template[]> = {
 export const COLOR_IDS = ['theme', ...new Set(Object.values(TEMPLATES).flatMap((list) => list.map((t) => t.id)))];
 
 export const BORDERS: Template[] = [
-  { id: 'gold', label: 'Gold', color: '#d3a73c' },
-  { id: 'silver', label: 'Silver', color: '#b9c3cf' },
+  { id: 'gold', label: 'Gold', color: '#d4ad48' },
+  { id: 'silver', label: 'Silver', color: '#aeb6c2' },
   { id: 'bronze', label: 'Bronze', color: '#b4713f' },
-  { id: 'black', label: 'Black', color: '#17151a' },
-  { id: 'white', label: 'White', color: '#eeece6' },
+  { id: 'black', label: 'Black', color: '#141116' },
+  { id: 'white', label: 'White', color: '#ece9e2' },
 ];
-export const BORDER_IDS = ['theme', ...BORDERS.map((b) => b.id)];
+/** `auto` is the card's own border, one for each kind; `theme` follows the theme. */
+export const BORDER_IDS = ['auto', 'theme', ...BORDERS.map((b) => b.id)];
+export const OWN_BORDER: Record<Model, string> = { creature: '#d4ad48', spell: '#141116', duel: '#2c2936' };
 
 export const modelOf = (v: unknown): Model => (v === 'spell' || v === 'duel' ? v : 'creature');
 
 /** The card's color: the template picked for this kind of card, or the theme's. */
 export const baseColor = (model: Model, choice: unknown, theme: FaceTheme): string => TEMPLATES[model].find((t) => t.id === choice)?.color ?? theme.top;
 
-export const borderColor = (choice: unknown, theme: FaceTheme): string => BORDERS.find((t) => t.id === choice)?.color ?? theme.holo?.color ?? BORDERS[0].color;
+export const borderColor = (model: Model, choice: unknown, theme: FaceTheme): string =>
+  BORDERS.find((t) => t.id === choice)?.color ?? (choice === 'theme' ? (theme.holo?.color ?? OWN_BORDER[model]) : OWN_BORDER[model]);
 
 export const isDark = (hex: string): boolean => luminance(hex) < 0.22;
 

@@ -3,16 +3,16 @@
  * duel), each laid out as the cards of its genre are. Upright, 5:7, in every format. The frames,
  * marks and words are original.
  */
-import { luminance } from '../../project/color';
 import { clamp01, easeOutCubic } from '../../engine/ease';
 import { drawPlaceholder } from '../blocks/image';
 import { drawFramed, framingOf } from '../framing';
 import { fitText, win } from '../kit';
 import { frameOf, loadPicture, type Picture } from '../picture';
 import type { CardType, Field, FaceContext } from '../types';
-import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, mix, modelOf, MODELS, TYPES, type Model } from './colors';
-import { badge, type IconKind } from './icons';
-import { bevel, down, fill, glare, INK, metal, rounded, shape, stock, write } from './paint';
+import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, mix, modelOf, MODELS, TEMPLATES, TYPES, type Model } from './colors';
+import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
+import { energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
+import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
 /** The face in pixels, and the corner radius: a printed card's 5:7. */
 export const COLLECTIBLE_SIZE = { w: 1200, h: 1680, radius: 64 };
@@ -96,6 +96,7 @@ interface Ground {
   base: string;
   border: string;
 }
+type FontOf = (size: number) => string;
 
 /** The picture in its window, framed as set; a plain landscape where there is none. */
 function art({ g, fc, d, prep, base }: Ground, box: { x: number; y: number; w: number; h: number }): void {
@@ -110,33 +111,31 @@ function art({ g, fc, d, prep, base }: Ground, box: { x: number; y: number; w: n
 }
 
 /** The name, made smaller until it fits `room`. */
-function title(g: CanvasRenderingContext2D, fc: FaceContext, value: string, x: number, y: number, px: number, room: number, color: string, align: CanvasTextAlign = 'left'): void {
-  const fit = fitText(g, value, { maxW: room, maxLines: 1, size: px, minSize: 36, step: 2, font: (s) => fc.type.title(700, s) });
-  write(g, fit.lines[0] ?? '', x, y, fc.type.title(700, fit.size), color, align);
+function title(g: CanvasRenderingContext2D, value: string, x: number, y: number, px: number, room: number, font: FontOf, color: string = INK, align: CanvasTextAlign = 'left'): void {
+  const fit = fitText(g, value, { maxW: room, maxLines: 1, size: px, minSize: 36, step: 2, font });
+  write(g, fit.lines[0] ?? '', x, y, font(fit.size), color, align);
 }
 
 /** Lines of text from `y` down, smaller when they need more than `maxLines`; returns where they end. */
 function lines(
   g: CanvasRenderingContext2D,
   value: string,
-  o: { x: number; y: number; maxW: number; maxLines: number; size: number; minSize: number; font: (s: number) => string; color?: string; align?: CanvasTextAlign; leading?: number },
+  o: { x: number; y: number; maxW: number; maxLines: number; size: number; minSize: number; font: FontOf; color?: string; align?: CanvasTextAlign; leading?: number },
 ): number {
   if (!value) return o.y;
   const fit = fitText(g, value, { maxW: o.maxW, maxLines: o.maxLines, size: o.size, minSize: o.minSize, step: 2, font: o.font });
-  const step = Math.round(fit.size * (o.leading ?? 1.3));
+  const step = Math.round(fit.size * (o.leading ?? 1.23));
   fit.lines.forEach((line, i) => write(g, line, o.x, o.y + i * step, o.font(fit.size), o.color, o.align));
   return o.y + fit.lines.length * step;
 }
 
-const typeOf = (id: string): (typeof TYPES)[number] => TYPES.find((t) => t.id === id) ?? TYPES[1];
+const cabin = (weight: number, italic = false): FontOf => (px) => creatureFont(weight, px, italic);
+const alegreya = (px: number): string => spellFont(700, px);
+const crimson = (italic = false): FontOf => (px) => textFont(400, px, italic);
+const smallCaps = (weight: number): FontOf => (px) => duelFont(weight, px);
+const foot = (weight: number, italic = false): FontOf => (px) => footFont(weight, px, italic);
 
-function typeBadge(g: CanvasRenderingContext2D, x: number, y: number, r: number, id: string): void {
-  const type = typeOf(id);
-  badge(g, x, y, r, type.id, type.color, type.ink);
-}
-
-/** A cost anything pays. */
-const anyBadge = (g: CanvasRenderingContext2D, x: number, y: number, r: number): void => badge(g, x, y, r, 'colorless', '#e8e6e1', '#1f1d22');
+const typeOf = (id: string): IconKind => (TYPES.find((t) => t.id === id) ?? TYPES[1]).id;
 
 /** A picked template shows its own type's mark; with the theme's color, the one chosen for it. */
 export const creatureType = (d: Pick<CollectibleData, 'color' | 'type'>): string => (TYPES.some((t) => t.id === d.color) ? d.color : d.type);
@@ -148,42 +147,42 @@ function creature(c: Ground): void {
   const { g, fc, d, t, base, border } = c;
   const a = sway(t);
   const lx = Math.sin(a);
-  fill(g, 0, 0, W, H, metal(g, border, W, H, lx));
-  const inner = { x: 46, y: 46, w: W - 92, h: H - 92 };
-  fill(g, inner.x, inner.y, inner.w, inner.h, down(g, 46, H, [mix(base, '#ffffff', 0.55), mix(base, '#ffffff', 0.8), mix(base, '#ffffff', 0.65)]), 34);
-  stock(g, inner.x, inner.y, inner.w, inner.h, 11, mix(base, '#ffffff', 0.4), 0.09, 90);
-  bevel(g, inner.x, inner.y, inner.w, inner.h, 34, 6, false);
+  edge(g, W, H, border);
+  fill(g, 48, 48, W - 96, H - 96, down(g, 48, H, [mix(base, '#ffffff', 0.5), mix(base, '#ffffff', 0.78), mix(base, '#ffffff', 0.62)]), 34);
+  stock(g, 48, 48, W - 96, H - 96, 11, alpha(mix(base, '#000000', 0.2), 0.08), 'rgba(255,255,255,0.2)', 0);
+  keylines(g, W, H, 48, 34, border, COLLECTIBLE_SIZE.radius);
 
+  // the stage tab, over the border
+  let nameX = 76;
   if (d.stage) {
-    shape(g, [[62, 62], [262, 62], [236, 108], [62, 108]]);
-    g.fillStyle = down(g, 62, 108, ['#ffffff', '#b9bcc2', '#e9ebef']);
+    shape(g, [[40, 104], [238, 104], [212, 156], [40, 156]]);
+    g.fillStyle = down(g, 104, 156, ['#ffffff', '#b9bcc2', '#e9ebef']);
     g.fill();
     g.strokeStyle = 'rgba(0,0,0,0.45)';
     g.lineWidth = 2;
     g.stroke();
-    title(g, fc, d.stage.toUpperCase(), 80, 96, 30, 150, INK);
+    title(g, d.stage.toUpperCase(), 62, 142, 34, 156, cabin(700, true));
+    nameX = 254;
   }
 
-  const A = { x: 72, y: 214, w: 1056, h: 690 };
+  const A = { x: 72, y: 242, w: 1056, h: 662 };
   art(c, A);
-  g.strokeStyle = metal(g, border, W, H, lx);
-  g.lineWidth = 12;
-  g.strokeRect(A.x - 6, A.y - 6, A.w + 12, A.h + 12);
-  bevel(g, A.x - 12, A.y - 12, A.w + 24, A.h + 24, 4, 3);
-  bevel(g, A.x, A.y, A.w, A.h, 2, 4, false);
+  inlay(g, A, 10, mix(border, '#ffffff', 0.45));
 
-  title(g, fc, d.name, 72, 184, 80, 620, INK);
-  // the life counts up as the card arrives
+  // the life counts up as the card arrives; the name takes the room it leaves
   const hp = Math.round(num(d.hp, 0, 999) * easeOutCubic(win(t, 0.5, 0.7)));
-  const wide = write(g, String(hp), 1018, 184, fc.type.title(700, 82), INK, 'right');
-  write(g, 'HP', 1018 - wide - 12, 180, fc.type.body(700, 36), INK, 'right');
-  typeBadge(g, 1080, 154, 50, creatureType(d));
+  g.font = creatureFont(700, 86);
+  const full = g.measureText(String(num(d.hp, 0, 999))).width;
+  const wide = write(g, String(hp), 994, 162, creatureFont(700, 86), INK, 'right');
+  const label = write(g, 'HP', 994 - wide - 10, 160, creatureFont(700, 38), INK, 'right');
+  title(g, d.name, nameX, 162, 80, 994 - full - 10 - label - 28 - nameX, cabin(700));
+  energy(g, typeOf(creatureType(d)), 1082, 132, 104);
 
   if (d.species) {
     shape(g, [[150, 920], [1050, 920], [1020, 970], [180, 970]]);
     g.fillStyle = down(g, 920, 970, ['#f6f7f9', '#c3c6cc', '#eef0f3']);
     g.fill();
-    lines(g, d.species, { x: 600, y: 956, maxW: 820, maxLines: 1, size: 32, minSize: 22, font: (s) => fc.type.body(500, s), color: INK, align: 'center' });
+    lines(g, d.species, { x: 600, y: 956, maxW: 820, maxLines: 1, size: 34, minSize: 22, font: cabin(500, true), color: INK, align: 'center' });
   }
 
   const attacks = [d.attack1, d.attack2].filter((x) => x?.name);
@@ -195,20 +194,17 @@ function creature(c: Ground): void {
     g.globalAlpha = k;
     g.translate((1 - k) * 60, 0);
     const cost = num(attack.cost, 0, 4);
-    for (let n = 0; n < cost; n++) {
-      // two to a row, so that four leave the name its room
-      const x = 112 + n * 58;
-      if (n === 0) typeBadge(g, x, y, 30, creatureType(d));
-      else anyBadge(g, x, y, 30);
-    }
-    title(g, fc, attack.name, 620, y + 21, 60, 430, INK, 'center');
-    lines(g, String(attack.damage ?? ''), { x: 1108, y: y + 22, maxW: 170, maxLines: 1, size: 66, minSize: 36, font: (s) => fc.type.title(700, s), color: INK, align: 'right' });
-    lines(g, attack.text, { x: 600, y: y + 84, maxW: 1000, maxLines: 2, size: 40, minSize: 30, font: (s) => fc.type.body(500, s), color: INK, align: 'center', leading: 1.15 });
+    for (let n = 0; n < cost; n++) energy(g, n === 0 ? typeOf(creatureType(d)) : 'colorless', 116 + n * 82, y, 78);
+    // the name stays centered, between the cost's marks and the damage
+    const right = cost ? 116 + (cost - 1) * 82 + 39 : 80;
+    title(g, attack.name, 600, y + 22, 64, Math.min(520, 2 * (600 - right - 20)), cabin(700), INK, 'center');
+    lines(g, String(attack.damage ?? ''), { x: 1108, y: y + 22, maxW: 170, maxLines: 1, size: 70, minSize: 36, font: cabin(600), color: INK, align: 'right' });
+    lines(g, attack.text, { x: 600, y: y + 82, maxW: 1000, maxLines: 2, size: 42, minSize: 30, font: cabin(500), color: INK, align: 'center', leading: 1.1 });
     g.restore();
   });
   if (attacks.length > 1) {
     g.fillStyle = 'rgba(30,22,14,0.22)';
-    g.fillRect(100, 1198, 1000, 3);
+    g.fillRect(100, 1188, 1000, 3);
   }
 
   // weakness, resistance, retreat
@@ -216,71 +212,82 @@ function creature(c: Ground): void {
   g.fillRect(72, 1400, 1056, 3);
   g.fillRect(392, 1412, 3, 62);
   g.fillRect(790, 1412, 3, 62);
-  const label = fc.type.body(700, 32);
-  const value = fc.type.title(700, 40);
-  write(g, 'weakness', 80, 1455, label);
-  typeBadge(g, 276, 1444, 28, d.weakness);
-  write(g, '×2', 314, 1458, value);
-  write(g, 'resistance', 412, 1455, label);
-  typeBadge(g, 648, 1444, 28, d.resistance);
-  write(g, '−30', 686, 1458, value);
-  write(g, 'retreat', 814, 1455, label);
-  for (let n = 0; n < num(d.retreat, 0, 4); n++) anyBadge(g, 962 + n * 50, 1444, 23);
+  const small = creatureFont(700, 36);
+  const value = creatureFont(700, 45);
+  // each mark sits after its word
+  const weak = Math.max(270, 80 + write(g, 'weakness', 80, 1456, small) + 46);
+  energy(g, typeOf(d.weakness), weak, 1444, 68);
+  write(g, '×2', weak + 42, 1458, value);
+  const resist = Math.max(648, 412 + write(g, 'resistance', 412, 1456, small) + 46);
+  energy(g, typeOf(d.resistance), resist, 1444, 68);
+  write(g, '−30', resist + 42, 1458, value);
+  const retreat = Math.max(964, 814 + write(g, 'retreat', 814, 1456, small) + 46);
+  const marks = num(d.retreat, 0, 4);
+  const room = marks > 1 ? Math.min(76, (1092 - retreat) / (marks - 1)) : 0;
+  for (let n = 0; n < marks; n++) energy(g, 'colorless', retreat + n * room, 1444, marks > 2 ? 52 : 66);
 
-  // illustrator, number, and the flavor box
-  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 80, y: 1532, maxW: 390, maxLines: 1, size: 28, minSize: 22, font: (s) => fc.type.body(600, s), color: INK });
-  write(g, `${fc.index + 1}/${fc.total}`, 80, 1586, fc.type.body(700, 34));
+  // illustrator, number and set mark, and the flavor box
+  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 80, y: 1530, maxW: 390, maxLines: 1, size: 30, minSize: 22, font: cabin(600, true), color: INK });
+  const count = write(g, `${fc.index + 1}/${fc.total}`, 80, 1586, creatureFont(700, 36));
+  setMark(g, 108 + count, 1574, 24, 'creature');
   if (d.flavor) {
     rounded(g, 500, 1498, 628, 108, 16);
     g.strokeStyle = down(g, 1498, 1606, ['#8d9097', '#e8eaee', '#777a81']);
     g.lineWidth = 5;
     g.stroke();
-    const fit = fitText(g, d.flavor, { maxW: 590, maxLines: 2, size: 31, minSize: 24, step: 1, font: (s) => fc.type.body(500, s) });
-    fit.lines.forEach((line, i) => write(g, line, 814, (fit.lines.length > 1 ? 1544 : 1565) + i * 40, fc.type.body(500, fit.size), INK, 'center'));
+    const fit = fitText(g, d.flavor, { maxW: 590, maxLines: 2, size: 33, minSize: 24, step: 1, font: cabin(500, true) });
+    fit.lines.forEach((line, i) => write(g, line, 814, (fit.lines.length > 1 ? 1544 : 1565) + i * 42, creatureFont(500, fit.size, true), INK, 'center'));
   }
-  bevel(g, 3, 3, W - 6, H - 6, 62, 6);
   if (a) glare(g, W, H, lx, 0.16 * Math.abs(Math.sin(a / 2)));
 }
 
 // ---- spell ----------------------------------------------------------------------------------------
-const SPELL_MARK: Record<string, IconKind> = { white: 'light', blue: 'water', black: 'darkness', red: 'fire', green: 'grass' };
-
 function spell(c: Ground): void {
   const { g, fc, d, t, base, border } = c;
-  fill(g, 0, 0, W, H, metal(g, border, W, H, 0));
-  const edge = isDark(border) ? '#f3f0ea' : INK;
-  const low = mix(base, '#1c1630', isDark(base) ? 0.45 : 0.22);
-  fill(g, 56, 56, 1088, 1508, down(g, 56, 1564, [mix(base, '#ffffff', 0.12), base, low]), 20);
-  stock(g, 56, 56, 1088, 1508, 23, base, 0.12, 190);
-  bevel(g, 56, 56, 1088, 1508, 20, 6);
+  edge(g, W, H, border);
+  const onEdge = isLight(border) ? INK : '#f3f0ea';
+  // the theme's color sinks into shade; a template stays pale
+  const dim = TEMPLATES.spell.some((x) => x.id === d.color) ? 0.16 : 1;
+  fill(g, 48, 48, 1104, 1516, down(g, 48, 1564, [mix(base, '#ffffff', 0.12), mix(base, '#1c1630', 0.38 * dim), mix(base, '#1c1630', 0.55 * dim)]), 20);
+  stock(g, 48, 48, 1104, 1516, 23, 'rgba(12,8,30,0.22)', 'rgba(220,210,255,0.14)', 190);
+  rounded(g, 48, 48, 1104, 1516, 20);
+  g.strokeStyle = isLight(border) ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.22)';
+  g.lineWidth = 3;
+  g.stroke();
+  rounded(g, 1.5, 1.5, W - 3, H - 3, COLLECTIBLE_SIZE.radius - 2);
+  g.strokeStyle = 'rgba(0,0,0,0.55)';
+  g.lineWidth = 3;
+  g.stroke();
 
   const bar = (y: number, h: number): void => {
     g.save();
-    g.shadowColor = 'rgba(0,0,0,0.45)';
+    g.shadowColor = 'rgba(0,0,0,0.5)';
     g.shadowBlur = 10;
     g.shadowOffsetX = 5;
     g.shadowOffsetY = 6;
-    fill(g, 78, y, 1044, h, down(g, y, y + h, [mix(base, '#ffffff', 0.9), mix(base, '#ffffff', 0.72), mix(base, '#ffffff', 0.58)]), 30);
+    fill(g, 78, y, 1044, h, down(g, y, y + h, [mix(base, '#ffffff', 0.86), mix(base, '#ffffff', 0.56), mix(base, '#ffffff', 0.36)]), 30);
     g.restore();
+    stock(g, 88, y + 6, 1024, h - 12, y, 'rgba(60,50,90,0.08)', 'rgba(255,255,255,0.3)', 24);
     bevel(g, 78, y, 1044, h, 30, 5);
   };
   bar(78, 108);
-  title(g, fc, d.name, 112, 157, 68, 720, INK);
-  // the cost lights up: a number, and the mark of the card's color
+  title(g, d.name, 112, 158, 76, 820, alegreya);
+  // the cost lights up: a number and the spell's seal
   const lit = win(t, 1.1, 0.4);
   const pop = 1 + 0.25 * Math.sin(Math.PI * lit);
   g.save();
   g.globalAlpha = 0.35 + 0.65 * lit;
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.45)';
+  g.shadowOffsetX = -4;
+  g.shadowOffsetY = 5;
   g.beginPath();
-  g.arc(984, 132, 36 * pop, 0, Math.PI * 2);
-  g.fillStyle = '#d5d1ca';
+  g.arc(990, 132, 34 * pop, 0, Math.PI * 2);
+  g.fillStyle = '#c9c4bd';
   g.fill();
-  g.strokeStyle = 'rgba(16,14,20,0.75)';
-  g.lineWidth = 3;
-  g.stroke();
-  write(g, String(num(d.cost, 0, 99)), 984, 148, fc.type.title(700, 46), INK, 'center');
-  const template = SPELL_MARK[d.color];
-  badge(g, 1064, 132, 36 * pop, template ?? 'colorless', template ? base : mix(border, '#ffffff', 0.35), INK);
+  g.restore();
+  write(g, String(num(d.cost, 0, 99)), 990, 149, spellFont(700, 52), INK, 'center');
+  seal(g, 1068, 132, 66 * pop, 'circle', 'eclipse');
   g.restore();
 
   const A = { x: 100, y: 200, w: 1000, h: 730 };
@@ -312,58 +319,72 @@ function spell(c: Ground): void {
   }
 
   bar(944, 96);
-  title(g, fc, d.typeLine, 112, 1009, 48, 960, INK);
+  title(g, d.typeLine, 112, 1009, 52, 890, alegreya);
+  setMark(g, 1064, 992, 32, 'spell');
 
-  fill(g, 100, 1056, 1000, 486, down(g, 1056, 1542, ['#f6f2ea', '#e8e1d4']), 4);
-  stock(g, 100, 1056, 1000, 486, 31, '#8a735c', 0.07, 70);
+  fill(g, 100, 1056, 1000, 486, down(g, 1056, 1542, ['#f3eee4', '#e6dfd2']), 4);
+  stock(g, 100, 1056, 1000, 486, 31, 'rgba(110,90,70,0.07)', 'rgba(255,255,255,0.45)', 70);
   g.strokeStyle = '#141116';
   g.lineWidth = 6;
   g.strokeRect(100, 1056, 1000, 486);
+  // a faint star in the card's color behind the words
+  g.save();
+  g.globalAlpha = 0.09;
+  g.fillStyle = base;
+  g.beginPath();
+  g.moveTo(600, 1090);
+  g.quadraticCurveTo(628, 1272, 810, 1300);
+  g.quadraticCurveTo(628, 1328, 600, 1510);
+  g.quadraticCurveTo(572, 1328, 390, 1300);
+  g.quadraticCurveTo(572, 1272, 600, 1090);
+  g.fill();
+  g.restore();
   g.save();
   g.globalAlpha = easeOutCubic(win(t, 1.8, 0.6));
-  const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 56, minSize: 36, font: (s) => fc.type.body(500, s), color: INK });
+  const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 62, minSize: 38, font: crimson(), color: INK });
   g.restore();
   if (d.quote) {
     g.save();
     g.globalAlpha = easeOutCubic(win(t, 2.6, 0.6));
-    const y = Math.min(end + 18, 1420);
+    const y = Math.min(end + 20, 1420);
     g.fillStyle = 'rgba(30,22,14,0.3)';
-    g.fillRect(190, y - 34, 820, 3);
-    lines(g, `“${d.quote}”`, { x: 142, y: y + 34, maxW: 920, maxLines: 2, size: 44, minSize: 30, font: (s) => `italic ${fc.type.body(500, s)}`, color: INK });
+    g.fillRect(190, y - 30, 820, 3);
+    lines(g, `“${d.quote}”`, { x: 142, y: y + 46, maxW: 920, maxLines: 2, size: 52, minSize: 32, font: crimson(true), color: INK });
     g.restore();
   }
 
-  write(g, `${fc.index + 1}/${fc.total}`, 80, 1610, fc.type.body(700, 30), edge);
-  lines(g, fc.brand, { x: 80, y: 1648, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: (s) => fc.type.body(500, s), color: edge });
-  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1610, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: (s) => fc.type.body(600, s), color: edge, align: 'right' });
-  lines(g, fc.footer, { x: 1120, y: 1648, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: (s) => fc.type.body(500, s), color: edge, align: 'right' });
+  write(g, `${fc.index + 1}/${fc.total}`, 80, 1608, footFont(700, 30), onEdge);
+  lines(g, fc.brand, { x: 80, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge });
+  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
+  lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
 }
 
 // ---- duel -----------------------------------------------------------------------------------------
-const ATTRIBUTES: Record<string, { ground: string; ink: string }> = {
-  light: { ground: '#f4d54a', ink: '#231c05' },
-  darkness: { ground: '#4a2f68', ink: '#ffffff' },
-  earth: { ground: '#8a6a43', ink: '#ffffff' },
-  water: { ground: '#2f86cf', ink: '#ffffff' },
-  fire: { ground: '#d9472f', ink: '#ffffff' },
-  wind: { ground: '#3f9a63', ink: '#ffffff' },
-};
-export const ATTRIBUTE_IDS = Object.keys(ATTRIBUTES);
+export const ATTRIBUTE_IDS: SealKind[] = ['light', 'darkness', 'earth', 'water', 'fire', 'wind'];
+/** The duel card's corners are tighter than the others'. */
+const DUEL_RADIUS = 28;
 
 function duel(c: Ground): void {
   const { g, fc, d, t, base, border } = c;
-  const ink = luminance(base) < 0.18 ? '#f6f2ea' : INK;
-  fill(g, 0, 0, W, H, metal(g, border, W, H, 0));
-  fill(g, 30, 30, W - 60, H - 60, down(g, 30, H, [mix(base, '#ffffff', 0.18), base, mix(base, '#000000', 0.16)]), 34);
-  stock(g, 30, 30, W - 60, H - 60, 47, base, 0.13, 170);
-  bevel(g, 30, 30, W - 60, H - 60, 34, 9);
+  edge(g, W, H, border);
+  const ink = isLight(base) ? INK : '#fbf7ee';
+  fill(g, 40, 40, W - 80, H - 80, down(g, 40, H, [mix(base, '#ffffff', 0.09), base, mix(base, '#000000', 0.05)]), 14);
+  stock(g, 40, 40, W - 80, H - 80, 47, 'rgba(70,30,8,0.1)', 'rgba(255,226,180,0.14)', 0);
+  keylines(g, W, H, 40, 14, border, DUEL_RADIUS);
 
   // the name plate, with the attribute
-  bevel(g, 64, 64, 1072, 134, 4, 9);
-  bevel(g, 74, 74, 1052, 114, 2, 3, false);
-  title(g, fc, d.name.toUpperCase(), 100, 156, 66, 860, ink);
-  const attribute = ATTRIBUTES[d.attribute] ? d.attribute : 'earth';
-  badge(g, 1062, 131, 52, attribute as IconKind, ATTRIBUTES[attribute].ground, ATTRIBUTES[attribute].ink);
+  const trim = mix(base, '#000000', 0.16);
+  inlay(g, { x: 74, y: 74, w: 1052, h: 114 }, 8, trim);
+  g.save();
+  g.shadowColor = ink === INK ? 'rgba(255,240,210,0.55)' : 'rgba(0,0,0,0.6)';
+  g.shadowOffsetY = 3;
+  title(g, d.name, 92, 160, 90, 870, smallCaps(500), ink);
+  g.restore();
+  g.beginPath();
+  g.arc(1062, 131, 56, 0, Math.PI * 2);
+  g.fillStyle = down(g, 75, 187, ['#ffe9b0', '#c88f2c']);
+  g.fill();
+  seal(g, 1062, 131, 82, 'gear', ATTRIBUTE_IDS.includes(d.attribute as SealKind) ? (d.attribute as SealKind) : 'earth');
 
   // the level lights one star at a time
   const level = num(d.level, 0, 8);
@@ -372,34 +393,29 @@ function duel(c: Ground): void {
     if (k <= 0) continue;
     g.save();
     g.globalAlpha = k;
-    badge(g, 1094 - i * 78, 250, 34 * (1 + 0.3 * Math.sin(Math.PI * k)), 'colorless', '#c8361c', '#ffe27a');
+    levelStar(g, 1094 - i * 78, 250, 33 * (1 + 0.3 * Math.sin(Math.PI * k)));
     g.restore();
   }
 
   const A = { x: 138, y: 308, w: 924, h: 924 };
   art(c, A);
-  g.strokeStyle = down(g, 290, 1250, ['#f7efe0', '#8a7a68', '#e9ddc6', '#5f5246']);
-  g.lineWidth = 22;
-  g.strokeRect(A.x - 11, A.y - 11, A.w + 22, A.h + 22);
-  bevel(g, A.x - 22, A.y - 22, A.w + 44, A.h + 44, 2, 5);
-  bevel(g, A.x, A.y, A.w, A.h, 1, 5, false);
+  inlay(g, A, 14, '#b4aea2');
 
-  lines(g, d.code, { x: 1062, y: 1280, maxW: 600, maxLines: 1, size: 28, minSize: 20, font: (s) => fc.type.body(600, s), color: ink, align: 'right' });
+  lines(g, d.code, { x: 1062, y: 1284, maxW: 600, maxLines: 1, size: 30, minSize: 20, font: crimson(), color: ink, align: 'right' });
 
   fill(g, 74, 1298, 1052, 290, down(g, 1298, 1588, ['#f7ead2', '#efdcba']), 3);
-  stock(g, 74, 1298, 1052, 290, 61, '#8a5a2c', 0.08, 40);
-  g.strokeStyle = mix(base, '#000000', 0.45);
-  g.lineWidth = 8;
-  g.strokeRect(74, 1298, 1052, 290);
-  lines(g, d.tags, { x: 100, y: 1348, maxW: 1000, maxLines: 1, size: 36, minSize: 24, font: (s) => fc.type.body(700, s), color: INK });
-  lines(g, d.text, { x: 100, y: 1400, maxW: 1000, maxLines: 2, size: 40, minSize: 28, font: (s) => fc.type.body(500, s), color: INK });
+  stock(g, 74, 1298, 1052, 290, 61, 'rgba(120,70,30,0.08)', 'rgba(255,255,255,0.35)', 8);
+  inlay(g, { x: 90, y: 1314, w: 1020, h: 260 }, 16, trim);
+  lines(g, d.tags, { x: 100, y: 1348, maxW: 1000, maxLines: 1, size: 44, minSize: 26, font: smallCaps(700), color: INK });
+  lines(g, d.text, { x: 100, y: 1402, maxW: 1000, maxLines: 2, size: 44, minSize: 30, font: crimson(), color: INK, leading: 1.18 });
   g.fillStyle = INK;
   g.fillRect(100, 1514, 1000, 3);
   const count = easeOutCubic(win(t, 1.2, 1));
-  write(g, `ATK/${Math.round(num(d.atk, 0, 9999) * count)}   DEF/${Math.round(num(d.def, 0, 9999) * count)}`, 1098, 1566, fc.type.title(700, 46), INK, 'right');
+  write(g, `ATK/${Math.round(num(d.atk, 0, 9999) * count)}   DEF/${Math.round(num(d.def, 0, 9999) * count)}`, 1098, 1566, duelFont(700, 52), INK, 'right');
   // the foot sits on the card's color
-  lines(g, `${fc.index + 1}/${fc.total}  ${fc.brand}`, { x: 80, y: 1634, maxW: 700, maxLines: 1, size: 28, minSize: 20, font: (s) => fc.type.body(600, s), color: ink });
-  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1634, maxW: 380, maxLines: 1, size: 28, minSize: 20, font: (s) => fc.type.body(600, s), color: ink, align: 'right' });
+  lines(g, `${fc.index + 1}/${fc.total}  ${fc.brand}`, { x: 80, y: 1624, maxW: 640, maxLines: 1, size: 30, minSize: 20, font: crimson(), color: ink });
+  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1062, y: 1624, maxW: 340, maxLines: 1, size: 30, minSize: 20, font: crimson(true), color: ink, align: 'right' });
+  setMark(g, 1098, 1614, 22, 'duel');
 }
 
 const DRAW: Record<Model, (c: Ground) => void> = { creature, spell, duel };
@@ -429,6 +445,7 @@ export const collectible: CardType<CollectibleData> = {
   id: 'collectible',
   label: 'Collectible',
   shape: COLLECTIBLE_SIZE,
+  corner: (d) => (modelOf(d.model) === 'duel' ? DUEL_RADIUS : COLLECTIBLE_SIZE.radius),
   fields: [
     // picked with pictures, above the form
     { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Each kind reads its own fields. Creature: type, stage, hp, species, attack1, attack2, weakness, resistance, retreat, flavor. Spell: cost, typeLine, rules, quote. Duel: attribute, level, tags, text, atk, def, code.', showIf: () => false },
@@ -472,7 +489,7 @@ export const collectible: CardType<CollectibleData> = {
     image: '',
     name: 'Render Fox',
     color: 'theme',
-    border: 'theme',
+    border: 'auto',
     artist: '',
     type: 'fire',
     stage: 'Basic',
@@ -509,7 +526,7 @@ export const collectible: CardType<CollectibleData> = {
     g.save();
     // laid out at its own size, whatever canvas it is drawn on
     g.scale(fc.w / W, fc.h / H);
-    DRAW[model]({ g, fc, d, prep: prep as Picture | null, t, base: baseColor(model, d.color, theme), border: borderColor(d.border, theme) });
+    DRAW[model]({ g, fc, d, prep: prep as Picture | null, t, base: baseColor(model, d.color, theme), border: borderColor(model, d.border, theme) });
     g.restore();
   },
 };

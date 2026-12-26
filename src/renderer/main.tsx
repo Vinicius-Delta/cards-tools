@@ -141,6 +141,29 @@ import '@fontsource/space-grotesk/latin-600.css';
 import '@fontsource/space-grotesk/latin-ext-600.css';
 import '@fontsource/space-grotesk/latin-700.css';
 import '@fontsource/space-grotesk/latin-ext-700.css';
+// the collectible cards' own lettering (cards/collectible/fonts)
+import '@fontsource/cabin/latin-500.css';
+import '@fontsource/cabin/latin-ext-500.css';
+import '@fontsource/cabin/latin-600.css';
+import '@fontsource/cabin/latin-ext-600.css';
+import '@fontsource/cabin/latin-700.css';
+import '@fontsource/cabin/latin-ext-700.css';
+import '@fontsource/cabin/latin-500-italic.css';
+import '@fontsource/cabin/latin-ext-500-italic.css';
+import '@fontsource/cabin/latin-600-italic.css';
+import '@fontsource/cabin/latin-ext-600-italic.css';
+import '@fontsource/cabin/latin-700-italic.css';
+import '@fontsource/cabin/latin-ext-700-italic.css';
+import '@fontsource/alegreya/latin-700.css';
+import '@fontsource/alegreya/latin-ext-700.css';
+import '@fontsource/alegreya-sc/latin-500.css';
+import '@fontsource/alegreya-sc/latin-ext-500.css';
+import '@fontsource/alegreya-sc/latin-700.css';
+import '@fontsource/alegreya-sc/latin-ext-700.css';
+import '@fontsource/crimson-pro/latin-400.css';
+import '@fontsource/crimson-pro/latin-ext-400.css';
+import '@fontsource/crimson-pro/latin-400-italic.css';
+import '@fontsource/crimson-pro/latin-ext-400-italic.css';
 
 async function main(): Promise<void> {
   // Canvas text does not trigger a font download by itself: load every bundled face before drawing.

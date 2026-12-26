@@ -107,6 +107,8 @@ export interface CardType<D> {
    * the card stands as tall as the others.
    */
   shape?: { w: number; h: number; radius: number };
+  /** That shape's corner radius where it depends on what the card holds. */
+  corner?(data: D): number;
   /**
    * How the card itself moves at local time `t` (negative before its content starts): `turn` 1 is face
    * down, `rx`/`ry` lean it, `dy` lifts it, `s` scales it.
@@ -125,3 +127,6 @@ export interface CardType<D> {
     words(fc: FaceContext, data: D): void;
   };
 }
+
+/** A card type's own shape, with the corners this card has. */
+export const shapeOf = <D>(type: CardType<D>, data: D): CardType<D>['shape'] => (type.shape && type.corner ? { ...type.shape, radius: type.corner(data) } : type.shape);

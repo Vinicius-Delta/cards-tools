@@ -1,20 +1,10 @@
 /**
- * The marks on the collectible cards: a round badge with one bold shape on it. Original drawings,
- * all in this file, so that a new set can replace them without touching the card layouts.
+ * The marks on the collectible cards: the creature types' round, colored marks (the same shapes as
+ * the approved mockup), the dark seals of the spell and duel cards, the level stars and the set
+ * marks. Original drawings, all in this file.
  */
-export type IconKind =
-  | 'grass'
-  | 'fire'
-  | 'water'
-  | 'lightning'
-  | 'psychic'
-  | 'fighting'
-  | 'darkness'
-  | 'metal'
-  | 'light'
-  | 'earth'
-  | 'wind'
-  | 'colorless';
+export type IconKind = 'grass' | 'fire' | 'water' | 'lightning' | 'psychic' | 'fighting' | 'darkness' | 'metal' | 'colorless';
+export type SealKind = 'light' | 'darkness' | 'earth' | 'water' | 'fire' | 'wind' | 'eclipse';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
@@ -44,13 +34,8 @@ function leaf(g: Ctx, x: number, y: number, length: number, width: number, a: nu
   g.fill();
 }
 
-/** Each shape fills a circle of radius `r`; `ground` is the badge's own color, for holes. */
-const GLYPHS: Record<IconKind, (g: Ctx, x: number, y: number, r: number, ground: string) => void> = {
-  grass(g, x, y, r) {
-    leaf(g, x, y + r * 0.45, r * 1.45, r * 0.85, -Math.PI * 0.77);
-    leaf(g, x, y + r * 0.45, r * 1.45, r * 0.85, -Math.PI * 0.23);
-    g.fillRect(x - r * 0.11, y + r * 0.2, r * 0.22, r * 0.75);
-  },
+/** Each shape fills a circle of radius `r`; `ground` is the seal's own color, for holes. */
+const GLYPHS: Record<SealKind, (g: Ctx, x: number, y: number, r: number, ground: string) => void> = {
   fire(g, x, y, r) {
     g.beginPath();
     g.moveTo(x + r * 0.1, y - r * 1.05);
@@ -69,40 +54,10 @@ const GLYPHS: Record<IconKind, (g: Ctx, x: number, y: number, r: number, ground:
     g.bezierCurveTo(x - r * 0.78, y - r * 0.05, x - r * 0.3, y - r * 0.5, x, y - r * 1.05);
     g.fill();
   },
-  lightning(g, x, y, r) {
-    poly(g, [
-      [x + r * 0.28, y - r * 1.08],
-      [x - r * 0.66, y + r * 0.16],
-      [x - r * 0.08, y + r * 0.16],
-      [x - r * 0.3, y + r * 1.08],
-      [x + r * 0.68, y - r * 0.22],
-      [x + r * 0.08, y - r * 0.22],
-    ]);
-    g.fill();
-  },
-  psychic(g, x, y, r, ground) {
-    g.beginPath();
-    g.moveTo(x - r * 1.05, y);
-    g.quadraticCurveTo(x, y - r * 1.15, x + r * 1.05, y);
-    g.quadraticCurveTo(x, y + r * 1.15, x - r * 1.05, y);
-    g.fill();
-    g.fillStyle = ground;
-    disc(g, x, y, r * 0.3);
-  },
-  fighting(g, x, y, r) {
-    poly(g, [...Array(16)].map((_, i) => at(x, y, i % 2 ? r * 0.5 : r * 1.08, (i * TAU) / 16 - Math.PI / 2)));
-    g.fill();
-  },
   darkness(g, x, y, r, ground) {
     disc(g, x, y, r * 0.95);
     g.fillStyle = ground;
     disc(g, x + r * 0.5, y - r * 0.32, r * 0.74);
-  },
-  metal(g, x, y, r, ground) {
-    poly(g, [...Array(6)].map((_, i) => at(x, y, r * 1.04, (i * TAU) / 6)));
-    g.fill();
-    g.fillStyle = ground;
-    disc(g, x, y, r * 0.4);
   },
   light(g, x, y, r) {
     disc(g, x, y, r * 0.45);
@@ -134,32 +89,134 @@ const GLYPHS: Record<IconKind, (g: Ctx, x: number, y: number, r: number, ground:
     }
     g.stroke();
   },
-  colorless(g, x, y, r) {
+  eclipse(g, x, y, r) {
+    g.lineWidth = r * 0.22;
     g.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2 - Math.PI / 2;
-      if (!i) g.moveTo(...at(x, y, r * 1.08, a));
-      g.quadraticCurveTo(...at(x, y, r * 0.24, a + Math.PI / 4), ...at(x, y, r * 1.08, a + Math.PI / 2));
-    }
-    g.fill();
+    g.arc(x, y, r * 0.84, 0, TAU);
+    g.stroke();
+    disc(g, x + r * 0.24, y - r * 0.2, r * 0.52);
   },
 };
 
-/** A badge of radius `r`: a disc of `ground` with the shape in `ink`, edged so that it stands off any card. */
-export function badge(g: Ctx, x: number, y: number, r: number, kind: IconKind, ground: string, ink: string): void {
+// ---- creature types -------------------------------------------------------------------------------
+const CIRCLE = 'M50 4C75.4 4 96 24.6 96 50S75.4 96 50 96S4 75.4 4 50S24.6 4 50 4Z';
+/** Eight teeth and a big hub. */
+const GEAR = `M${[...Array(8)]
+  .flatMap((_, i) => {
+    const a = (i * Math.PI) / 4 - Math.PI / 2;
+    return [[a - 0.3, 26], [a - 0.18, 38], [a + 0.18, 38], [a + 0.3, 26]].map(([t, r]) => `${(50 + Math.cos(t) * r).toFixed(1)} ${(50 + Math.sin(t) * r).toFixed(1)}`);
+  })
+  .join('L')}ZM50 38A12 12 0 1 0 50.01 38Z`;
+
+/** One flat color and one bold glyph each, on a 100 x 100 grid. */
+const ENERGY: Record<IconKind, { color: string; glyph?: string; path: string }> = {
+  fire: { color: '#f4623c', path: 'M56 10C60 29 82 38 82 62C82 79 68 90 50 90C32 90 18 79 18 62C18 50 24 42 33 33C33 44 38 50 44 51C38 34 45 19 56 10Z' },
+  water: { color: '#4bb4f0', path: 'M50 7C50 7 82 43 82 62C82 80 67.7 93 50 93C32.3 93 18 80 18 62C18 43 50 7 50 7ZM31 62C31 74 39 82 50 83C55 83 55 74 50 73.5C45 73 41 69 40.5 62C40 56 31 56 31 62Z' },
+  grass: { color: '#66c56f', path: 'M43.5 84V55C23 57 9 42 9 18C31 16 46 27 50 42C54 27 69 16 91 18C91 42 77 57 56.5 55V84Z' },
+  lightning: { color: '#ffc62b', path: 'M63 6L19 58H44L35 94L82 39H55Z' },
+  psychic: { color: '#cd86de', path: 'M4 50C17 29 32 19 50 19S83 29 96 50C83 71 68 81 50 81S17 71 4 50ZM50 29A21 21 0 1 0 50.01 29ZM50 40A10 10 0 1 1 49.99 40Z' },
+  fighting: { color: '#d8985f', path: 'M8 77L35 29L49 52L64 18L92 77Z' },
+  darkness: { color: '#34343c', glyph: '#ffffff', path: 'M50 41C55 28 60 28 63 37C71 25 87 28 95 46C85 44 80 50 80 62C72 53 64 55 62 68C57 59 53 62 50 77C47 62 43 59 38 68C36 55 28 53 20 62C20 50 15 44 5 46C13 28 29 25 37 37C40 28 45 28 50 41Z' },
+  metal: { color: '#c3cdd6', path: GEAR },
+  colorless: { color: '#ffffff', path: 'M50 8C55 34 66 45 92 50C66 55 55 66 50 92C45 66 34 55 8 50C34 45 45 34 50 8Z' },
+};
+
+/** A creature type's mark, `d` across. */
+export function energy(g: Ctx, kind: IconKind, cx: number, cy: number, d: number): void {
+  const { color, glyph, path } = ENERGY[kind];
   g.save();
-  g.fillStyle = ground;
+  g.translate(cx - d / 2, cy - d / 2);
+  g.scale(d / 100, d / 100);
+  const circle = new Path2D(CIRCLE);
+  g.fillStyle = color;
+  g.fill(circle);
+  g.strokeStyle = 'rgba(23,20,28,0.55)';
+  g.lineWidth = 4;
+  g.stroke(circle);
+  // the glyph keeps a margin of the face color round it
+  g.translate(50, 50);
+  g.scale(0.86, 0.86);
+  g.translate(-50, -50);
+  g.fillStyle = glyph ?? '#17141c';
+  g.fill(new Path2D(path), 'evenodd');
+  g.restore();
+}
+
+// ---- seals, stars and set marks ---------------------------------------------------------------------
+const SEAL = '#1d1c22';
+const FOIL = '#f3e8cd';
+const ring = (n: number, x: number, y: number, r: number, from = -Math.PI / 2): Point[] => [...Array(n)].map((_, i) => at(x, y, r, from + (i * TAU) / n));
+const FRAMES = {
+  circle: (x: number, y: number, r: number): Point[] => ring(48, x, y, r * 0.99),
+  gear: (x: number, y: number, r: number): Point[] =>
+    [...Array(8)].flatMap((_, i) => {
+      const a = (i * TAU) / 8 - Math.PI / 2;
+      return [at(x, y, r * 0.88, a - 0.34), at(x, y, r * 1.08, a - 0.2), at(x, y, r * 1.08, a + 0.2), at(x, y, r * 0.88, a + 0.34)];
+    }),
+  scallop: (x: number, y: number, r: number): Point[] => [...Array(96)].map((_, i) => at(x, y, r * (0.9 + 0.13 * Math.abs(Math.sin((i / 96) * Math.PI * 9))), (i / 96) * TAU - Math.PI / 2)),
+  octagon: (x: number, y: number, r: number): Point[] => ring(8, x, y, r * 1.03, -Math.PI / 2 + Math.PI / 8),
+  hexagon: (x: number, y: number, r: number): Point[] => ring(6, x, y, r * 1.06),
+};
+
+/** A dark seal with a cream edge and glyph: the spell's mark, or the duel's attribute. */
+export function seal(g: Ctx, x: number, y: number, size: number, frame: 'circle' | 'gear', kind: SealKind): void {
+  const r = size * 0.58;
+  g.save();
+  g.lineJoin = 'round';
+  poly(g, FRAMES[frame](x, y, r));
+  g.fillStyle = SEAL;
+  g.fill();
+  g.strokeStyle = FOIL;
+  g.lineWidth = Math.max(1, r * 0.1);
+  g.stroke();
+  g.fillStyle = FOIL;
+  g.strokeStyle = FOIL;
+  GLYPHS[kind](g, x, y, r * 0.55, SEAL);
+  g.restore();
+}
+
+/** One star of a duel card's level. */
+export function levelStar(g: Ctx, x: number, y: number, r: number): void {
+  g.save();
+  const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+  gr.addColorStop(0, '#ff8a4a');
+  gr.addColorStop(1, '#a3240f');
+  g.fillStyle = gr;
   disc(g, x, y, r);
-  g.strokeStyle = 'rgba(16,14,20,0.75)';
-  g.lineWidth = Math.max(2, r * 0.09);
-  g.stroke();
+  g.fillStyle = '#ffe27a';
   g.beginPath();
-  g.arc(x, y, r * 0.87, 0, TAU);
-  g.strokeStyle = 'rgba(255,255,255,0.55)';
-  g.lineWidth = Math.max(1, r * 0.05);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 - Math.PI / 2;
+    if (!i) g.moveTo(...at(x, y, r * 0.88, a));
+    g.quadraticCurveTo(...at(x, y, r * 0.27, a + Math.PI / 4), ...at(x, y, r * 0.88, a + Math.PI / 2));
+  }
+  g.fill();
+  g.restore();
+}
+
+const SET_MARKS = {
+  creature: { frame: 'scallop', metal: ['#fbe9a6', '#b98a24'], leaves: 4 },
+  spell: { frame: 'octagon', metal: ['#f2f8ff', '#86a9cc'], leaves: 3 },
+  duel: { frame: 'hexagon', metal: ['#f0c39a', '#a9683a'], leaves: 2 },
+} as const;
+
+/** The set's mark by the card's number, one for each kind: a small metal shape with leaves on it. */
+export function setMark(g: Ctx, x: number, y: number, r: number, model: keyof typeof SET_MARKS): void {
+  const mark = SET_MARKS[model];
+  g.save();
+  const gr = g.createLinearGradient(x - r, y - r, x + r, y + r);
+  mark.metal.forEach((c, i) => gr.addColorStop(i, c));
+  g.lineJoin = 'round';
+  poly(g, FRAMES[mark.frame](x, y, r));
+  g.fillStyle = gr;
+  g.fill();
+  g.strokeStyle = SEAL;
+  g.lineWidth = Math.max(1, r * 0.1);
   g.stroke();
-  g.fillStyle = ink;
-  g.strokeStyle = ink;
-  GLYPHS[kind](g, x, y, r * 0.58, ground);
+  const k = r * 0.76;
+  g.fillStyle = SEAL;
+  if (mark.leaves === 4) for (let i = 0; i < 4; i++) leaf(g, x, y, k * 0.92, k * 0.6, Math.PI / 4 + (i * Math.PI) / 2);
+  else if (mark.leaves === 3) for (const d of [-1, 0, 1]) leaf(g, x, y + k * 0.48, k * (d ? 0.9 : 1.08), k * 0.42, -Math.PI / 2 + d * 0.95);
+  else for (const d of [-1, 1]) leaf(g, x, y + k * 0.45, k * 0.98, k * 0.56, -Math.PI / 2 + d * 0.62);
   g.restore();
 }

@@ -3,7 +3,7 @@
  * motion is, and the swatches for the card's color and its border.
  */
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BORDERS, MODELS, modelOf, TEMPLATES, type Model } from '../cards/collectible/colors';
+import { BORDERS, MODELS, modelOf, OWN_BORDER, TEMPLATES, type Model } from '../cards/collectible/colors';
 import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
@@ -16,15 +16,24 @@ export const CollectibleContext = createContext<{ model: Model; theme: FaceTheme
 export function Swatches({ label, which, value, onChange }: { label: string; which: 'card' | 'border'; value: string; onChange: (v: string) => void }): React.JSX.Element {
   const { model, theme } = useContext(CollectibleContext);
   const list = which === 'card' ? TEMPLATES[model] : BORDERS;
-  // a template of another kind of card shows as the theme's color, which is what is drawn
   const picked = list.find((t) => t.id === value);
-  const own = which === 'card' ? theme?.top : theme?.holo?.color;
+  // a border has its own look besides the theme's color; for a card color, a template of another
+  // kind of card shows as the theme's, which is what is drawn
+  const auto = which === 'border' && !picked && value !== 'theme';
+  const themed = !picked && !auto;
+  const own = which === 'card' ? theme?.top : (theme?.holo?.color ?? OWN_BORDER[model]);
   return (
     <>
       <div className="row swatchrow">
         <span>{label}</span>
         <div className="swatchset" role="group" aria-label={label}>
-          <button type="button" className="mid theme" title="Follow the theme" aria-label="Theme" aria-pressed={!picked} onClick={() => onChange('theme')}>
+          {which === 'border' ? (
+            <button type="button" className="mid theme" title="The card's own border" aria-label="Default" aria-pressed={auto} onClick={() => onChange('auto')}>
+              <i style={{ background: OWN_BORDER[model] }} />
+              Default
+            </button>
+          ) : null}
+          <button type="button" className="mid theme" title="Follow the theme" aria-label="Theme" aria-pressed={themed} onClick={() => onChange('theme')}>
             <i style={{ background: own }} />
             Theme
           </button>
@@ -33,7 +42,7 @@ export function Swatches({ label, which, value, onChange }: { label: string; whi
           ))}
         </div>
       </div>
-      <small className="hint">{picked ? picked.label : 'Follows the theme.'}</small>
+      <small className="hint">{picked ? picked.label : auto ? 'The border this kind of card comes with.' : 'Follows the theme.'}</small>
     </>
   );
 }

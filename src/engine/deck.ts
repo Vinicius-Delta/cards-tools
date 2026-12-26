@@ -9,7 +9,7 @@ import { Cinema, type Box, type Veil } from './cinema';
 import { shownClosing } from './closing';
 import { mosaicPick, shownOpening } from './opening';
 import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
-import type { CardType, FaceContext } from '../cards/types';
+import { shapeOf, type CardType, type FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
 import { clamp01 } from './ease';
 import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
@@ -71,6 +71,8 @@ interface Face {
   made: string;
   type: CardType<Record<string, unknown>>;
   data: Record<string, unknown>;
+  /** Its own shape, for a card that does not take the frame's. */
+  shape: CardType<unknown>['shape'];
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   tex: THREE.CanvasTexture;
@@ -206,8 +208,9 @@ export class DeckScene {
       }
       const type = rendererFor(c);
       const data = resolveData(c);
-      const { canvas, ctx } = makeFaceCanvas(spec.format, type.shape);
-      return { made, type, data, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
+      const shape = shapeOf(type, data);
+      const { canvas, ctx } = makeFaceCanvas(spec.format, shape);
+      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
     });
 
     const backMade = JSON.stringify([spec.back, spec.format]);
@@ -215,11 +218,12 @@ export class DeckScene {
     this.back = { made: backMade, tex: this.backLent ?? drawBack(spec.back, maxAniso, spec.format) };
     const back = this.back.tex;
     // cards with a shape of their own have the same pattern drawn for it
-    const backs = new Map<CardType<unknown>['shape'], THREE.Texture>();
+    const backs = new Map<string, THREE.Texture>();
     const backOf = (own: CardType<unknown>['shape']): THREE.Texture => {
       if (!own) return back;
-      let tex = backs.get(own);
-      if (!tex) backs.set(own, (tex = drawBack(spec.back, maxAniso, spec.format, own)));
+      const key = `${own.w}x${own.h}r${own.radius}`;
+      let tex = backs.get(key);
+      if (!tex) backs.set(key, (tex = drawBack(spec.back, maxAniso, spec.format, own)));
       return tex;
     };
     this.cards = spec.cards.map((c, i) => {
@@ -248,7 +252,7 @@ export class DeckScene {
         radius: world.radius,
         depth: 0.07,
         front: face.tex,
-        back: backOf(face.type.shape),
+        back: backOf(face.shape),
         sticker,
       });
       this.scene.add(card.group);
@@ -343,14 +347,14 @@ export class DeckScene {
       const faces = mosaicPick(this.spec.cards).map((i) => {
         const f = this.faces[i];
         const { canvas, ctx } = makeFaceCanvas(upright);
-        if (!f.type.shape) {
+        if (!f.shape) {
           f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: f.duration }, f.data, f.prepared, f.duration);
           return canvas;
         }
         // a card of its own shape stands whole in the box, the rest of it see-through
-        const own = makeFaceCanvas(this.spec.format, f.type.shape);
+        const own = makeFaceCanvas(this.spec.format, f.shape);
         f.type.draw({ ...this.faceContext(i, own.ctx), clock: f.duration }, f.data, f.prepared, f.duration);
-        contain(ctx, own.canvas, f.type.shape.radius, 1);
+        contain(ctx, own.canvas, f.shape.radius, 1);
         return canvas;
       });
       return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES[upright].w);
@@ -623,13 +627,13 @@ export class DeckScene {
   // ---- cards with a shape or a motion of their own ----------------------------------------------
   /** Card i's face in pixels. */
   faceSizeOf(i: number): { w: number; h: number } {
-    return this.faces[i].type.shape ?? faceSize(this.spec.format);
+    return this.faces[i].shape ?? faceSize(this.spec.format);
   }
 
   /** Card i in the scene: a card of its own shape stands as tall as the others, or as wide. */
   private worldOf(i: number): { w: number; h: number; radius: number } {
     const box = CARD_SHAPES[this.spec.format ?? '9:16'];
-    const own = this.faces[i].type.shape;
+    const own = this.faces[i].shape;
     if (!own) return { w: box.w, h: box.h, radius: CARD_RADIUS };
     const h = Math.min(box.h, (box.w * own.h) / own.w);
     const w = (h * own.w) / own.h;
@@ -643,7 +647,7 @@ export class DeckScene {
 
   /** Whether card i is not the shape of the video's frame cards. */
   ownShape(i: number): boolean {
-    return !!this.faces[i].type.shape;
+    return !!this.faces[i].shape;
   }
 
   /**
@@ -659,7 +663,7 @@ export class DeckScene {
     ctx.fillStyle = this.spec.background && /^#[0-9a-f]{6}$/i.test(this.spec.background) ? this.spec.background : DEFAULT_BG;
     ctx.fillRect(0, 0, width, height);
     if (wall) ctx.drawImage(wall, 0, 0, width, height);
-    contain(ctx, this.drawFace(i, this.faces[i].duration), this.faces[i].type.shape!.radius, 0.9, 'rgba(30,22,14,0.34)');
+    contain(ctx, this.drawFace(i, this.faces[i].duration), this.faces[i].shape!.radius, 0.9, 'rgba(30,22,14,0.34)');
     return canvas;
   }
 
@@ -687,7 +691,7 @@ export class DeckScene {
   /** Card i's face complete, showing one of its two screens whole, on a canvas of its own. */
   drawSide(i: number, side: 'Before' | 'After'): HTMLCanvasElement {
     const f = this.faces[i];
-    const { canvas, ctx } = makeFaceCanvas(this.spec.format, f.type.shape);
+    const { canvas, ctx } = makeFaceCanvas(this.spec.format, f.shape);
     f.type.draw({ ...this.faceContext(i, ctx), clock: f.duration }, { ...f.data, compareShow: side }, f.prepared, f.duration);
     return canvas;
   }
