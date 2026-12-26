@@ -40,7 +40,7 @@ const exportArg = argValue('export') ?? null;
 /** `--gif=<path> [--pick=2,3]` (one number: that card alone) and `--html=<path>`. */
 const gifArg = argValue('gif') ?? null;
 const htmlArg = argValue('html') ?? null;
-const argFormat: Format = argValue('format') === '16:9' ? '16:9' : '9:16';
+const argFormat: Format = (['16:9', '4:5'] as const).find((f) => f === argValue('format')) ?? '9:16';
 const [argW, argH] = argValue('size')
   ? argValue('size')!.split('x').map(Number)
   : [FORMAT_SIZE[argFormat].width, FORMAT_SIZE[argFormat].height];

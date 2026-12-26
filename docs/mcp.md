@@ -56,12 +56,13 @@ listed, and the captions under cards are not drawn.
 - `add_video` puts an mp4, m4v, mov or webm (up to 500 MB) on a full-image card, converting one the
   app cannot play. `from` and `to` play only that part; `screen` is auto, fill or fit. Each later
   change of the project keeps a full copy of it in `agent-backups`, video included.
-- `export_video` renders a new MP4 into the working folder with the app itself, which may be closed.
+- `export_video` renders a new MP4 into the working folder with the app itself, which may be closed,
+  in the project's format: 9:16, 16:9 or 4:5.
   It never replaces a file. A render takes minutes: while the answer says "rendering", the agent calls
   it again with the same project. One render at a time, and it stops if the agent's program closes.
 - `export_images` makes the pictures of a 4:5 project (an Instagram carousel), 1080 x 1350, in a new
   folder of the working folder: opening, one per card with the card filling it, and closing; a before
-  and after makes two. A 4:5 project has no video, so `export_video` refuses it.
+  and after makes two.
 - Both use what `npm install` brought: if ffmpeg is missing, `npm rebuild ffmpeg-static`; if Electron
   is, `npm install` again.
 

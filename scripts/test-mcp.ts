@@ -126,7 +126,6 @@ try {
   await refused('preview_cards', { project: file, cards: [99] }, /no card 99/);
   await refused('export_images', { project: file }, /for 4:5 projects/);
   revision = (await must('update_project', { project: file, revision, format: '4:5' })).revision;
-  await refused('export_video', { project: file }, /no video/);
   assert.equal((await must('read_project', { project: file })).format, '4:5');
   revision = (await must('update_project', { project: file, revision, format: '16:9' })).revision;
 

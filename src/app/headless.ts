@@ -1,4 +1,4 @@
-import { FORMAT_SIZE } from '../engine/types';
+import { FORMAT_SIZE, type Format } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import { AssetStore } from '../project/assets';
 import { isVideoName } from '../project/media';
@@ -12,6 +12,12 @@ import type { LaunchArgs } from '../renderer/api';
 import { pngOf, Preview } from './preview';
 
 const PREVIEW_WIDTH = { '9:16': 540, '16:9': 720, '4:5': 540 };
+
+/** The format whose shape a frame of this size has: wide, a post's 4:5, or tall. */
+function formatOf({ width, height }: { width: number; height: number }): Format {
+  if (width > height) return '16:9';
+  return width < height && width / height > 0.7 ? '4:5' : '9:16';
+}
 
 /** Command-line modes: `--export=<mp4>`, `--pngs=<dir>` (a 4:5 post), `--stills=<dir>` and `--preview=<dir>`, for the demo or `--project=<dir>`. */
 export async function runHeadless(args: LaunchArgs): Promise<void> {
@@ -95,7 +101,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
     }
     const size = { width: args.width, height: args.height };
     if (args.gif || args.html) {
-      const format = size.width > size.height ? '16:9' : '9:16';
+      const format = formatOf(size);
       const p = { ...project, format } as Project;
       if (args.html) {
         const spec = toDeckSpec(p, (a) => (assets.has(a) ? ASSET_REF + a : undefined));
@@ -118,7 +124,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       return;
     }
     // the cards take the shape of the frame that was asked for
-    project = { ...project, format: size.width > size.height ? '16:9' : '9:16' };
+    project = { ...project, format: formatOf(size) };
     preview.setFormat(project.format);
     await preview.setDeck(toDeckSpec(project, (a) => assets.urlOf(a)));
 

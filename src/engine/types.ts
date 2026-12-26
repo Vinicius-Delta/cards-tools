@@ -3,7 +3,7 @@ import type { BlockKind } from '../cards/blocks/types';
 import type { CardBack } from './backs';
 import type { Fonts } from './fonts';
 
-/** 4:5 is for pictures (an Instagram carousel): it has no video, GIF or web page. */
+/** 4:5 is for a post (an Instagram carousel). */
 export type Format = '9:16' | '16:9' | '4:5';
 
 export const FORMAT_SIZE: Record<Format, { width: number; height: number }> = {

@@ -33,7 +33,7 @@ export function sequenceSpec(spec: DeckSpec, picks: number[]): DeckSpec {
 export function gifSize(plan: GifPlan): { width: number; height: number } {
   const format = plan.spec.format ?? '9:16';
   const shape = CARD_SHAPES[format];
-  const [w, h] = plan.kind === 'card' ? [shape.w + 2 * CARD_ROOM, shape.h + 2 * CARD_ROOM] : format === '16:9' ? [16, 9] : [9, 16];
+  const [w, h] = plan.kind === 'card' ? [shape.w + 2 * CARD_ROOM, shape.h + 2 * CARD_ROOM] : format === '16:9' ? [16, 9] : format === '4:5' ? [4, 5] : [9, 16];
   const even = (n: number): number => Math.round(n / 2) * 2;
   return w >= h ? { width: LONG_SIDE, height: even((LONG_SIDE * h) / w) } : { width: even((LONG_SIDE * w) / h), height: LONG_SIDE };
 }

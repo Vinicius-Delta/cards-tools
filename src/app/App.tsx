@@ -145,9 +145,19 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look]);
 
-  // 4:5 is for a post: pictures only, and what was picked comes back with the other formats
+  // 4:5 is for a post: it starts on the pictures, which there are one per card, and what was
+  // picked for the other formats comes back with them
   const post = project.format === '4:5';
-  const choice = useMemo((): ExportChoice => (post ? { ...asked, as: 'png', pngKind: 'post' } : asked), [asked, post]);
+  const [postAs, setPostAs] = useState<ExportChoice['as']>('png');
+  const choice = useMemo((): ExportChoice => (post ? { ...asked, as: postAs, pngKind: 'post' } : asked), [asked, post, postAs]);
+  const onChoice = useCallback(
+    (next: ExportChoice) => {
+      if (!post) return setChoice(next);
+      setPostAs(next.as);
+      setChoice((was) => ({ ...next, as: was.as, pngKind: was.pngKind }));
+    },
+    [post],
+  );
   // the styles of the pictures of cards follow the shape of the format
   useEffect(() => {
     document.documentElement.dataset.format = project.format;
@@ -884,7 +894,7 @@ export function App(): React.JSX.Element {
             choice.as === 'mp4' ? (
               <DurationStrip project={project} preview={preview} urlOf={fieldCtx.urlOf} edit={edit} onSeek={release} />
             ) : choice.as === 'gif' ? (
-              <GifView project={project} preview={preview} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} choice={choice} onChoice={setChoice} onGif={setGif} />
+              <GifView project={project} preview={preview} urlOf={fieldCtx.urlOf} selected={selectedCard?.id ?? null} choice={choice} onChoice={onChoice} onGif={setGif} />
             ) : choice.as === 'png' ? (
               <PngView project={project} urlOf={fieldCtx.urlOf} kind={choice.pngKind} />
             ) : (
@@ -914,7 +924,7 @@ export function App(): React.JSX.Element {
             <Design project={project} card={selectedCard} edit={edit} library={library} header={{ wanted: chromeWanted, onWanted: gotChrome, onEditing: setChromeEditing }} />
           ) : null}
           {tab === 'export' && preview ? (
-            <ExportPanel project={project} preview={preview} choice={choice} onChoice={setChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
+            <ExportPanel project={project} preview={preview} choice={choice} onChoice={onChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
           ) : null}
           </div>
         </aside>

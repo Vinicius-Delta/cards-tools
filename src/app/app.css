@@ -897,7 +897,6 @@ button.endpick.wide img, button.endpick.wide > b { width: 53px; height: 30px; }
 .pop.ends.wide .tgrid.openings { grid-template-columns: repeat(2, 104px); }
 
 /* a 4:5 deck: the pictures of cards and ends take its shape */
-.exportas label.off { opacity: 0.45; cursor: default; }
 :root[data-format='4:5'] .carditem .thumb { height: 45px; }
 :root[data-format='4:5'] .deckgrid .tall li button { aspect-ratio: 4 / 5; }
 :root[data-format='4:5'] .paste-out li :is(img, i), :root[data-format='4:5'] .images-body .shot :is(img, i) { aspect-ratio: 4 / 5; }
@@ -906,3 +905,4 @@ button.endpick.wide img, button.endpick.wide > b { width: 53px; height: 30px; }
 :root[data-format='4:5'] .tgrid.openings :is(img, i) { aspect-ratio: 4 / 5; }
 :root[data-format='4:5'] button.endpick :is(img, b) { width: 35px; }
 :root[data-format='4:5'] .pnggrid ul.tall { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+:root[data-format='4:5'] .xstrip ul.tall { --ratio: 0.8; }

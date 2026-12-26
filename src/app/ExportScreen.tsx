@@ -90,7 +90,7 @@ export function ExportPanel({
   const duration = useSyncExternalStore(preview.subscribe, () => preview.duration);
   const { width, height } = FORMAT_SIZE[project.format];
   const count = shownCards(project).length;
-  // 4:5 is a post: pictures only
+  // 4:5 is a post: its pictures are one per card, the card filling each
   const post = project.format === '4:5';
   const files = post ? postCount(project) : choice.pngKind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
   const face = faceSize(project.format);
@@ -141,18 +141,15 @@ export function ExportPanel({
         <FormatPicker project={project} edit={edit} />
         <fieldset className="exportas">
           <legend>Export as</legend>
-          {options.map((o) => {
-            const off = post && o.as !== 'png';
-            return (
-              <label key={o.as} className={off ? 'off' : undefined}>
-                <input type="radio" name="export-as" disabled={off} checked={choice.as === o.as} onChange={() => onChoice({ ...choice, as: o.as })} />
-                <span>
-                  <b>{o.name}</b>
-                  <small>{off ? '9:16 and 16:9 only' : o.note}</small>
-                </span>
-              </label>
-            );
-          })}
+          {options.map((o) => (
+            <label key={o.as}>
+              <input type="radio" name="export-as" checked={choice.as === o.as} onChange={() => onChoice({ ...choice, as: o.as })} />
+              <span>
+                <b>{o.name}</b>
+                <small>{o.note}</small>
+              </span>
+            </label>
+          ))}
         </fieldset>
         {choice.as === 'gif' ? (
           <div className="exportopt">
