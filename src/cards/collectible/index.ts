@@ -5,11 +5,12 @@
  */
 import { clamp01, easeOutCubic } from '../../engine/ease';
 import { drawPlaceholder } from '../blocks/image';
-import { drawFramed, framingOf } from '../framing';
+import { drawFramed, framedRect, framingOf } from '../framing';
 import { fitText, win } from '../kit';
-import { frameOf, loadPicture, type Picture } from '../picture';
+import { Animation, frameOf, loadPicture, type Picture } from '../picture';
 import type { CardType, Field, FaceContext } from '../types';
 import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, mix, modelOf, MODELS, TEMPLATES, TYPES, type Model } from './colors';
+import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
@@ -42,10 +43,9 @@ export interface CollectibleData {
   species: string;
   attack1: Attack;
   attack2: Attack;
-  weakness: string;
-  resistance: string;
-  retreat: number;
   flavor: string;
+  finish: string;
+  cutout: string;
   // spell
   cost: number;
   typeLine: string;
@@ -91,6 +91,8 @@ interface Ground {
   fc: FaceContext;
   d: CollectibleData;
   prep: Picture | null;
+  /** The subject alone, to step over the frame; creature only. */
+  cut: Picture | null;
   t: number;
   /** The card's color and its border's. */
   base: string;
@@ -143,102 +145,257 @@ export const creatureType = (d: Pick<CollectibleData, 'color' | 'type'>): string
 const num = (v: unknown, least: number, most: number): number => Math.min(most, Math.max(least, Math.round(Number(v) || 0)));
 
 // ---- creature -------------------------------------------------------------------------------------
+/** The art window and the card inside its border. */
+const WINDOW = { x: 92, y: 224, w: 1016, h: 748 };
+const INSIDE = { x: 48, y: 48, w: W - 96, h: H - 96 };
+
+/** Ink words printed on the field, lifted by a light edge; a white outline too on the foil card. */
+function printed(g: CanvasRenderingContext2D, foil: boolean, words: [value: string, x: number, y: number, font: string, align: CanvasTextAlign][]): void {
+  g.save();
+  g.textBaseline = 'alphabetic';
+  if (foil) {
+    g.lineJoin = 'round';
+    g.lineWidth = 9;
+    g.strokeStyle = 'rgba(255,255,255,0.72)';
+    for (const [value, x, y, font, align] of words) {
+      g.font = font;
+      g.textAlign = align;
+      g.strokeText(value, x, y);
+    }
+  }
+  g.shadowColor = 'rgba(255,255,255,0.55)';
+  g.shadowOffsetY = 3;
+  for (const [value, x, y, font, align] of words) write(g, value, x, y, font, INK, align);
+  g.restore();
+}
+
+/** A mark standing on the field: a white rim round it and a shadow under it. */
+function raised(g: CanvasRenderingContext2D, kind: IconKind, x: number, y: number, d: number, strength: number): void {
+  const size = d + 80;
+  const mark = kept(`mark ${kind} ${d} ${strength}`, size, size, (q) => {
+    q.save();
+    cast(q, strength * 16, strength * 9);
+    q.beginPath();
+    q.arc(size / 2, size / 2, d / 2 + 2, 0, Math.PI * 2);
+    q.fillStyle = '#ffffff';
+    q.fill();
+    q.restore();
+    energy(q, kind, size / 2, size / 2, d);
+  });
+  g.drawImage(mark, x - size / 2, y - size / 2);
+}
+
+/** A silver plate riding on the card: the stage tab and the line under the art. */
+function plate(g: CanvasRenderingContext2D, points: [number, number][], stops: string[]): void {
+  const ys = points.map((p) => p[1]);
+  g.save();
+  cast(g, 16, 9);
+  shape(g, points);
+  g.fillStyle = down(g, Math.min(...ys), Math.max(...ys), stops);
+  g.fill();
+  g.restore();
+  g.fillStyle = '#ffffff';
+  g.fillRect(points[0][0] + 2, points[0][1] + 2, points[1][0] - points[0][0] - 4, 3);
+}
+
+/** The cut-out subject, framed as the art is, stepping over the window's frame inside `room`. */
+function breakout(g: CanvasRenderingContext2D, { fc, d, cut }: Ground, room: { x: number; y: number; w: number; h: number }, glow: boolean): void {
+  if (!cut) return;
+  const img = frameOf(cut, fc.clock);
+  if (!img.width || !img.height) return;
+  const r = framedRect(img.width, img.height, WINDOW, framingOf(d.imageFrame));
+  g.save();
+  rounded(g, INSIDE.x, INSIDE.y, INSIDE.w, INSIDE.h, 30);
+  g.clip();
+  g.beginPath();
+  g.rect(room.x, room.y, room.w, room.h);
+  g.clip();
+  if (glow) {
+    g.shadowColor = 'rgba(255,214,90,0.95)';
+    g.shadowBlur = 46;
+    g.drawImage(img, r.x, r.y, r.w, r.h);
+  }
+  cast(g, glow ? 40 : 30, glow ? 24 : 14, 0.5);
+  g.drawImage(img, r.x, r.y, r.w, r.h);
+  g.restore();
+}
+
+/** The field inside the border, clipped to its rounded corners. */
+function inField(g: CanvasRenderingContext2D, paint: () => void): void {
+  g.save();
+  rounded(g, INSIDE.x, INSIDE.y, INSIDE.w, INSIDE.h, 30);
+  g.clip();
+  paint();
+  g.restore();
+}
+
+/** The printed field in its color, with a burst behind the creature on a foil card. */
+function creatureGround(g: CanvasRenderingContext2D, tone: string, foil: boolean): void {
+  inField(g, () => {
+    field(g, INSIDE, tone, foil);
+    if (!foil) return;
+    g.fillStyle = 'rgba(255,226,90,0.2)';
+    for (let k = 0; k < 40; k++) {
+      const at = (k / 40) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(600, 560);
+      g.arc(600, 560, 1300, at, at + 0.05);
+      g.closePath();
+      g.fill();
+    }
+  });
+}
+
+/** What lies on the field under the art: the light from a corner, the field's edge and the art's frame. */
+function creatureFittings(g: CanvasRenderingContext2D, border: string, foil: boolean): void {
+  inField(g, () => {
+    const sun = g.createRadialGradient(300, 180, 40, 300, 180, 900);
+    sun.addColorStop(0, 'rgba(255,255,255,0.28)');
+    sun.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sun;
+    g.fillRect(INSIDE.x, INSIDE.y, INSIDE.w, INSIDE.h);
+    recess(g, INSIDE, 30, 0.4);
+  });
+  bevel(g, INSIDE.x, INSIDE.y, INSIDE.w, INSIDE.h, 30, 6, false);
+  // the art is sunk in a thin metal frame that stands on the field
+  artFrame(g, WINDOW, foil, border);
+}
+
+/** What lies over the art and holds still: the type's mark, the two silver plates and the foot. */
+function creatureChrome(g: CanvasRenderingContext2D, d: CollectibleData, number: string, foil: boolean): void {
+  raised(g, typeOf(creatureType(d)), 1080, 136, 108, 1);
+
+  if (d.stage) {
+    const tab: [number, number][] = [[32, 104], [240, 104], [212, 162], [32, 162]];
+    plate(g, tab, ['#ffffff', '#c9ced6', '#8b919c']);
+    shape(g, tab);
+    g.strokeStyle = 'rgba(0,0,0,0.45)';
+    g.lineWidth = 2;
+    g.stroke();
+    title(g, d.stage.toUpperCase(), 58, 145, 34, 156, cabin(700, true));
+  }
+  if (d.species) {
+    plate(g, [[112, 972], [1088, 972], [1070, 1030], [130, 1030]], ['#ffffff', '#dde0e6', '#a9aeb8']);
+    lines(g, d.species, { x: 600, y: 1013, maxW: 900, maxLines: 1, size: 35, minSize: 22, font: cabin(500, true), color: INK, align: 'center' });
+  }
+
+  // illustrator, number and set mark, and the flavor lines
+  g.save();
+  g.shadowColor = 'rgba(255,255,255,0.45)';
+  g.shadowOffsetY = 2;
+  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 86, y: 1544, maxW: 380, maxLines: 1, size: 32, minSize: 22, font: cabin(600, true), color: INK });
+  g.font = creatureFont(700, 36);
+  const count = g.measureText(number).width;
+  write(g, number, 86, 1598, creatureFont(700, 36));
+  lines(g, d.flavor, { x: 1112, y: 1546, maxW: 620, maxLines: 2, size: 33, minSize: 24, font: cabin(600, true), color: INK, align: 'right', leading: 1.33 });
+  g.restore();
+  setMark(g, 114 + count, 1586, 24, foil ? 'foil' : 'creature');
+}
+
 function creature(c: Ground): void {
   const { g, fc, d, t, base, border } = c;
   const a = sway(t);
   const lx = Math.sin(a);
-  edge(g, W, H, border);
-  fill(g, 48, 48, W - 96, H - 96, down(g, 48, H, [mix(base, '#ffffff', 0.5), mix(base, '#ffffff', 0.78), mix(base, '#ffffff', 0.62)]), 34);
-  stock(g, 48, 48, W - 96, H - 96, 11, alpha(mix(base, '#000000', 0.2), 0.08), 'rgba(255,255,255,0.2)', 0);
-  keylines(g, W, H, 48, 34, border, COLLECTIBLE_SIZE.radius);
-
-  // the stage tab, over the border
-  let nameX = 76;
-  if (d.stage) {
-    shape(g, [[40, 104], [238, 104], [212, 156], [40, 156]]);
-    g.fillStyle = down(g, 104, 156, ['#ffffff', '#b9bcc2', '#e9ebef']);
-    g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.45)';
-    g.lineWidth = 2;
-    g.stroke();
-    title(g, d.stage.toUpperCase(), 62, 142, 34, 156, cabin(700, true));
-    nameX = 254;
-  }
-
-  const A = { x: 72, y: 242, w: 1056, h: 662 };
-  art(c, A);
-  inlay(g, A, 10, mix(border, '#ffffff', 0.45));
+  const foil = d.finish === 'foil';
+  // dark colors are lifted so that the black words stay readable
+  const tone = isLight(base) ? base : mix(base, '#ffffff', 0.42);
+  // the border's shine slides with the tilt and what is printed inside it does not; at rest the two
+  // are one layer, drawn once
+  const ground = (q: CanvasRenderingContext2D): void => {
+    contour(q, W, H, border, foil, lx);
+    q.drawImage(kept(`field ${tone} ${foil}`, W, H, (k) => creatureGround(k, tone, foil)), 0, 0);
+    if (foil) {
+      // rainbow light on the raised lines
+      inField(q, () => {
+        q.globalCompositeOperation = 'overlay';
+        q.globalAlpha = 0.38;
+        q.fillStyle = prism(q, W, H, lx);
+        q.fillRect(INSIDE.x, INSIDE.y, INSIDE.w, INSIDE.h);
+      });
+    }
+    q.drawImage(kept(`fittings ${border} ${foil}`, W, H, (k) => creatureFittings(k, border, foil)), 0, 0);
+  };
+  if (lx) ground(g);
+  else g.drawImage(kept(`ground ${border} ${tone} ${foil}`, W, H, ground), 0, 0);
+  art(c, WINDOW);
+  g.save();
+  g.beginPath();
+  g.rect(WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h);
+  g.clip();
+  const far = g.createRadialGradient(600, WINDOW.y + 330, 160, 600, WINDOW.y + 400, 700);
+  far.addColorStop(0, 'rgba(255,240,205,0.16)');
+  far.addColorStop(0.55, 'rgba(0,0,0,0)');
+  far.addColorStop(1, 'rgba(6,10,20,0.4)');
+  g.fillStyle = far;
+  g.fillRect(WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h);
+  if (foil) holo(g, WINDOW, lx, 0.4);
+  recess(g, WINDOW, 40, 0.55);
+  g.restore();
+  // the subject breaks out: over the top edge on a standard card, further on a foil one
+  const room = foil ? { x: INSIDE.x, y: INSIDE.y, w: INSIDE.w, h: 1010 - INSIDE.y } : { x: WINDOW.x, y: 100, w: WINDOW.w, h: WINDOW.y + 90 - 100 };
+  if (c.cut instanceof Animation) breakout(g, c, room, foil);
+  else if (c.cut) g.drawImage(kept(`cut ${d.cutout} ${foil} ${JSON.stringify(framingOf(d.imageFrame))}`, W, H, (q) => breakout(q, c, room, foil)), 0, 0);
 
   // the life counts up as the card arrives; the name takes the room it leaves
   const hp = Math.round(num(d.hp, 0, 999) * easeOutCubic(win(t, 0.5, 0.7)));
-  g.font = creatureFont(700, 86);
+  const nameX = d.stage ? 254 : 80;
+  const hpFont = creatureFont(700, 86);
+  const hpLabel = creatureFont(700, 38);
+  g.font = hpFont;
   const full = g.measureText(String(num(d.hp, 0, 999))).width;
-  const wide = write(g, String(hp), 994, 162, creatureFont(700, 86), INK, 'right');
-  const label = write(g, 'HP', 994 - wide - 10, 160, creatureFont(700, 38), INK, 'right');
-  title(g, d.name, nameX, 162, 80, 994 - full - 10 - label - 28 - nameX, cabin(700));
-  energy(g, typeOf(creatureType(d)), 1082, 132, 104);
+  const wide = g.measureText(String(hp)).width;
+  g.font = hpLabel;
+  const label = g.measureText('HP').width;
+  const name = fitText(g, d.name, { maxW: 994 - full - 10 - label - 28 - nameX, maxLines: 1, size: 80, minSize: 36, step: 2, font: cabin(700) });
+  printed(g, foil, [
+    [name.lines[0] ?? '', nameX, 166, creatureFont(700, name.size), 'left'],
+    [String(hp), 994, 166, hpFont, 'right'],
+    ['HP', 994 - wide - 10, 164, hpLabel, 'right'],
+  ]);
+  const number = `${fc.index + 1}/${fc.total}`;
+  const still = JSON.stringify([foil, d.stage, d.species, d.artist, d.flavor, creatureType(d), number]);
+  g.drawImage(
+    kept(`chrome ${still}`, W, H, (q) => creatureChrome(q, d, number, foil)),
+    0,
+    0,
+  );
 
-  if (d.species) {
-    shape(g, [[150, 920], [1050, 920], [1020, 970], [180, 970]]);
-    g.fillStyle = down(g, 920, 970, ['#f6f7f9', '#c3c6cc', '#eef0f3']);
-    g.fill();
-    lines(g, d.species, { x: 600, y: 956, maxW: 820, maxLines: 1, size: 34, minSize: 22, font: cabin(500, true), color: INK, align: 'center' });
-  }
-
+  // attacks sit right on the field; a single one is centered in the free space
   const attacks = [d.attack1, d.attack2].filter((x) => x?.name);
   attacks.forEach((attack, i) => {
-    const y = 1064 + i * 198;
+    const y = attacks.length === 1 ? 1234 : 1124 + i * 202;
     const k = easeOutCubic(win(t, 1.2 + i * 0.4, 0.45));
     if (k <= 0) return;
     g.save();
     g.globalAlpha = k;
     g.translate((1 - k) * 60, 0);
     const cost = num(attack.cost, 0, 4);
-    for (let n = 0; n < cost; n++) energy(g, n === 0 ? typeOf(creatureType(d)) : 'colorless', 116 + n * 82, y, 78);
-    // the name stays centered, between the cost's marks and the damage
-    const right = cost ? 116 + (cost - 1) * 82 + 39 : 80;
-    title(g, attack.name, 600, y + 22, 64, Math.min(520, 2 * (600 - right - 20)), cabin(700), INK, 'center');
-    lines(g, String(attack.damage ?? ''), { x: 1108, y: y + 22, maxW: 170, maxLines: 1, size: 70, minSize: 36, font: cabin(600), color: INK, align: 'right' });
-    lines(g, attack.text, { x: 600, y: y + 82, maxW: 1000, maxLines: 2, size: 42, minSize: 30, font: cabin(500), color: INK, align: 'center', leading: 1.1 });
+    for (let n = 0; n < cost; n++) raised(g, n === 0 ? typeOf(creatureType(d)) : 'colorless', 132 + n * 86, y, 78, 0.65);
+    // the name is centered on the card, and moves over only when the cost's marks need the room
+    const from = (cost ? 132 + (cost - 1) * 86 + 39 : 80) + 20;
+    const what = fitText(g, attack.name, { maxW: Math.min(460, 920 - from), maxLines: 1, size: 68, minSize: 36, step: 2, font: cabin(700) });
+    g.font = creatureFont(700, what.size);
+    const middle = Math.max(600, from + g.measureText(what.lines[0] ?? '').width / 2);
+    const hurt = fitText(g, String(attack.damage ?? ''), { maxW: 170, maxLines: 1, size: 78, minSize: 36, step: 2, font: cabin(700) });
+    printed(g, foil, [
+      [what.lines[0] ?? '', middle, y + 24, creatureFont(700, what.size), 'center'],
+      [hurt.lines[0] ?? '', 1102, y + 24, creatureFont(700, hurt.size), 'right'],
+    ]);
+    // one line of text as large as drawn; a longer one, two smaller lines
+    g.font = creatureFont(600, 44);
+    const short = g.measureText(attack.text ?? '').width <= 1000;
+    lines(g, attack.text, { x: 600, y: y + (short ? 92 : 80), maxW: 1000, maxLines: short ? 1 : 2, size: short ? 44 : 36, minSize: 28, font: cabin(600), color: INK, align: 'center', leading: 1.12 });
     g.restore();
   });
   if (attacks.length > 1) {
-    g.fillStyle = 'rgba(30,22,14,0.22)';
-    g.fillRect(100, 1188, 1000, 3);
+    g.fillStyle = 'rgba(30,16,8,0.25)';
+    g.fillRect(100, 1254, 1000, 3);
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.fillRect(100, 1257, 1000, 3);
   }
 
-  // weakness, resistance, retreat
-  g.fillStyle = 'rgba(30,22,14,0.55)';
-  g.fillRect(72, 1400, 1056, 3);
-  g.fillRect(392, 1412, 3, 62);
-  g.fillRect(790, 1412, 3, 62);
-  const small = creatureFont(700, 36);
-  const value = creatureFont(700, 45);
-  // each mark sits after its word
-  const weak = Math.max(270, 80 + write(g, 'weakness', 80, 1456, small) + 46);
-  energy(g, typeOf(d.weakness), weak, 1444, 68);
-  write(g, '×2', weak + 42, 1458, value);
-  const resist = Math.max(648, 412 + write(g, 'resistance', 412, 1456, small) + 46);
-  energy(g, typeOf(d.resistance), resist, 1444, 68);
-  write(g, '−30', resist + 42, 1458, value);
-  const retreat = Math.max(964, 814 + write(g, 'retreat', 814, 1456, small) + 46);
-  const marks = num(d.retreat, 0, 4);
-  const room = marks > 1 ? Math.min(76, (1092 - retreat) / (marks - 1)) : 0;
-  for (let n = 0; n < marks; n++) energy(g, 'colorless', retreat + n * room, 1444, marks > 2 ? 52 : 66);
-
-  // illustrator, number and set mark, and the flavor box
-  lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 80, y: 1530, maxW: 390, maxLines: 1, size: 30, minSize: 22, font: cabin(600, true), color: INK });
-  const count = write(g, `${fc.index + 1}/${fc.total}`, 80, 1586, creatureFont(700, 36));
-  setMark(g, 108 + count, 1574, 24, 'creature');
-  if (d.flavor) {
-    rounded(g, 500, 1498, 628, 108, 16);
-    g.strokeStyle = down(g, 1498, 1606, ['#8d9097', '#e8eaee', '#777a81']);
-    g.lineWidth = 5;
-    g.stroke();
-    const fit = fitText(g, d.flavor, { maxW: 590, maxLines: 2, size: 33, minSize: 24, step: 1, font: cabin(500, true) });
-    fit.lines.forEach((line, i) => write(g, line, 814, (fit.lines.length > 1 ? 1544 : 1565) + i * 42, creatureFont(500, fit.size, true), INK, 'center'));
-  }
-  if (a) glare(g, W, H, lx, 0.16 * Math.abs(Math.sin(a / 2)));
+  if (foil) holo(g, { x: INSIDE.x, y: 1040, w: INSIDE.w, h: H - 1088 }, lx, 0.22);
+  if (a) glare(g, W, H, lx, 0.2 * Math.abs(Math.sin(a / 2)));
 }
 
 // ---- spell ----------------------------------------------------------------------------------------
@@ -448,11 +605,13 @@ export const collectible: CardType<CollectibleData> = {
   corner: (d) => (modelOf(d.model) === 'duel' ? DUEL_RADIUS : COLLECTIBLE_SIZE.radius),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Each kind reads its own fields. Creature: type, stage, hp, species, attack1, attack2, weakness, resistance, retreat, flavor. Spell: cost, typeLine, rules, quote. Duel: attribute, level, tags, text, atk, def, code.', showIf: () => false },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Each kind reads its own fields. Creature: type, stage, hp, species, attack1, attack2, flavor, finish (standard or foil), cutout (a transparent PNG of the subject, the size of the art, that steps over the frame). Spell: cost, typeLine, rules, quote. Duel: attribute, level, tags, text, atk, def, code.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image' },
+    { key: 'cutout', label: 'Cut-out', kind: 'image', showIf: isCreature, hint: 'Optional: the subject alone, a transparent PNG the same size as the art. It steps over the frame.' },
     { key: 'name', label: 'Name', kind: 'text' },
     { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card' },
-    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border' },
+    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !(isCreature(d) && d.finish === 'foil') },
+    { key: 'finish', label: 'Finish', kind: 'select', options: ['standard', 'foil'], optionLabels: ['Standard', 'Foil'], showIf: isCreature },
 
     { ...typeSelect('type', 'Type', (d) => isCreature(d) && !TYPES.some((x) => x.id === d.color)) },
     { key: 'stage', label: 'Stage tab', kind: 'text', showIf: isCreature },
@@ -460,9 +619,6 @@ export const collectible: CardType<CollectibleData> = {
     { key: 'species', label: 'Line under the art', kind: 'text', showIf: isCreature },
     attackFields('attack1', 'First attack'),
     attackFields('attack2', 'Second attack'),
-    typeSelect('weakness', 'Weakness', isCreature),
-    typeSelect('resistance', 'Resistance', isCreature),
-    { key: 'retreat', label: 'Retreat cost', kind: 'number', min: 0, max: 4, showIf: isCreature },
     { key: 'flavor', label: 'Flavor note', kind: 'multiline', showIf: isCreature },
 
     { key: 'cost', label: 'Cost', kind: 'number', min: 0, max: 99, showIf: isSpell },
@@ -488,8 +644,10 @@ export const collectible: CardType<CollectibleData> = {
     model: 'creature',
     image: '',
     name: 'Render Fox',
-    color: 'theme',
+    color: 'auto',
     border: 'auto',
+    finish: 'standard',
+    cutout: '',
     artist: '',
     type: 'fire',
     stage: 'Basic',
@@ -497,9 +655,6 @@ export const collectible: CardType<CollectibleData> = {
     species: 'No. 001  ·  Tool  ·  0.4 m  ·  6 KB',
     attack1: { name: 'Batch export', damage: '40', cost: 2, text: 'Renders every format at once.' },
     attack2: { name: '4:5 crop', damage: '60', cost: 3, text: 'Frames the subject by itself.' },
-    weakness: 'water',
-    resistance: 'grass',
-    retreat: 2,
     flavor: 'Crops, exports and asks for a biscuit when the render is done.',
     cost: 2,
     typeLine: 'Spell — Enchantment',
@@ -516,8 +671,9 @@ export const collectible: CardType<CollectibleData> = {
   duration: (d) => DURATION[modelOf(d.model)],
   motion: (d, t) => motionOf(modelOf(d.model), t),
   caption: (d) => ({ kicker: d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || d.name }),
-  async prepare(d): Promise<Picture | null> {
-    return d.image ? loadPicture(d.image).catch(() => null) : null;
+  async prepare(d): Promise<[Picture | null, Picture | null]> {
+    const load = async (url: string): Promise<Picture | null> => (url ? loadPicture(url).catch(() => null) : null);
+    return Promise.all([load(d.image), modelOf(d.model) === 'creature' ? load(d.cutout) : null]);
   },
   draw(fc, d, prep, t) {
     const model = modelOf(d.model);
@@ -526,7 +682,8 @@ export const collectible: CardType<CollectibleData> = {
     g.save();
     // laid out at its own size, whatever canvas it is drawn on
     g.scale(fc.w / W, fc.h / H);
-    DRAW[model]({ g, fc, d, prep: prep as Picture | null, t, base: baseColor(model, d.color, theme), border: borderColor(model, d.border, theme) });
+    const [picture, cut] = (prep ?? [null, null]) as [Picture | null, Picture | null];
+    DRAW[model]({ g, fc, d, prep: picture, cut, t, base: baseColor(model, d.color, theme, creatureType(d)), border: borderColor(model, d.border, theme) });
     g.restore();
   },
 };

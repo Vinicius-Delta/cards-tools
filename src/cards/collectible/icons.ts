@@ -130,6 +130,14 @@ export function energy(g: Ctx, kind: IconKind, cx: number, cy: number, d: number
   const circle = new Path2D(CIRCLE);
   g.fillStyle = color;
   g.fill(circle);
+  // a domed enamel face: lit from the top left, darker toward the lower edge
+  const dome = g.createRadialGradient(36, 28, 4, 50, 52, 50);
+  dome.addColorStop(0, 'rgba(255,255,255,0.55)');
+  dome.addColorStop(0.55, 'rgba(255,255,255,0)');
+  dome.addColorStop(0.8, 'rgba(0,0,0,0.04)');
+  dome.addColorStop(1, 'rgba(0,0,0,0.34)');
+  g.fillStyle = dome;
+  g.fill(circle);
   g.strokeStyle = 'rgba(23,20,28,0.55)';
   g.lineWidth = 4;
   g.stroke(circle);
@@ -137,8 +145,15 @@ export function energy(g: Ctx, kind: IconKind, cx: number, cy: number, d: number
   g.translate(50, 50);
   g.scale(0.86, 0.86);
   g.translate(-50, -50);
+  // a lit edge under the glyph presses it into the enamel
+  const shape = new Path2D(path);
+  g.save();
+  g.translate(0, 3);
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.fill(shape, 'evenodd');
+  g.restore();
   g.fillStyle = glyph ?? '#17141c';
-  g.fill(new Path2D(path), 'evenodd');
+  g.fill(shape, 'evenodd');
   g.restore();
 }
 
@@ -156,6 +171,7 @@ const FRAMES = {
   scallop: (x: number, y: number, r: number): Point[] => [...Array(96)].map((_, i) => at(x, y, r * (0.9 + 0.13 * Math.abs(Math.sin((i / 96) * Math.PI * 9))), (i / 96) * TAU - Math.PI / 2)),
   octagon: (x: number, y: number, r: number): Point[] => ring(8, x, y, r * 1.03, -Math.PI / 2 + Math.PI / 8),
   hexagon: (x: number, y: number, r: number): Point[] => ring(6, x, y, r * 1.06),
+  burst: (x: number, y: number, r: number): Point[] => [...Array(16)].map((_, i) => at(x, y, i % 2 ? r * 0.9 : r * 1.2, (i * TAU) / 16 - Math.PI / 2)),
 };
 
 /** A dark seal with a cream edge and glyph: the spell's mark, or the duel's attribute. */
@@ -198,6 +214,7 @@ const SET_MARKS = {
   creature: { frame: 'scallop', metal: ['#fbe9a6', '#b98a24'], leaves: 4 },
   spell: { frame: 'octagon', metal: ['#f2f8ff', '#86a9cc'], leaves: 3 },
   duel: { frame: 'hexagon', metal: ['#f0c39a', '#a9683a'], leaves: 2 },
+  foil: { frame: 'burst', metal: ['#8ff0e0', '#b9a5ff', '#ff9fcf', '#ffe08a'], leaves: 0 },
 } as const;
 
 /** The set's mark by the card's number, one for each kind: a small metal shape with leaves on it. */
@@ -205,7 +222,7 @@ export function setMark(g: Ctx, x: number, y: number, r: number, model: keyof ty
   const mark = SET_MARKS[model];
   g.save();
   const gr = g.createLinearGradient(x - r, y - r, x + r, y + r);
-  mark.metal.forEach((c, i) => gr.addColorStop(i, c));
+  mark.metal.forEach((c, i) => gr.addColorStop(i / (mark.metal.length - 1), c));
   g.lineJoin = 'round';
   poly(g, FRAMES[mark.frame](x, y, r));
   g.fillStyle = gr;
@@ -215,7 +232,12 @@ export function setMark(g: Ctx, x: number, y: number, r: number, model: keyof ty
   g.stroke();
   const k = r * 0.76;
   g.fillStyle = SEAL;
-  if (mark.leaves === 4) for (let i = 0; i < 4; i++) leaf(g, x, y, k * 0.92, k * 0.6, Math.PI / 4 + (i * Math.PI) / 2);
+  if (mark.leaves === 0) {
+    // a crown, for the foil card
+    poly(g, ([[-0.72, 0.36], [-0.84, -0.48], [-0.34, -0.1], [0, -0.72], [0.34, -0.1], [0.84, -0.48], [0.72, 0.36]] as Point[]).map(([px, py]) => [x + px * k, y + py * k]));
+    g.fill();
+    g.fillRect(x - k * 0.72, y + k * 0.48, k * 1.44, k * 0.2);
+  } else if (mark.leaves === 4) for (let i = 0; i < 4; i++) leaf(g, x, y, k * 0.92, k * 0.6, Math.PI / 4 + (i * Math.PI) / 2);
   else if (mark.leaves === 3) for (const d of [-1, 0, 1]) leaf(g, x, y + k * 0.48, k * (d ? 0.9 : 1.08), k * 0.42, -Math.PI / 2 + d * 0.95);
   else for (const d of [-1, 1]) leaf(g, x, y + k * 0.45, k * 0.98, k * 0.56, -Math.PI / 2 + d * 0.62);
   g.restore();

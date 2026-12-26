@@ -3,33 +3,35 @@
  * motion is, and the swatches for the card's color and its border.
  */
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BORDERS, MODELS, modelOf, OWN_BORDER, TEMPLATES, type Model } from '../cards/collectible/colors';
+import { BORDERS, MODELS, modelOf, OWN_BORDER, TEMPLATES, TYPES, type Model } from '../cards/collectible/colors';
 import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
 import { Popover, usePopover } from './Popover';
 import { cardFace, faceThumb } from './thumbs';
 
-/** The kind of the card being edited, and its theme colors. */
-export const CollectibleContext = createContext<{ model: Model; theme: FaceTheme | null }>({ model: 'creature', theme: null });
+/** The kind of the card being edited, its theme colors and, for a creature, its type. */
+export const CollectibleContext = createContext<{ model: Model; theme: FaceTheme | null; type?: string }>({ model: 'creature', theme: null });
 
 export function Swatches({ label, which, value, onChange }: { label: string; which: 'card' | 'border'; value: string; onChange: (v: string) => void }): React.JSX.Element {
-  const { model, theme } = useContext(CollectibleContext);
+  const { model, theme, type } = useContext(CollectibleContext);
   const list = which === 'card' ? TEMPLATES[model] : BORDERS;
   const picked = list.find((t) => t.id === value);
-  // a border has its own look besides the theme's color; for a card color, a template of another
-  // kind of card shows as the theme's, which is what is drawn
-  const auto = which === 'border' && !picked && value !== 'theme';
+  // a border has its own look besides the theme's color, and a creature's color has its type's; a
+  // template of another kind of card shows as whichever of those is drawn
+  const creature = which === 'card' && model === 'creature';
+  const auto = (which === 'border' || creature) && !picked && value !== 'theme';
   const themed = !picked && !auto;
+  const standard = which === 'border' ? OWN_BORDER[model] : (TYPES.find((t) => t.id === type)?.color ?? TYPES[0].color);
   const own = which === 'card' ? theme?.top : (theme?.holo?.color ?? OWN_BORDER[model]);
   return (
     <>
       <div className="row swatchrow">
         <span>{label}</span>
         <div className="swatchset" role="group" aria-label={label}>
-          {which === 'border' ? (
-            <button type="button" className="mid theme" title="The card's own border" aria-label="Default" aria-pressed={auto} onClick={() => onChange('auto')}>
-              <i style={{ background: OWN_BORDER[model] }} />
+          {which === 'border' || creature ? (
+            <button type="button" className="mid theme" title={creature ? "The type's color" : "The card's own border"} aria-label="Default" aria-pressed={auto} onClick={() => onChange('auto')}>
+              <i style={{ background: standard }} />
               Default
             </button>
           ) : null}
@@ -42,7 +44,7 @@ export function Swatches({ label, which, value, onChange }: { label: string; whi
           ))}
         </div>
       </div>
-      <small className="hint">{picked ? picked.label : auto ? 'The border this kind of card comes with.' : 'Follows the theme.'}</small>
+      <small className="hint">{picked ? picked.label : !auto ? 'Follows the theme.' : creature ? 'Follows the type.' : 'The border this kind of card comes with.'}</small>
     </>
   );
 }

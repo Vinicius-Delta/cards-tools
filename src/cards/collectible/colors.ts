@@ -21,14 +21,14 @@ export interface Template {
 
 /** A creature's eight types: the card's color for each, and the color of its mark. */
 export const TYPES: (Template & { id: IconKind })[] = [
-  { id: 'grass', label: 'Grass', color: '#4fae5c' },
-  { id: 'fire', label: 'Fire', color: '#e8644a' },
-  { id: 'water', label: 'Water', color: '#4aa8e6' },
-  { id: 'lightning', label: 'Lightning', color: '#f2bb38' },
-  { id: 'psychic', label: 'Psychic', color: '#a862bc' },
-  { id: 'fighting', label: 'Fighting', color: '#c0704a' },
-  { id: 'darkness', label: 'Darkness', color: '#55555f' },
-  { id: 'metal', label: 'Metal', color: '#9aa3ad' },
+  { id: 'grass', label: 'Grass', color: '#5cb82f' },
+  { id: 'fire', label: 'Fire', color: '#f2663a' },
+  { id: 'water', label: 'Water', color: '#3fa6ea' },
+  { id: 'lightning', label: 'Lightning', color: '#f5bd2a' },
+  { id: 'psychic', label: 'Psychic', color: '#ae66c4' },
+  { id: 'fighting', label: 'Fighting', color: '#c8764c' },
+  { id: 'darkness', label: 'Darkness', color: '#63636f' },
+  { id: 'metal', label: 'Metal', color: '#9aa6b2' },
 ];
 
 export const TEMPLATES: Record<Model, Template[]> = {
@@ -51,7 +51,7 @@ export const TEMPLATES: Record<Model, Template[]> = {
 };
 
 /** Every template id, once: what the card's color field may hold besides the theme. */
-export const COLOR_IDS = ['theme', ...new Set(Object.values(TEMPLATES).flatMap((list) => list.map((t) => t.id)))];
+export const COLOR_IDS = ['auto', 'theme', ...new Set(Object.values(TEMPLATES).flatMap((list) => list.map((t) => t.id)))];
 
 export const BORDERS: Template[] = [
   { id: 'gold', label: 'Gold', color: '#d4ad48' },
@@ -62,12 +62,16 @@ export const BORDERS: Template[] = [
 ];
 /** `auto` is the card's own border, one for each kind; `theme` follows the theme. */
 export const BORDER_IDS = ['auto', 'theme', ...BORDERS.map((b) => b.id)];
-export const OWN_BORDER: Record<Model, string> = { creature: '#d4ad48', spell: '#141116', duel: '#2c2936' };
+export const OWN_BORDER: Record<Model, string> = { creature: '#cfd4da', spell: '#141116', duel: '#2c2936' };
 
 export const modelOf = (v: unknown): Model => (v === 'spell' || v === 'duel' ? v : 'creature');
 
-/** The card's color: the template picked for this kind of card, or the theme's. */
-export const baseColor = (model: Model, choice: unknown, theme: FaceTheme): string => TEMPLATES[model].find((t) => t.id === choice)?.color ?? theme.top;
+/**
+ * The card's color: the template picked for this kind of card, the theme's, or, left alone (`auto`),
+ * a creature's type color and the theme's for the other kinds.
+ */
+export const baseColor = (model: Model, choice: unknown, theme: FaceTheme, type?: unknown): string =>
+  TEMPLATES[model].find((t) => t.id === choice)?.color ?? (model === 'creature' && choice !== 'theme' ? TYPES.find((t) => t.id === type)?.color : undefined) ?? theme.top;
 
 export const borderColor = (model: Model, choice: unknown, theme: FaceTheme): string =>
   BORDERS.find((t) => t.id === choice)?.color ?? (choice === 'theme' ? (theme.holo?.color ?? OWN_BORDER[model]) : OWN_BORDER[model]);
