@@ -13,7 +13,7 @@ import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf,
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { FOIL, foilBand, foilStill, glints, type FoilArea, type FoilPart } from './foil';
-import { cardFan, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
+import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
 /** The face in pixels, and the corner radius: a printed card's 5:7. */
@@ -614,13 +614,13 @@ function spell(c: Ground): void {
   g.shadowOffsetY = 5;
   g.beginPath();
   g.arc(990, 132, 34 * pop, 0, Math.PI * 2);
-  // the number and the seal are in the card's color too
+  // the number is in the card's color, and the seal is the element that color stands for
   const pip = mix(base, '#ffffff', 0.15);
   g.fillStyle = pip;
   g.fill();
   g.restore();
   write(g, String(num(d.cost, 0, 99)), 990, 149, spellFont(700, 52), isDark(pip) ? PALE : INK, 'center');
-  seal(g, 1068, 132, 66 * pop, 'circle', 'eclipse', mix(base, '#141016', 0.62), mix(base, '#ffffff', 0.6));
+  element(g, 1068, 132, 64 * pop, elementOf(d.color), mix(base, '#141016', 0.62), mix(base, '#ffffff', 0.6));
   g.restore();
 
   title(g, d.typeLine, 112, 1009, 52, 890, alegreya, layout === 'regular' ? INK : PALE);
@@ -736,7 +736,7 @@ export const collectible: CardType<CollectibleData> = {
   corner: (d) => (modelOf(d.model) === 'duel' ? DUEL_RADIUS : COLLECTIBLE_SIZE.radius),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Only spell can be picked for now; it reads cost, typeLine, rules and quote. Cards already made as creature or duel keep their kind and their fields.', showIf: () => false },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Only spell can be picked for now; it reads cost, typeLine, rules and quote. Its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. Cards already made as creature or duel keep their kind and their fields.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best.', showIf: () => false },
     { key: 'foil', label: 'Foil', kind: 'check', hint: 'Spell only, with any layout: a band of light crosses the card every 5 seconds.', showIf: () => false },

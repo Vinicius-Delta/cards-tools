@@ -191,6 +191,119 @@ export function seal(g: Ctx, x: number, y: number, size: number, frame: 'circle'
   g.restore();
 }
 
+/** The spell's elements, one for each card color, from the approved icon set: each has its own outline. */
+export type ElementKind = 'light' | 'flow' | 'eclipse' | 'ember' | 'sprout' | 'cycle';
+
+/** Which element a spell's card color stands for; following the theme, it is the cycle. */
+export const elementOf = (color: string): ElementKind => ({ white: 'light', blue: 'flow', black: 'eclipse', red: 'ember', green: 'sprout' } as const)[color as 'white'] ?? 'cycle';
+
+const OUTLINES: Record<ElementKind, (x: number, y: number, r: number) => Point[]> = {
+  light: (x, y, r) => [...Array(48)].map((_, i) => at(x, y, i % 6 === 0 ? r * 0.86 : r * 1.02, (i / 48) * TAU - Math.PI / 2)),
+  flow: (x, y, r) => ring(4, x, y, r * 1.18),
+  eclipse: FRAMES.circle,
+  ember: (x, y, r) => ([[-0.22, -1.08], [0.22, -1.08], [1.14, 0.52], [0.94, 0.86], [-0.94, 0.86], [-1.14, 0.52]] as Point[]).map(([px, py]) => [x + px * r, y + py * r]),
+  sprout: (x, y, r) => ([[-0.92, -0.92], [0.92, -0.92], [0.92, 0.1], [0.66, 0.66], [0, 1.12], [-0.66, 0.66], [-0.92, 0.1]] as Point[]).map(([px, py]) => [x + px * r, y + py * r]),
+  cycle: FRAMES.hexagon,
+};
+
+/** The signs inside, drawn within radius `r` with a line `w` wide. */
+const SIGNS: Record<ElementKind, (g: Ctx, x: number, y: number, r: number, w: number) => void> = {
+  light(g, x, y, r, w) {
+    g.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 - Math.PI / 2;
+      if (!i) g.moveTo(...at(x, y, r, a));
+      g.quadraticCurveTo(...at(x, y, r * 0.2, a + Math.PI / 4), ...at(x, y, r, a + Math.PI / 2));
+    }
+    g.fill();
+    g.lineWidth = w * 0.8;
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i * Math.PI) / 2;
+      g.beginPath();
+      g.moveTo(...at(x, y, r * 0.42, a));
+      g.lineTo(...at(x, y, r * 0.74, a));
+      g.stroke();
+    }
+  },
+  // three waves
+  flow(g, x, y, r) {
+    for (const i of [-1, 0, 1]) {
+      const yy = y + i * r * 0.52;
+      const half = r * (i === 0 ? 0.92 : 0.72);
+      g.beginPath();
+      g.moveTo(x - half, yy);
+      g.bezierCurveTo(x - half * 0.5, yy - r * 0.44, x - half * 0.15, yy - r * 0.12, x, yy);
+      g.bezierCurveTo(x + half * 0.15, yy + r * 0.12, x + half * 0.5, yy + r * 0.44, x + half, yy);
+      g.stroke();
+    }
+  },
+  eclipse(g, x, y, r) {
+    g.beginPath();
+    g.arc(x, y, r * 0.84, 0, TAU);
+    g.stroke();
+    disc(g, x + r * 0.24, y - r * 0.2, r * 0.52);
+  },
+  // a brazier: bowl, foot and three embers
+  ember(g, x, y, r) {
+    g.beginPath();
+    g.moveTo(x - r * 0.9, y + r * 0.05);
+    g.lineTo(x + r * 0.9, y + r * 0.05);
+    g.quadraticCurveTo(x + r * 0.62, y + r * 0.72, x, y + r * 0.72);
+    g.quadraticCurveTo(x - r * 0.62, y + r * 0.72, x - r * 0.9, y + r * 0.05);
+    g.fill();
+    g.beginPath();
+    g.moveTo(x - r * 0.38, y + r * 0.94);
+    g.lineTo(x + r * 0.38, y + r * 0.94);
+    g.stroke();
+    for (const [dx, dy, s] of [[0, -0.58, 0.42], [-0.55, -0.3, 0.27], [0.55, -0.3, 0.27]]) {
+      poly(g, [[x + dx * r, y + (dy - s) * r], [x + (dx + s * 0.72) * r, y + dy * r], [x + dx * r, y + (dy + s * 0.55) * r], [x + (dx - s * 0.72) * r, y + dy * r]]);
+      g.fill();
+    }
+  },
+  sprout(g, x, y, r) {
+    g.beginPath();
+    g.moveTo(x, y + r * 0.85);
+    g.lineTo(x, y - r * 0.05);
+    g.moveTo(x - r * 0.62, y + r * 0.85);
+    g.lineTo(x + r * 0.62, y + r * 0.85);
+    g.stroke();
+    leaf(g, x, y + r * 0.12, r * 1.08, r * 0.62, -Math.PI * 0.79);
+    leaf(g, x, y - r * 0.06, r * 1.08, r * 0.62, -Math.PI * 0.23);
+  },
+  // two arrows going round
+  cycle(g, x, y, r) {
+    for (const from of [0.15, Math.PI + 0.15]) {
+      const end = from + 2.3;
+      g.beginPath();
+      g.arc(x, y, r * 0.72, from, end);
+      g.stroke();
+      poly(g, [at(x, y, r * 1.02, end), at(x, y, r * 0.72, end + 0.55), at(x, y, r * 0.42, end)]);
+      g.fill();
+    }
+    disc(g, x, y, r * 0.18);
+  },
+};
+
+/** An element's seal beside a spell's cost, `size` as a box, its face and its sign's color given. */
+export function element(g: Ctx, x: number, y: number, size: number, kind: ElementKind, face: string, rim: string): void {
+  const r = size * 0.58;
+  g.save();
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  poly(g, OUTLINES[kind](x, y, r));
+  g.fillStyle = face;
+  g.fill();
+  g.strokeStyle = rim;
+  g.lineWidth = Math.max(1, r * 0.1);
+  g.stroke();
+  g.fillStyle = rim;
+  g.lineWidth = r * 0.13;
+  // the triangle's middle is below the box's
+  if (kind === 'ember') SIGNS.ember(g, x, y + r * 0.26, r * 0.5, r * 0.13);
+  else SIGNS[kind](g, x, y, r * 0.55, r * 0.13);
+  g.restore();
+}
+
 /** One star of a duel card's level. */
 export function levelStar(g: Ctx, x: number, y: number, r: number): void {
   g.save();
