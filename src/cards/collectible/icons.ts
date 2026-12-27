@@ -206,8 +206,18 @@ const OUTLINES: Record<ElementKind, (x: number, y: number, r: number) => Point[]
   cycle: FRAMES.hexagon,
 };
 
+/** A filled outline of curves, its points given in radii from the middle. */
+function curve(g: Ctx, x: number, y: number, r: number, start: Point, parts: Point[][]): void {
+  const p = ([px, py]: Point): Point => [x + px * r, y + py * r];
+  g.beginPath();
+  g.moveTo(...p(start));
+  for (const [a, b, c] of parts) g.bezierCurveTo(...p(a), ...p(b), ...p(c));
+  g.closePath();
+  g.fill();
+}
+
 /** The signs inside, drawn within radius `r` with a line `w` wide. */
-const SIGNS: Record<ElementKind, (g: Ctx, x: number, y: number, r: number, w: number) => void> = {
+const SIGNS: Record<ElementKind, (g: Ctx, x: number, y: number, r: number, w: number, face: string) => void> = {
   light(g, x, y, r, w) {
     g.beginPath();
     for (let i = 0; i < 4; i++) {
@@ -243,22 +253,17 @@ const SIGNS: Record<ElementKind, (g: Ctx, x: number, y: number, r: number, w: nu
     g.stroke();
     disc(g, x + r * 0.24, y - r * 0.2, r * 0.52);
   },
-  // a brazier: bowl, foot and three embers
-  ember(g, x, y, r) {
-    g.beginPath();
-    g.moveTo(x - r * 0.9, y + r * 0.05);
-    g.lineTo(x + r * 0.9, y + r * 0.05);
-    g.quadraticCurveTo(x + r * 0.62, y + r * 0.72, x, y + r * 0.72);
-    g.quadraticCurveTo(x - r * 0.62, y + r * 0.72, x - r * 0.9, y + r * 0.05);
-    g.fill();
-    g.beginPath();
-    g.moveTo(x - r * 0.38, y + r * 0.94);
-    g.lineTo(x + r * 0.38, y + r * 0.94);
-    g.stroke();
-    for (const [dx, dy, s] of [[0, -0.58, 0.42], [-0.55, -0.3, 0.27], [0.55, -0.3, 0.27]]) {
-      poly(g, [[x + dx * r, y + (dy - s) * r], [x + (dx + s * 0.72) * r, y + dy * r], [x + dx * r, y + (dy + s * 0.55) * r], [x + (dx - s * 0.72) * r, y + dy * r]]);
-      g.fill();
-    }
+  // a flame with a drop at its heart, cut out in the seal's face color
+  ember(g, x, y, r, _w, face) {
+    const rim = g.fillStyle;
+    curve(g, x, y, r, [0.1, -1.2], [
+      [[0.2, -0.65], [0.88, -0.32], [0.88, 0.3]], [[0.88, 0.82], [0.48, 1.1], [0, 1.1]], [[-0.48, 1.1], [-0.88, 0.82], [-0.88, 0.3]],
+      [[-0.88, -0.02], [-0.72, -0.34], [-0.5, -0.56]], [[-0.46, -0.28], [-0.34, -0.1], [-0.14, -0.06]], [[-0.36, -0.52], [-0.22, -0.96], [0.1, -1.2]]]);
+    g.fillStyle = face;
+    curve(g, x, y, r, [0.04, 0.02], [
+      [[0.34, 0.32], [0.44, 0.48], [0.44, 0.66]], [[0.44, 0.9], [0.24, 1.02], [0, 1.02]], [[-0.24, 1.02], [-0.44, 0.9], [-0.44, 0.66]],
+      [[-0.44, 0.42], [-0.18, 0.26], [0.04, 0.02]]]);
+    g.fillStyle = rim;
   },
   sprout(g, x, y, r) {
     g.beginPath();
@@ -299,8 +304,8 @@ export function element(g: Ctx, x: number, y: number, size: number, kind: Elemen
   g.fillStyle = rim;
   g.lineWidth = r * 0.13;
   // the triangle's middle is below the box's
-  if (kind === 'ember') SIGNS.ember(g, x, y + r * 0.26, r * 0.5, r * 0.13);
-  else SIGNS[kind](g, x, y, r * 0.55, r * 0.13);
+  if (kind === 'ember') SIGNS.ember(g, x, y + r * 0.13, r * 0.62, r * 0.13, face);
+  else SIGNS[kind](g, x, y, r * 0.55, r * 0.13, face);
   g.restore();
 }
 
