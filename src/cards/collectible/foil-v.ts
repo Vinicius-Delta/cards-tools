@@ -7,10 +7,13 @@
  * On screen the motion never comes round again, and the light follows the pointer over the card
  * (engine/tilt.ts). A video or a picture of the card takes a 5 s loop with no seam.
  *
- * Ten blends over the whole card are too slow for canvas 2D on every frame, so a fragment shader
- * does them: it takes the card as it stands and hands it back with the holo on. Our own code.
+ * Ten blends over the whole card are too slow for canvas 2D on every frame, so a shader does them.
+ * For a video or a picture it takes the card as drawn and hands it back with the holo on (`foilV`).
+ * On the editor's screen the deck's own shader does the same work (`FOIL_V_SCREEN`), and the card is
+ * not drawn or sent to the graphics card again while the holo moves. Our own code.
  */
 import { rng } from '../kit';
+import type { LiveState, ScreenFx } from '../types';
 
 const W = 1200;
 const H = 1680;
@@ -22,15 +25,6 @@ const FOIL = 0.95;
 const GLARE = 0.4;
 const ANGLE = (42 * Math.PI) / 180;
 const SPAN = W * Math.sin(ANGLE) + H * Math.cos(ANGLE);
-
-/** On screen: the pointer on the card (0 to 1) and how far it has taken hold (`lift`, 0 to 1). */
-export interface Live {
-  /** Seconds the motion has run on beyond the card's own clock, while the video stood still. */
-  drift: number;
-  x: number;
-  y: number;
-  lift: number;
-}
 
 const smooth = (v: number): number => {
   const x = Math.min(1, Math.max(0, v));
@@ -67,7 +61,7 @@ const pushOf = (x: number, y: number): number => ((x - 0.5) * 1.5 + (y - 0.5) * 
 const lineAt = (u: number, half: number, bright: number): Line => [-160 + u * (SPAN + 320), half, bright];
 
 /** The moment on screen: nothing in it repeats. The pointer takes the light over as it takes hold. */
-function onScreen(clock: number, live: Live): Moment {
+function onScreen(clock: number, live: LiveState): Moment {
   const T = (clock + live.drift) * TEMPO;
   const x = mix(0.08 + 0.84 * noise(T * 0.3, 11), live.x, live.lift);
   const y = mix(0.1 + 0.8 * noise(T * 0.23, 29), live.y, live.lift);
@@ -135,18 +129,14 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const FRAGMENT = `#version 300 es
-precision highp float;
-uniform sampler2D uCard;
-uniform sampler2D uGrain;
-uniform vec2 uSize;
+/** The holo itself, the same for the screen and for the file: `screenFx(color, p)`. */
+const HOLO = `uniform sampler2D uGrain;
 uniform vec2 uLight;
 uniform float uK;
 uniform float uPush;
 uniform float uHue;
 uniform vec3 uBroad[3];
 uniform vec3 uThin[1];
-out vec4 color;
 
 const vec2 CARD = vec2(1200.0, 1680.0);
 const float ANGLE = 42.0 * 3.14159265 / 180.0;
@@ -185,10 +175,7 @@ vec3 dodge(vec3 b, vec3 s) { return vec3(dodge1(b.r, s.r), dodge1(b.g, s.g), dod
 vec3 screen(vec3 b, vec3 s) { return b + s - b * s; }
 vec3 overlay(vec3 b, vec3 s) { return mix(screen(s, 2.0 * b - 1.0), 2.0 * s * b, step(b, vec3(0.5))); }
 
-void main() {
-  vec2 uv = vec2(gl_FragCoord.x / uSize.x, 1.0 - gl_FragCoord.y / uSize.y);
-  vec4 card = texture(uCard, uv);
-  vec2 p = uv * CARD;
+vec3 screenFx(vec3 base, vec2 p) {
   float px = uLight.x, py = uLight.y;
   float tilt = (px - 0.5) * 1.5 + (py - 0.5) * 0.9;
   float away = length(p - uLight * CARD);
@@ -197,7 +184,7 @@ void main() {
   float words = max(max(panel(p, vec4(78, 78, 1044, 108), 30.0), panel(p, vec4(78, 944, 1044, 96), 30.0)), panel(p, vec4(100, 1056, 1000, 486), 6.0));
   float reach = 1.0 - 0.7 * words;
   float t = dot(p, vec2(sin(ANGLE), cos(ANGLE)));
-  vec3 c = card.rgb;
+  vec3 c = base;
 
   #define PUT(mode, amount) c = mix(c, mode(c, src), min(1.0, (amount) * uK * level) * reach)
   float level = FOIL;
@@ -230,8 +217,22 @@ void main() {
   PUT(screen, mix(0.5, 0.12, m) * 0.45);
 
   /* nothing gets brighter than a soft white, or than the card already was */
-  c = min(c, max(card.rgb, vec3(234.0 / 255.0)));
-  color = vec4(c * card.a, card.a);
+  c = min(c, max(base, vec3(234.0 / 255.0)));
+  #undef PUT
+  return c;
+}
+`;
+
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D uCard;
+uniform vec2 uSize;
+out vec4 color;
+${HOLO}
+void main() {
+  vec2 uv = vec2(gl_FragCoord.x / uSize.x, 1.0 - gl_FragCoord.y / uSize.y);
+  vec4 card = texture(uCard, uv);
+  color = vec4(screenFx(card.rgb, uv * vec2(1200.0, 1680.0)) * card.a, card.a);
 }`;
 
 interface Painter {
@@ -268,7 +269,7 @@ function build(): Painter | null {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
   };
   texture(1, gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, grain());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, grainOnce());
   texture(0, gl.CLAMP_TO_EDGE);
   gl.uniform1i(gl.getUniformLocation(program, 'uCard'), 0);
   gl.uniform1i(gl.getUniformLocation(program, 'uGrain'), 1);
@@ -280,8 +281,28 @@ function build(): Painter | null {
   return { canvas, gl, at };
 }
 
-/** Lays the holo over all that `g`'s canvas holds: at moment `clock` of the loop, or, `live`, as on screen. */
-export function foilV(g: CanvasRenderingContext2D, clock: number, live?: Live): void {
+const uniformsOf = (m: Moment): Record<string, number | number[]> => ({
+  uLight: [m.x, m.y],
+  uK: m.k,
+  uPush: m.push,
+  uHue: m.hue,
+  uBroad: m.broad.flat(),
+  uThin: m.thin.flat(),
+});
+
+let speckle: HTMLCanvasElement | null = null;
+const grainOnce = (): HTMLCanvasElement => (speckle ??= grain());
+
+/** The holo as the editor's screen shows it: it never repeats, and the pointer takes its light. */
+export const FOIL_V_SCREEN: ScreenFx = {
+  id: 'foil-v',
+  glsl: HOLO,
+  textures: { uGrain: grainOnce },
+  uniforms: (clock, live) => uniformsOf(onScreen(clock, live)),
+};
+
+/** Lays the holo over all that `g`'s canvas holds, at moment `clock` of the loop: for a video or a picture. */
+export function foilV(g: CanvasRenderingContext2D, clock: number): void {
   if (!painter || painter.gl.isContextLost()) painter = build();
   if (!painter) return;
   const { canvas, gl, at } = painter;
@@ -290,16 +311,16 @@ export function foilV(g: CanvasRenderingContext2D, clock: number, live?: Live): 
     canvas.width = width;
     canvas.height = height;
   }
-  const m = live ? onScreen(clock, live) : looped(clock);
+  const u = uniformsOf(looped(clock));
   gl.viewport(0, 0, width, height);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.canvas);
   gl.uniform2f(at('uSize'), width, height);
-  gl.uniform2f(at('uLight'), m.x, m.y);
-  gl.uniform1f(at('uK'), m.k);
-  gl.uniform1f(at('uPush'), m.push);
-  gl.uniform1f(at('uHue'), m.hue);
-  gl.uniform3fv(at('uBroad[0]'), m.broad.flat());
-  gl.uniform3fv(at('uThin[0]'), m.thin.flat());
+  gl.uniform2fv(at('uLight'), u.uLight as number[]);
+  gl.uniform1f(at('uK'), u.uK as number);
+  gl.uniform1f(at('uPush'), u.uPush as number);
+  gl.uniform1f(at('uHue'), u.uHue as number);
+  gl.uniform3fv(at('uBroad[0]'), u.uBroad as number[]);
+  gl.uniform3fv(at('uThin[0]'), u.uThin as number[]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);

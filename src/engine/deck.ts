@@ -9,8 +9,9 @@ import { Cinema, type Box, type Veil } from './cinema';
 import { shownClosing } from './closing';
 import { mosaicPick, shownOpening } from './opening';
 import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
-import { shapeOf, type CardType, type FaceContext } from '../cards/types';
+import { shapeOf, type CardType, type FaceContext, type LiveState } from '../cards/types';
 import { createCard, type Card } from './card';
+import { attachFx, type FaceFx } from './screenfx';
 import { Tilt } from './tilt';
 import { clamp01 } from './ease';
 import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
@@ -139,6 +140,8 @@ export class DeckScene {
   readonly camera = new THREE.PerspectiveCamera(FOV, 9 / 16, 0.1, 100);
   private readonly cards: Card[];
   private readonly faces: Face[];
+  /** The screen's effects, on the fronts of the cards that have one. */
+  private readonly fx = new Map<Face, FaceFx>();
   private readonly overlay = new Overlay();
   private readonly cinema = new Cinema();
   private readonly ground: THREE.Mesh;
@@ -272,6 +275,8 @@ export class DeckScene {
         sticker,
       });
       this.scene.add(card.group);
+      const fx = face.type.screenFx?.(face.data);
+      if (fx) this.fx.set(face, attachFx(card.face, fx));
       return card;
     });
 
@@ -612,16 +617,25 @@ export class DeckScene {
    * Redraw card i's face for local time `lt` if it changed; returns the canvas. The content stops at
    * its duration, while animated pictures go on looping.
    */
-  /** True while the deck is on the editor's screen: see `FaceContext.live`. */
+  /** True while the deck is on the editor's screen: cards with a `screenFx` lean and show it there. */
   live = false;
   private readonly tilt = new Tilt();
 
-  /** Card i's effects as the screen has them, if it is a card that has any. */
-  private liveOf(i: number): { drift: number; x: number; y: number; lift: number } | undefined {
+  /** Card i's effect as the screen has it at its time `clock`, if the card has one and is on screen. */
+  private liveOf(i: number): LiveState | undefined {
     const f = this.faces[i];
-    if (!this.live || !f.type.tilts?.(f.data)) return undefined;
+    if (!this.live || !this.fx.has(f)) return undefined;
     const held = this.tilt.of(i);
     return { drift: f.drift, x: held?.x ?? 0.5, y: held?.y ?? 0.5, lift: held?.lift ?? 0 };
+  }
+
+  /** Brings the screen's effect on card i to local time `lt`, or takes it off for a video or picture. */
+  private lay(i: number, lt: number): void {
+    const fx = this.fx.get(this.faces[i]);
+    if (!fx) return;
+    const live = this.liveOf(i);
+    if (live) fx.show(Math.max(lt, 0), live);
+    else fx.hide();
   }
 
   /**
@@ -631,8 +645,7 @@ export class DeckScene {
   pointAt(at: { x: number; y: number } | null): boolean {
     let near: { card: number; x: number; y: number; far: number } | null = null;
     for (let i = 0; at && i < this.cards.length; i++) {
-      const f = this.faces[i];
-      if (!f.type.tilts?.(f.data)) continue;
+      if (!this.fx.has(this.faces[i])) continue;
       const hit = this.pointOnFace(i, at.x, at.y);
       if (!hit) continue;
       const { w, h } = this.faceSizeOf(i);
@@ -658,14 +671,15 @@ export class DeckScene {
     const f = this.faces[i];
     const at = Math.min(Math.max(lt, 0), f.duration);
     const loop = f.type.loop?.(f.data) ?? null;
-    const live = this.liveOf(i);
-    const key = this.faceKey(f, at, clock, loop) + (live ? `|live ${live.drift.toFixed(3)} ${live.x.toFixed(4)} ${live.y.toFixed(4)} ${live.lift.toFixed(4)}` : '');
+    // under the screen's effect the card is drawn without it, and the loop asks for no redraw
+    const screen = this.live && this.fx.has(f);
+    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '');
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
       const c = f.compare;
       const held = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
-      f.type.draw({ ...this.faceContext(i, ctx), ...held, clock, live }, f.data, f.prepared, at);
+      f.type.draw({ ...this.faceContext(i, ctx), ...held, clock, screen }, f.data, f.prepared, at);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
@@ -831,7 +845,8 @@ export class DeckScene {
       this.posesAt(t),
       this.faces.map((f, i) => {
         this.drawFace(i, this.liveTime(i, t));
-        return [f.version, this.peelAt(i, t)];
+        const live = this.liveOf(i);
+        return [f.version, this.peelAt(i, t), live && [this.liveTime(i, t), live]];
       }),
       this.timeline.shell(t),
       this.blurAt(t),
@@ -1142,6 +1157,7 @@ export class DeckScene {
         g.scale.multiplyScalar(lean.scale);
       }
       this.drawFace(i, this.liveTime(i, t));
+      this.lay(i, this.liveTime(i, t));
       const peel = this.peelAt(i, t);
       if (card.sticker && peel !== null) card.sticker.setPeel(peel);
     });

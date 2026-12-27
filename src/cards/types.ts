@@ -37,12 +37,35 @@ export interface FaceContext {
   total: number;
   /** Seconds since the content started, not stopping at `duration`: animated pictures loop on it. */
   clock?: number;
+  /** Set on the editor's screen, which lays the card's `screenFx` over it: the card leaves it out. */
+  screen?: boolean;
+}
+
+/**
+ * The pointer as the screen's effects take it: at (x, y) on the card, 0 to 1, as far as `lift` says.
+ * `drift` is how long the effects have moved on beyond the card's clock.
+ */
+export interface LiveState {
+  drift: number;
+  x: number;
+  y: number;
+  lift: number;
+}
+
+/**
+ * An effect the screen lays over a card's front with a shader, so the card is not drawn anew for each
+ * frame of it. It may move without repeating; a video or a picture takes the card's own drawing.
+ */
+export interface ScreenFx {
+  /** Tells one effect from another. */
+  id: string;
   /**
-   * Set while the card is on the editor's screen, not in a video or a picture: its effects may move
-   * without repeating, and follow the pointer at (x, y) on the card, 0 to 1, as far as `lift` says.
-   * `drift` is how long it has moved on beyond its clock.
+   * GLSL with its uniforms and `vec3 screenFx(vec3 color, vec2 p)`: the color at p, a point of the
+   * card at 1200 x 1680 from its top left, in sRGB both ways.
    */
-  live?: { drift: number; x: number; y: number; lift: number };
+  glsl: string;
+  textures: Record<string, () => HTMLCanvasElement>;
+  uniforms(clock: number, live: LiveState): Record<string, number | number[]>;
 }
 
 /**
@@ -141,8 +164,8 @@ export interface CardType<D> {
    * `from` to `to`; a picture of the card shows the moment `still`. The drawing reads the clock.
    */
   loop?(data: D): { seconds: number; from: number; to: number; still: number } | null;
-  /** On the editor's screen the card leans with the pointer, and `FaceContext.live` moves its effects. */
-  tilts?(data: D): boolean;
+  /** On the editor's screen the card leans with the pointer, and this effect lies over it. */
+  screenFx?(data: D): ScreenFx | null;
   /** Load images etc. before the first frame is rendered. */
   prepare?(data: D, theme: FaceTheme): Promise<unknown>;
   draw(fc: FaceContext, data: D, prepared: unknown, t: number): void;

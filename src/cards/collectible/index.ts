@@ -14,7 +14,7 @@ import { artFrame, cast, contour, field, holo, kept, prism, recess } from './fin
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { foilBand, foilStill, glints, gloss, loopAt, phaseAt, tone, type FoilArea, type FoilPart } from './foil';
 import { stillKey, tuneOf, type Tune } from './foil-tune';
-import { FOIL_V, foilV } from './foil-v';
+import { FOIL_V, FOIL_V_SCREEN, foilV } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { drawImpact, IMPACT_BODY, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
@@ -672,7 +672,7 @@ function spell(c: Ground): void {
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
   lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
   // the V foil lies over the whole card, so it comes last
-  if (isV(d)) foilV(g, fc.clock ?? FOIL_V.still, fc.live);
+  if (isV(d) && !fc.screen) foilV(g, fc.clock ?? FOIL_V.still);
 }
 
 // ---- duel -----------------------------------------------------------------------------------------
@@ -854,7 +854,7 @@ export const collectible: CardType<CollectibleData> = {
     nameOutline: '#fff1dc',
   },
   duration: (d) => DURATION[modelOf(d.model)],
-  tilts: (d) => modelOf(d.model) === 'spell' && isV(d),
+  screenFx: (d) => (modelOf(d.model) === 'spell' && isV(d) ? FOIL_V_SCREEN : null),
   loop: (d) => (modelOf(d.model) === 'spell' && d.foil ? (d.foilStyle === 'v' ? FOIL_V : loopAt(tuneOf(d.foilTune))) : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
   motion: (d, t) => motionOf(modelOf(d.model), t),
   // an impact card has no words for its effect on it: the page says it
