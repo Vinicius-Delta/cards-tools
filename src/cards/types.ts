@@ -37,6 +37,12 @@ export interface FaceContext {
   total: number;
   /** Seconds since the content started, not stopping at `duration`: animated pictures loop on it. */
   clock?: number;
+  /**
+   * Set while the card is on the editor's screen, not in a video or a picture: its effects may move
+   * without repeating, and follow the pointer at (x, y) on the card, 0 to 1, as far as `lift` says.
+   * `drift` is how long it has moved on beyond its clock.
+   */
+  live?: { drift: number; x: number; y: number; lift: number };
 }
 
 /**
@@ -135,6 +141,8 @@ export interface CardType<D> {
    * `from` to `to`; a picture of the card shows the moment `still`. The drawing reads the clock.
    */
   loop?(data: D): { seconds: number; from: number; to: number; still: number } | null;
+  /** On the editor's screen the card leans with the pointer, and `FaceContext.live` moves its effects. */
+  tilts?(data: D): boolean;
   /** Load images etc. before the first frame is rendered. */
   prepare?(data: D, theme: FaceTheme): Promise<unknown>;
   draw(fc: FaceContext, data: D, prepared: unknown, t: number): void;

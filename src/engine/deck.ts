@@ -11,6 +11,7 @@ import { mosaicPick, shownOpening } from './opening';
 import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
 import { shapeOf, type CardType, type FaceContext } from '../cards/types';
 import { createCard, type Card } from './card';
+import { Tilt } from './tilt';
 import { clamp01 } from './ease';
 import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
 import { CARD_RADIUS, CARD_SHAPES, FOV, computeLayout, groundZ } from './layout';
@@ -90,6 +91,8 @@ interface Face {
   version: number;
   /** The face's pixels, kept only while its content is coming in, to tell a redraw that changed nothing. */
   pixels: Uint32Array | null;
+  /** How long its effects have moved on beyond its clock, under a pointer on a still picture. */
+  drift: number;
   /** Set on a card with a before and after: where its frame is, and where the viewer holds the divider. */
   compare: { area: { x: number; y: number; w: number; h: number } | null; split: number | null } | null;
 }
@@ -212,7 +215,7 @@ export class DeckScene {
       const data = resolveData(c);
       const shape = shapeOf(type, data);
       const { canvas, ctx } = makeFaceCanvas(spec.format, shape);
-      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
+      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
     });
 
     const backMade = JSON.stringify([spec.back, spec.format]);
@@ -609,18 +612,60 @@ export class DeckScene {
    * Redraw card i's face for local time `lt` if it changed; returns the canvas. The content stops at
    * its duration, while animated pictures go on looping.
    */
+  /** True while the deck is on the editor's screen: see `FaceContext.live`. */
+  live = false;
+  private readonly tilt = new Tilt();
+
+  /** Card i's effects as the screen has them, if it is a card that has any. */
+  private liveOf(i: number): { drift: number; x: number; y: number; lift: number } | undefined {
+    const f = this.faces[i];
+    if (!this.live || !f.type.tilts?.(f.data)) return undefined;
+    const held = this.tilt.of(i);
+    return { drift: f.drift, x: held?.x ?? 0.5, y: held?.y ?? 0.5, lift: held?.lift ?? 0 };
+  }
+
+  /**
+   * The pointer at (x, y) of the picture, as fractions of it, or gone: the card under it that leans
+   * takes it. Returns whether it is over one.
+   */
+  pointAt(at: { x: number; y: number } | null): boolean {
+    let near: { card: number; x: number; y: number; far: number } | null = null;
+    for (let i = 0; at && i < this.cards.length; i++) {
+      const f = this.faces[i];
+      if (!f.type.tilts?.(f.data)) continue;
+      const hit = this.pointOnFace(i, at.x, at.y);
+      if (!hit) continue;
+      const { w, h } = this.faceSizeOf(i);
+      const x = hit.fx / w;
+      const y = hit.fy / h;
+      // a card that has the pointer holds on a little past its edge, as leaning moves the edge
+      const edge = this.tilt.of(i) ? 0.05 : 0;
+      if (x >= -edge && x <= 1 + edge && y >= -edge && y <= 1 + edge && (!near || hit.far < near.far)) near = { card: i, x: clamp01(x), y: clamp01(y), far: hit.far };
+    }
+    this.tilt.point(near);
+    return near !== null;
+  }
+
+  /** Moves the lean on by `dt` seconds; true if the picture changes. `playing`: the clock runs by itself. */
+  stepTilt(dt: number, playing: boolean): boolean {
+    const moved = this.tilt.step(dt);
+    if (moved && !playing) this.faces.forEach((f, i) => void (this.tilt.of(i) && (f.drift += dt)));
+    return moved;
+  }
+
   drawFace(i: number, lt: number, clock = Math.max(lt, 0)): HTMLCanvasElement {
     if (!this.ready) throw new Error('DeckScene.prepare() must finish before drawing');
     const f = this.faces[i];
     const at = Math.min(Math.max(lt, 0), f.duration);
     const loop = f.type.loop?.(f.data) ?? null;
-    const key = this.faceKey(f, at, clock, loop);
+    const live = this.liveOf(i);
+    const key = this.faceKey(f, at, clock, loop) + (live ? `|live ${live.drift.toFixed(3)} ${live.x.toFixed(4)} ${live.y.toFixed(4)} ${live.lift.toFixed(4)}` : '');
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
       const c = f.compare;
       const held = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
-      f.type.draw({ ...this.faceContext(i, ctx), ...held, clock }, f.data, f.prepared, at);
+      f.type.draw({ ...this.faceContext(i, ctx), ...held, clock, live }, f.data, f.prepared, at);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
@@ -722,7 +767,14 @@ export class DeckScene {
   /** Card i's face with all its content in, as a picture of the card shows it. */
   drawStill(i: number): HTMLCanvasElement {
     const f = this.faces[i];
-    return this.drawFace(i, f.duration, this.stillClock(f));
+    // a picture of the card is as a video has it, not as the screen does
+    const { live } = this;
+    this.live = false;
+    try {
+      return this.drawFace(i, f.duration, this.stillClock(f));
+    } finally {
+      this.live = live;
+    }
   }
 
   private stillClock(f: Face): number {
@@ -1083,6 +1135,12 @@ export class DeckScene {
       g.rotation.set(p.rx, p.ry, p.rz);
       g.scale.setScalar(p.s);
 
+      const lean = this.live ? this.tilt.of(i) : null;
+      if (lean) {
+        g.rotation.x += lean.rx;
+        g.rotation.y += lean.ry;
+        g.scale.multiplyScalar(lean.scale);
+      }
       this.drawFace(i, this.liveTime(i, t));
       const peel = this.peelAt(i, t);
       if (card.sticker && peel !== null) card.sticker.setPeel(peel);
@@ -1093,7 +1151,7 @@ export class DeckScene {
   render(renderer: THREE.WebGLRenderer, t: number): void {
     const poses = this.place(t);
     // the soft shadow only changes when a card (or a sticker lifting off one) moves
-    const shadow = JSON.stringify([poses, this.faces.map((_, i) => this.peelAt(i, t))]);
+    const shadow = JSON.stringify([poses, this.faces.map((_, i) => [this.peelAt(i, t), this.live && this.tilt.of(i)])]);
     renderer.shadowMap.needsUpdate = shadow !== this.lastShadow;
     this.lastShadow = shadow;
     const shell = this.timeline.shell(t);

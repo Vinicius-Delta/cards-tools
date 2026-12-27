@@ -1,8 +1,11 @@
 /**
  * The spell card's second foil, the "V" style: a holo over the whole finished card, words included.
- * Two sets of thin laminated lines slide against each other, odd and even lines taking turns, level
- * rainbow bands under them give their color, sparkle grain shows on the lit lines, and a glare
- * follows the light. In a 5 s loop the light draws a figure eight and then rests.
+ * A few thin diagonal lines glide across it in opposite directions, level rainbow bands under them
+ * give their color, sparkle grain shows on them, and a glare follows the light. Little of it reaches
+ * the panels that carry the words.
+ *
+ * On screen the motion never comes round again, and the light follows the pointer over the card
+ * (engine/tilt.ts). A video or a picture of the card takes a 5 s loop with no seam.
  *
  * Ten blends over the whole card are too slow for canvas 2D on every frame, so a fragment shader
  * does them: it takes the card as it stands and hands it back with the holo on. Our own code.
@@ -11,20 +14,101 @@ import { rng } from '../kit';
 
 const W = 1200;
 const H = 1680;
-/** How strong the holo is while the light rests. */
-const REST = 0.22;
-/** The loop; a picture of the card shows it `still`, with the light in the middle. */
-export const FOIL_V = { seconds: 5, from: 0.2, to: 3.6, still: 1.9 };
+/** The loop; it moves all through it, and a picture of the card shows it `still`. */
+export const FOIL_V = { seconds: 5, from: -1, to: 6, still: 1.9 };
+/** How fast the motion on screen runs, how strong the lines and the glare are. */
+const TEMPO = 0.5;
+const FOIL = 0.95;
+const GLARE = 0.4;
+const ANGLE = (42 * Math.PI) / 180;
+const SPAN = W * Math.sin(ANGLE) + H * Math.cos(ANGLE);
 
-/** Where the light is at a moment of the loop, on the card from 0 to 1, and how strong. */
-function pointer(clock: number): { px: number; py: number; k: number } {
-  const p = Math.min(1, Math.max(0, ((clock % FOIL_V.seconds) - FOIL_V.from) / (FOIL_V.to - FOIL_V.from)));
-  const e = 0.5 * p + 0.5 * (0.5 - 0.5 * Math.cos(Math.PI * p));
-  return {
-    px: 0.5 + 0.44 * Math.sin(2 * Math.PI * e),
-    py: 0.5 + 0.36 * Math.sin(4 * Math.PI * e),
-    k: REST + (1 - REST) * Math.sqrt(Math.max(0, Math.sin(Math.PI * p))),
-  };
+/** On screen: the pointer on the card (0 to 1) and how far it has taken hold (`lift`, 0 to 1). */
+export interface Live {
+  /** Seconds the motion has run on beyond the card's own clock, while the video stood still. */
+  drift: number;
+  x: number;
+  y: number;
+  lift: number;
+}
+
+const smooth = (v: number): number => {
+  const x = Math.min(1, Math.max(0, v));
+  return x * x * (3 - 2 * x);
+};
+const frac = (v: number): number => v - Math.floor(v);
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+const hash = (n: number, seed: number): number => {
+  let h = Math.imul(n ^ seed, 0x27d4eb2d);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  return (h ^ (h >>> 13)) >>> 0;
+};
+/** A smooth random value in 0..1 that drifts with x and does not come round again. */
+function noise(x: number, seed: number): number {
+  const i = Math.floor(x);
+  return mix(hash(i, seed) / 4294967296, hash(i + 1, seed) / 4294967296, smooth(x - i));
+}
+
+/** A line as the shader takes it: where across the card, half its width and how bright. */
+type Line = [at: number, half: number, bright: number];
+interface Moment {
+  x: number;
+  y: number;
+  /** The brightness of it all. */
+  k: number;
+  /** How far the light has pushed the lines, in card crossings. */
+  push: number;
+  hue: number;
+  broad: Line[];
+  thin: Line[];
+}
+
+const pushOf = (x: number, y: number): number => ((x - 0.5) * 1.5 + (y - 0.5) * 0.9) * 0.22;
+const lineAt = (u: number, half: number, bright: number): Line => [-160 + u * (SPAN + 320), half, bright];
+
+/** The moment on screen: nothing in it repeats. The pointer takes the light over as it takes hold. */
+function onScreen(clock: number, live: Live): Moment {
+  const T = (clock + live.drift) * TEMPO;
+  const x = mix(0.08 + 0.84 * noise(T * 0.3, 11), live.x, live.lift);
+  const y = mix(0.1 + 0.8 * noise(T * 0.23, 29), live.y, live.lift);
+  const push = pushOf(x, y);
+  // three broad lines one way and a thin one the other, each at a pace that keeps changing
+  const set = (count: number, s: number): Line[] =>
+    Array.from({ length: count }, (_, i) => {
+      const seed = 101 + s * 17 + i * 5;
+      const u = (i + 0.6 * (hash(i, seed) / 4294967296)) / count + s * 0.37 + 0.095 * T + 0.25 * (noise(T * 0.23, seed) - 0.5);
+      const travelled = s === 0 ? u + push : -(u + push * 1.35);
+      // past the end of the card, out of sight, it comes back as a different line
+      const own = hash(Math.floor(travelled), seed);
+      const shown = frac(travelled);
+      const breath = 0.15 + 1.3 * noise(T * 0.45, own);
+      return lineAt(shown, (s === 0 ? 105 : 55) * (0.75 + 0.55 * (own / 4294967296)), smooth(Math.min(shown, 1 - shown) / 0.14) * Math.min(1, breath));
+    });
+  return { x, y, k: mix(0.7 + 0.3 * noise(T * 0.35, 47), 1, live.lift), push, hue: noise(T * 0.05, 7) * 2, broad: set(3, 0), thin: set(1, 1) };
+}
+
+/** The lines of the loop: each is born, glides a way and fades out once every 5 s, at its own moment. */
+const LOOPED: [offset: number, start: number, travel: number, wide: number][] = [
+  [0, 0.24, 0.27, 1.1],
+  [0.36, 0.58, 0.22, 0.8],
+  [0.68, 0.81, 0.3, 1.25],
+  [0.52, 0.42, -0.26, 1],
+];
+
+/** The moment of the loop, for video and pictures: the same again every 5 s, with no seam. */
+function looped(clock: number): Moment {
+  const turn = frac(clock / FOIL_V.seconds);
+  const wave = (times: number, shift: number): number => Math.sin(2 * Math.PI * times * turn + shift);
+  const x = 0.5 + 0.3 * wave(1, 0) + 0.1 * wave(2, 1.3);
+  const y = 0.5 + 0.28 * wave(1, 2.1) + 0.1 * wave(3, 0);
+  const push = pushOf(x, y);
+  const lines = LOOPED.map(([offset, start, travel, wide], i) => {
+    const life = frac(turn + offset);
+    const u = start + travel * (life - 0.5) + (i === 3 ? -push * 0.35 : push);
+    const bright = smooth(Math.min(life, 1 - life) / 0.25) * (0.8 + 0.2 * wave(2 + (i % 2), i * 1.9));
+    return lineAt(u, (i === 3 ? 55 : 105) * wide, bright);
+  });
+  return { x, y, k: 0.85 + 0.15 * wave(1, 0.7), push, hue: 1 + 0.15 * wave(1, 0), broad: lines.slice(0, 3), thin: lines.slice(3) };
 }
 
 /** Fine sparkle grain: mostly nothing, a few bright specks. */
@@ -58,11 +142,16 @@ uniform sampler2D uGrain;
 uniform vec2 uSize;
 uniform vec2 uLight;
 uniform float uK;
+uniform float uPush;
+uniform float uHue;
+uniform vec3 uBroad[3];
+uniform vec3 uThin[1];
 out vec4 color;
 
 const vec2 CARD = vec2(1200.0, 1680.0);
-const float PI = 3.14159265;
-const float ANGLE = 42.0 * PI / 180.0;
+const float ANGLE = 42.0 * 3.14159265 / 180.0;
+const float FOIL = ${FOIL.toFixed(3)};
+const float GLARE = ${GLARE.toFixed(3)};
 
 vec3 hues(float u) {
   const vec3 H[7] = vec3[7](
@@ -73,21 +162,18 @@ vec3 hues(float u) {
   return mix(H[i], H[i + 1], x - float(i)) / 255.0;
 }
 
-/* one set of thin lines, \`period\` apart; neighbours take turns lighting up */
-float lines(vec2 p, float period, float halfWidth, float shift, float phase) {
-  float t = dot(p, vec2(sin(ANGLE), cos(ANGLE)));
-  float first = floor(t / period - shift) - 1.0;
-  float sum = 0.0;
-  for (int n = 0; n < 4; n++) {
-    float i = first + float(n);
-    float s = (t - (i + shift) * period) / (2.0 * halfWidth) + 0.5;
-    if (s <= 0.0 || s >= 1.0) continue;
-    float e = 0.5 - abs(s - 0.5);
-    float profile = e < 0.34 ? e / 0.34 * 0.3 : 0.3 + (e - 0.34) / 0.16 * 0.7;
-    float turn = max(0.0, cos(2.0 * PI * (phase + i / 2.0)));
-    sum += profile * (0.07 + 0.93 * turn * turn);
-  }
-  return min(1.0, sum);
+/* one thin line: \`line\` is where it is across the card, half its width and how bright */
+float line(float t, vec3 line) {
+  float s = (t - line.x) / (2.0 * line.y) + 0.5;
+  if (s <= 0.0 || s >= 1.0) return 0.0;
+  float e = 0.5 - abs(s - 0.5);
+  return line.z * (e < 0.34 ? e / 0.34 * 0.3 : 0.3 + (e - 0.34) / 0.16 * 0.7);
+}
+
+/* how much of a point is inside a panel that carries words, its corners rounded by r */
+float panel(vec2 p, vec4 box, float r) {
+  vec2 q = abs(p - box.xy - box.zw * 0.5) - box.zw * 0.5 + r;
+  return clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r), 0.0, 1.0);
 }
 
 vec3 softLight(vec3 b, vec3 s) {
@@ -99,58 +185,59 @@ vec3 dodge(vec3 b, vec3 s) { return vec3(dodge1(b.r, s.r), dodge1(b.g, s.g), dod
 vec3 screen(vec3 b, vec3 s) { return b + s - b * s; }
 vec3 overlay(vec3 b, vec3 s) { return mix(screen(s, 2.0 * b - 1.0), 2.0 * s * b, step(b, vec3(0.5))); }
 
-/* lights bend above 196 and stop near 238; what the card already had as white stays */
-float holdWhite(float c, float was) {
-  float v = c * 255.0;
-  if (v <= 196.0) return c;
-  return max(196.0 + 42.0 * tanh((v - 196.0) / 42.0), min(was * 255.0, v)) / 255.0;
-}
-
 void main() {
   vec2 uv = vec2(gl_FragCoord.x / uSize.x, 1.0 - gl_FragCoord.y / uSize.y);
   vec4 card = texture(uCard, uv);
   vec2 p = uv * CARD;
-  float px = uLight.x, py = uLight.y, k = uK;
+  float px = uLight.x, py = uLight.y;
   float tilt = (px - 0.5) * 1.5 + (py - 0.5) * 0.9;
   float away = length(p - uLight * CARD);
   float near = mix(1.0, 90.0 / 255.0, clamp((away - 100.0) / 1500.0, 0.0, 1.0));
+  /* name bar, type bar and rules box get little of the light */
+  float words = max(max(panel(p, vec4(78, 78, 1044, 108), 30.0), panel(p, vec4(78, 944, 1044, 96), 30.0)), panel(p, vec4(100, 1056, 1000, 486), 6.0));
+  float reach = 1.0 - 0.7 * words;
+  float t = dot(p, vec2(sin(ANGLE), cos(ANGLE)));
   vec3 c = card.rgb;
 
-  vec3 wash = hues(dot(p, vec2(sin(ANGLE), cos(ANGLE))) / 1180.0 - tilt);
-  c = mix(c, softLight(c, wash), 0.34 * k);
+  #define PUT(mode, amount) c = mix(c, mode(c, src), min(1.0, (amount) * uK * level) * reach)
+  float level = FOIL;
+  vec3 src = hues(t / 1180.0 - tilt);
+  PUT(softLight, 0.34);
 
-  float wide = lines(p, 210.0, 105.0, tilt * 1.7, tilt * 0.95);
-  vec3 set = wide * hues(p.y / 760.0 - py * 1.3) * near;
-  c = mix(c, dodge(c, set), 0.85 * k);
-  c = mix(c, screen(c, set), 0.24 * k);
-  set = lines(p, 150.0, 55.0, -tilt * 2.4, -tilt * 1.3 + 0.25) * hues(p.y / 760.0 - (-py * 0.9 + 0.4)) * near;
-  c = mix(c, dodge(c, set), 0.6 * k);
-  c = mix(c, softLight(c, set), 0.5 * k);
+  float broad = 0.0, thin = 0.0;
+  for (int i = 0; i < 3; i++) broad += line(t, uBroad[i]);
+  thin = line(t, uThin[0]);
+  broad = min(1.0, broad);
+  float shift = uPush * 1.6 + uHue;
+  src = broad * hues(p.y / 760.0 - shift) * near;
+  PUT(dodge, 0.85);
+  PUT(screen, 0.24);
+  src = min(1.0, thin) * hues(p.y / 760.0 - (-uPush * 1.2 + 0.4 - uHue)) * near;
+  PUT(dodge, 0.6);
+  PUT(softLight, 0.5);
+  src = broad * texture(uGrain, (p + uLight * 6.0) / (CARD + 6.0)).r * hues(p.y / 760.0 - shift);
+  PUT(dodge, 0.9);
+  PUT(screen, 0.55);
 
-  vec2 slip = vec2(mod(px * 23.0, 8.0), mod(py * 29.0, 8.0));
-  vec3 sparkle = wide * texture(uGrain, (p + slip) / CARD).r * hues(p.y / 760.0 - py * 1.3);
-  c = mix(c, dodge(c, sparkle), 0.9 * k);
-  c = mix(c, screen(c, sparkle), 0.55 * k);
-
+  level = GLARE;
   float d = clamp(away / 1500.0, 0.0, 1.0);
-  vec3 glare = d < 0.42
+  src = d < 0.42
     ? mix(vec3(236, 240, 255), vec3(128), d / 0.42) / 255.0
     : mix(vec3(128), vec3(46, 46, 52), (d - 0.42) / 0.58) / 255.0;
-  c = mix(c, overlay(c, glare), 0.6 * k);
+  PUT(overlay, 0.6);
   float m = clamp(away / 1100.0, 0.0, 1.0);
-  vec3 milk = mix(vec3(255), vec3(210, 220, 255), m) / 255.0;
-  c = mix(c, screen(c, milk), mix(0.5, 0.12, m) * 0.45 * k);
+  src = mix(vec3(255), vec3(210, 220, 255), m) / 255.0;
+  PUT(screen, mix(0.5, 0.12, m) * 0.45);
 
-  c = vec3(holdWhite(c.r, card.r), holdWhite(c.g, card.g), holdWhite(c.b, card.b));
+  /* nothing gets brighter than a soft white, or than the card already was */
+  c = min(c, max(card.rgb, vec3(234.0 / 255.0)));
   color = vec4(c * card.a, card.a);
 }`;
 
 interface Painter {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
-  light: WebGLUniformLocation;
-  k: WebGLUniformLocation;
-  size: WebGLUniformLocation;
+  at: (name: string) => WebGLUniformLocation | null;
 }
 
 let painter: Painter | null = null;
@@ -185,31 +272,34 @@ function build(): Painter | null {
   texture(0, gl.CLAMP_TO_EDGE);
   gl.uniform1i(gl.getUniformLocation(program, 'uCard'), 0);
   gl.uniform1i(gl.getUniformLocation(program, 'uGrain'), 1);
-  return {
-    canvas,
-    gl,
-    light: gl.getUniformLocation(program, 'uLight')!,
-    k: gl.getUniformLocation(program, 'uK')!,
-    size: gl.getUniformLocation(program, 'uSize')!,
+  const places = new Map<string, WebGLUniformLocation | null>();
+  const at = (name: string): WebGLUniformLocation | null => {
+    if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
+    return places.get(name)!;
   };
+  return { canvas, gl, at };
 }
 
-/** Lays the holo over all that `g`'s canvas holds, as it is at moment `clock` of the loop. */
-export function foilV(g: CanvasRenderingContext2D, clock: number): void {
+/** Lays the holo over all that `g`'s canvas holds: at moment `clock` of the loop, or, `live`, as on screen. */
+export function foilV(g: CanvasRenderingContext2D, clock: number, live?: Live): void {
   if (!painter || painter.gl.isContextLost()) painter = build();
   if (!painter) return;
-  const { canvas, gl } = painter;
+  const { canvas, gl, at } = painter;
   const { width, height } = g.canvas;
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
     canvas.height = height;
   }
-  const { px, py, k } = pointer(clock);
+  const m = live ? onScreen(clock, live) : looped(clock);
   gl.viewport(0, 0, width, height);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.canvas);
-  gl.uniform2f(painter.size, width, height);
-  gl.uniform2f(painter.light, px, py);
-  gl.uniform1f(painter.k, k);
+  gl.uniform2f(at('uSize'), width, height);
+  gl.uniform2f(at('uLight'), m.x, m.y);
+  gl.uniform1f(at('uK'), m.k);
+  gl.uniform1f(at('uPush'), m.push);
+  gl.uniform1f(at('uHue'), m.hue);
+  gl.uniform3fv(at('uBroad[0]'), m.broad.flat());
+  gl.uniform3fv(at('uThin[0]'), m.thin.flat());
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);

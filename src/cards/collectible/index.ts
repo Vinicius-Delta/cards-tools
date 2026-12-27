@@ -672,7 +672,7 @@ function spell(c: Ground): void {
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
   lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
   // the V foil lies over the whole card, so it comes last
-  if (isV(d)) foilV(g, fc.clock ?? FOIL_V.still);
+  if (isV(d)) foilV(g, fc.clock ?? FOIL_V.still, fc.live);
 }
 
 // ---- duel -----------------------------------------------------------------------------------------
@@ -771,7 +771,7 @@ export const collectible: CardType<CollectibleData> = {
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best.', showIf: () => false },
     { key: 'foil', label: 'Foil', kind: 'check', hint: 'Spell only, with any layout: a holographic foil, in the style foilStyle names, moving in a 5 second loop.', showIf: () => false },
-    { key: 'foilStyle', label: 'Foil style', kind: 'select', options: ['laminate', 'v'], optionLabels: ['Laminate', 'V'], hint: 'Spell only, with foil on. laminate: the foil stays on the card and a band of light crosses it. v: two sets of thin rainbow lines slide against each other over the whole card, with sparkle and glare.', showIf: () => false },
+    { key: 'foilStyle', label: 'Foil style', kind: 'select', options: ['laminate', 'v'], optionLabels: ['Laminate', 'V'], hint: 'Spell only, with foil on. laminate: the foil stays on the card and a band of light crosses it. v: a few thin rainbow lines glide across the whole card, with sparkle and glare; in the editor the card also leans with the pointer.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
     { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
@@ -854,6 +854,7 @@ export const collectible: CardType<CollectibleData> = {
     nameOutline: '#fff1dc',
   },
   duration: (d) => DURATION[modelOf(d.model)],
+  tilts: (d) => modelOf(d.model) === 'spell' && isV(d),
   loop: (d) => (modelOf(d.model) === 'spell' && d.foil ? (d.foilStyle === 'v' ? FOIL_V : loopAt(tuneOf(d.foilTune))) : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
   motion: (d, t) => motionOf(modelOf(d.model), t),
   // an impact card has no words for its effect on it: the page says it

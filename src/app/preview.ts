@@ -74,6 +74,8 @@ export class Preview {
   private retired: DeckScene | null = null;
   private built = 0; // counts the decks shown, so the UI can tell a new one
   private busy = false; // exporting: the preview loop must not touch the canvas
+  /** The editor's own picture: effects move without repeating, and cards lean with the pointer. */
+  interactive = false;
   private raf = 0;
   private readonly listeners = new Set<() => void>();
   private readonly resizeObs: ResizeObserver | null;
@@ -92,6 +94,7 @@ export class Preview {
     this.resizeObs = stage ? new ResizeObserver(() => this.layout()) : null;
     if (stage) this.resizeObs?.observe(stage);
     this.listenToDivider();
+    this.listenToTilt();
     const loop = (now: number): void => {
       this.tick(now);
       this.raf = requestAnimationFrame(loop);
@@ -234,6 +237,20 @@ export class Preview {
     canvas.addEventListener('pointercancel', release);
   }
 
+  /** A card with a foil that leans: it follows the pointer over it (engine/tilt.ts). */
+  private listenToTilt(): void {
+    const point = (e: PointerEvent): void => {
+      if (!this.interactive || this.busy || !this.deck) return;
+      const r = this.canvas.getBoundingClientRect();
+      this.deck.pointAt({ x: (e.clientX - r.x) / r.width, y: (e.clientY - r.y) / r.height });
+    };
+    const leave = (): void => void this.deck?.pointAt(null);
+    this.canvas.addEventListener('pointermove', point);
+    this.canvas.addEventListener('pointerdown', point);
+    this.canvas.addEventListener('pointerleave', leave);
+    this.canvas.addEventListener('pointercancel', leave);
+  }
+
   /** Lets the dividers move by themselves again. */
   private letGo(): void {
     if (this.deck?.clearSplits()) this.dirty = true;
@@ -358,7 +375,12 @@ export class Preview {
       moved = true;
       this.notify();
     }
+    const dt = (now - this.last) / 1000;
     this.last = now;
+    if (this.deck) {
+      this.deck.live = this.interactive;
+      if (this.interactive && this.deck.stepTilt(dt, this.playing)) this.dirty = true;
+    }
     if (this.deck && (this.dirty || (moved && this.deck.signature(this.t) !== this.shown))) {
       this.renderAt(this.t);
       this.shown = this.deck.signature(this.t);
@@ -381,6 +403,7 @@ export class Preview {
     try {
       this.letGo();
       signal?.throwIfAborted();
+      this.deck.live = false;
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       this.deck.setSize(width, height);
@@ -454,6 +477,7 @@ export class Preview {
     this.busy = true;
     try {
       this.letGo();
+      deck.live = false;
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       deck.setSize(width, height);

@@ -104,6 +104,7 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (!canvasRef.current || !stageRef.current) return;
     const p = new Preview(canvasRef.current, stageRef.current);
+    p.interactive = true;
     setPreview(p);
     return () => {
       p.dispose();
