@@ -97,6 +97,15 @@ export interface StickerSpec<D> {
  * A card type: a code module that draws a card face as a pure function of its local time
  * (0 = content starts revealing, `duration` = fully revealed).
  */
+/** A rectangle of a face with its corner radius. */
+export interface Body {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+}
+
 export interface CardType<D> {
   id: string;
   label: string;
@@ -109,6 +118,11 @@ export interface CardType<D> {
   shape?: { w: number; h: number; radius: number };
   /** That shape's corner radius where it depends on what the card holds. */
   corner?(data: D): number;
+  /**
+   * The solid part of a card whose face is see-through around it, in face pixels: the card's
+   * thickness and its back cover this part alone.
+   */
+  body?(data: D): Body | undefined;
   /**
    * How the card itself moves at local time `t` (negative before its content starts): `turn` 1 is face
    * down, `rx`/`ry` lean it, `dy` lifts it, `s` scales it.
@@ -134,4 +148,5 @@ export interface CardType<D> {
 }
 
 /** A card type's own shape, with the corners this card has. */
-export const shapeOf = <D>(type: CardType<D>, data: D): CardType<D>['shape'] => (type.shape && type.corner ? { ...type.shape, radius: type.corner(data) } : type.shape);
+export const shapeOf = <D>(type: CardType<D>, data: D): (NonNullable<CardType<D>['shape']> & { body?: Body }) | undefined =>
+  type.shape && { ...type.shape, radius: type.corner?.(data) ?? type.shape.radius, body: type.body?.(data) };

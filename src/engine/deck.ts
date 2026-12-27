@@ -39,7 +39,7 @@ const luminance = (hex: string): number => {
 };
 
 /** Draws a face whole in the middle of a canvas, `k` of its height or width at most, corners rounded. */
-export function contain(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, radius: number, k: number, shadow?: string): void {
+export function contain(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, radius: number, k: number, shadow?: string, body?: { x: number; y: number; w: number; h: number; r: number }): void {
   const { width, height } = ctx.canvas;
   const scale = Math.min(width / face.width, height / face.height) * k;
   const [w, h] = [face.width * scale, face.height * scale];
@@ -47,7 +47,9 @@ export function contain(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, 
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius * scale);
+  // a see-through card casts its shadow from its solid part
+  if (body && shadow) ctx.roundRect(x + body.x * scale, y + body.y * scale, body.w * scale, body.h * scale, body.r * scale);
+  else ctx.roundRect(x, y, w, h, radius * scale);
   if (shadow) {
     ctx.shadowColor = shadow;
     ctx.shadowBlur = w * 0.07;
@@ -56,7 +58,7 @@ export function contain(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, 
     ctx.fill();
     ctx.shadowColor = 'transparent';
   }
-  ctx.clip();
+  if (!body) ctx.clip();
   ctx.drawImage(face, x, y, w, h);
   ctx.restore();
 }
@@ -72,7 +74,7 @@ interface Face {
   type: CardType<Record<string, unknown>>;
   data: Record<string, unknown>;
   /** Its own shape, for a card that does not take the frame's. */
-  shape: CardType<unknown>['shape'];
+  shape: ReturnType<typeof shapeOf>;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   tex: THREE.CanvasTexture;
@@ -246,13 +248,24 @@ export class DeckScene {
         sticker = { texture: tex, rect, faceW: size.w, faceH: size.h };
       }
       const world = this.worldOf(i);
+      // a see-through card's solid part, from the card's middle, in world units
+      const solid = face.shape?.body;
+      const k = solid ? world.w / face.shape!.w : 0;
+      const body = solid && {
+        x: (solid.x + solid.w / 2 - face.shape!.w / 2) * k,
+        y: (face.shape!.h / 2 - solid.y - solid.h / 2) * k,
+        w: solid.w * k,
+        h: solid.h * k,
+        radius: solid.r * k,
+      };
       const card = createCard({
         width: world.w,
         height: world.h,
         radius: world.radius,
         depth: 0.07,
         front: face.tex,
-        back: backOf(face.shape),
+        back: backOf(solid ? { w: solid.w, h: solid.h, radius: solid.r } : face.shape),
+        body,
         sticker,
       });
       this.scene.add(card.group);
@@ -663,7 +676,7 @@ export class DeckScene {
     ctx.fillStyle = this.spec.background && /^#[0-9a-f]{6}$/i.test(this.spec.background) ? this.spec.background : DEFAULT_BG;
     ctx.fillRect(0, 0, width, height);
     if (wall) ctx.drawImage(wall, 0, 0, width, height);
-    contain(ctx, this.drawStill(i), this.faces[i].shape!.radius, 0.9, 'rgba(30,22,14,0.34)');
+    contain(ctx, this.drawStill(i), this.faces[i].shape!.radius, 0.9, 'rgba(30,22,14,0.34)', this.faces[i].shape!.body);
     return canvas;
   }
 

@@ -1,6 +1,6 @@
 /**
- * The collectible card: one card that replaces the whole layout, in three kinds (creature, spell,
- * duel), each laid out as the cards of its genre are. Upright, 5:7, in every format. The frames,
+ * The collectible card: one card that replaces the whole layout, in four kinds (creature, spell,
+ * duel, impact), each laid out as the cards of its genre are. Upright, 5:7, in every format. The frames,
  * marks and words are original.
  */
 import { clamp01, easeOutCubic } from '../../engine/ease';
@@ -14,6 +14,7 @@ import { artFrame, cast, contour, field, holo, kept, prism, recess } from './fin
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { FOIL, foilBand, foilStill, glints, gloss, type FoilArea, type FoilPart } from './foil';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
+import { drawImpact, IMPACT_BODY, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
 /** The face in pixels, and the corner radius: a printed card's 5:7. */
@@ -63,6 +64,14 @@ export interface CollectibleData {
   atk: number;
   def: number;
   code: string;
+  // impact
+  power: number;
+  rarity: string;
+  nameFont: string;
+  nameLook: string;
+  nameColor1: string;
+  nameColor2: string;
+  nameOutline: string;
 }
 
 // ---- motion ---------------------------------------------------------------------------------------
@@ -72,7 +81,7 @@ const SWAY = 2.5;
 const FLIP_AT = 0.5;
 const FLIP = 0.6;
 const SPELL_BOB = 1.7;
-const DURATION: Record<Model, number> = { creature: SWAY_AT + SWAY, spell: 2 * SPELL_BOB, duel: 2.4 };
+const DURATION: Record<Model, number> = { creature: SWAY_AT + SWAY, spell: 2 * SPELL_BOB, duel: 2.4, impact: IMPACT_SECONDS };
 
 /** How far into its one sway the creature card is, as an angle; 0 before and after. */
 const sway = (t: number): number => (t <= SWAY_AT || t >= SWAY_AT + SWAY ? 0 : (2 * Math.PI * (t - SWAY_AT)) / SWAY);
@@ -84,6 +93,7 @@ export function motionOf(model: Model, t: number): { turn: number; rx: number; r
     return { ...still, ry: Math.sin(a) * 0.24, rx: -Math.sin(2 * a) * 0.07 };
   }
   if (model === 'spell') return t <= 0 || t >= DURATION.spell ? still : { ...still, dy: Math.sin((2 * Math.PI * t) / SPELL_BOB) * 0.06 };
+  if (model === 'impact') return impactMotion(t);
   // the duel card arrives face down and turns over
   const k = easeOutCubic(clamp01((t - FLIP_AT) / FLIP));
   return { ...still, turn: 1 - k, s: 1 + 0.05 * Math.sin(Math.PI * k) };
@@ -707,11 +717,13 @@ function duel(c: Ground): void {
   setMark(g, 1098, 1614, 22, 'duel');
 }
 
-const DRAW: Record<Model, (c: Ground) => void> = { creature, spell, duel };
+const impact = ({ g, fc, d, prep, cut, t }: Ground): void => drawImpact({ g, fc, d, art: prep, figure: cut, t });
+
+const DRAW: Record<Model, (c: Ground) => void> = { creature, spell, duel, impact };
 
 // ---- the card type --------------------------------------------------------------------------------
 const of = (model: Model) => (d: Record<string, unknown>): boolean => modelOf(d.model) === model;
-const [isCreature, isSpell, isDuel] = [of('creature'), of('spell'), of('duel')];
+const [isCreature, isSpell, isDuel, isImpact] = [of('creature'), of('spell'), of('duel'), of('impact')];
 const typeSelect = (key: string, label: string, showIf: Field['showIf']): Field => ({ key, label, kind: 'select', options: TYPES.map((x) => x.id), optionLabels: TYPES.map((x) => x.label), showIf });
 
 /** One attack: its name, what it does, and the cost in marks. Without a name it leaves the card. */
@@ -735,18 +747,20 @@ export const collectible: CardType<CollectibleData> = {
   label: 'Collectible',
   shape: COLLECTIBLE_SIZE,
   corner: (d) => (modelOf(d.model) === 'duel' ? DUEL_RADIUS : COLLECTIBLE_SIZE.radius),
+  body: (d) => (modelOf(d.model) === 'impact' ? IMPACT_BODY : undefined),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Only spell can be picked for now; it reads cost, typeLine, rules and quote. Its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. Cards already made as creature or duel keep their kind and their fields.', showIf: () => false },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell or impact; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best.', showIf: () => false },
     { key: 'foil', label: 'Foil', kind: 'check', hint: 'Spell only, with any layout: a holographic laminate stays on the card, and a band of light crosses it every 5 seconds.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
-    { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: isCreature, hint: 'Optional: the subject alone, a transparent PNG the same size as the art. It steps over the frame.' },
+    { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
-    { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card' },
+    { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card', showIf: (d) => !isImpact(d) },
+    { key: 'rarity', label: 'Rarity', kind: 'select', options: RARITIES.map((r) => r.id), optionLabels: RARITIES.map((r) => r.label), showIf: isImpact, hint: 'Each keeps what the one before gained: the figure leaves the frame, depth, moving art, a shining name, a running border and, at the top, a cosmic frame over foil.' },
     // a spell's border is solid black: there is nothing to choose
-    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !isSpell(d) && !(isCreature(d) && d.finish === 'foil') },
+    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !isSpell(d) && !isImpact(d) && !(isCreature(d) && d.finish === 'foil') },
     { key: 'finish', label: 'Finish', kind: 'select', options: ['standard', 'foil'], optionLabels: ['Standard', 'Foil'], showIf: isCreature },
 
     { ...typeSelect('type', 'Type', (d) => isCreature(d) && !TYPES.some((x) => x.id === d.color)) },
@@ -757,9 +771,10 @@ export const collectible: CardType<CollectibleData> = {
     attackFields('attack2', 'Second attack'),
     { key: 'flavor', label: 'Flavor note', kind: 'multiline', showIf: isCreature },
 
-    { key: 'cost', label: 'Cost', kind: 'number', min: 0, max: 99, showIf: isSpell },
+    { key: 'cost', label: 'Cost', kind: 'number', min: 0, max: 99, showIf: (d) => isSpell(d) || isImpact(d) },
+    { key: 'power', label: 'Power', kind: 'number', min: 0, max: 99, showIf: isImpact },
     { key: 'typeLine', label: 'Type line', kind: 'text', showIf: isSpell },
-    { key: 'rules', label: 'Effect', kind: 'multiline', showIf: isSpell },
+    { key: 'rules', label: 'Effect', kind: 'multiline', showIf: (d) => isSpell(d) || isImpact(d) },
     { key: 'quote', label: 'Quote', kind: 'multiline', showIf: isSpell },
 
     { key: 'attribute', label: 'Attribute', kind: 'select', options: ATTRIBUTE_IDS, optionLabels: ['Light', 'Dark', 'Earth', 'Water', 'Fire', 'Wind'], showIf: isDuel },
@@ -770,7 +785,13 @@ export const collectible: CardType<CollectibleData> = {
     { key: 'def', label: 'Defense', kind: 'number', min: 0, max: 9999, showIf: isDuel },
     { key: 'code', label: 'Set code', kind: 'text', showIf: isDuel },
 
-    { key: 'artist', label: 'Illustrator', kind: 'text' },
+    { key: 'nameFont', label: 'Name font', kind: 'select', options: NAME_FONTS, showIf: isImpact },
+    { key: 'nameLook', label: 'Name colors', kind: 'select', options: ['rarity', 'custom'], optionLabels: ['Rarity', 'Custom'], segmented: true, showIf: isImpact },
+    { key: 'nameColor1', label: 'First line', kind: 'color', showIf: (d) => isImpact(d) && d.nameLook === 'custom' },
+    { key: 'nameColor2', label: 'Second line', kind: 'color', showIf: (d) => isImpact(d) && d.nameLook === 'custom' },
+    { key: 'nameOutline', label: 'Outline', kind: 'color', showIf: (d) => isImpact(d) && d.nameLook === 'custom' },
+
+    { key: 'artist', label: 'Illustrator', kind: 'text', showIf: (d) => !isImpact(d) },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
@@ -805,14 +826,22 @@ export const collectible: CardType<CollectibleData> = {
     atk: 2400,
     def: 1800,
     code: 'CD1-EN003',
+    power: 7,
+    rarity: '5',
+    nameFont: 'Erica One',
+    nameLook: 'rarity',
+    nameColor1: '#ffc94a',
+    nameColor2: '#f2603c',
+    nameOutline: '#fff1dc',
   },
   duration: (d) => DURATION[modelOf(d.model)],
-  loop: (d) => (modelOf(d.model) === 'spell' && d.foil ? FOIL : null),
+  loop: (d) => (modelOf(d.model) === 'spell' && d.foil ? FOIL : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
   motion: (d, t) => motionOf(modelOf(d.model), t),
-  caption: (d) => ({ kicker: d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || d.name }),
+  // an impact card has no words for its effect on it: the page says it
+  caption: (d) => ({ kicker: d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || (modelOf(d.model) === 'impact' && d.rules) || d.name }),
   async prepare(d): Promise<[Picture | null, Picture | null]> {
     const load = async (url: string): Promise<Picture | null> => (url ? loadPicture(url).catch(() => null) : null);
-    return Promise.all([load(d.image), modelOf(d.model) === 'creature' ? load(d.cutout) : null]);
+    return Promise.all([load(d.image), ['creature', 'impact'].includes(modelOf(d.model)) ? load(d.cutout) : null]);
   },
   draw(fc, d, prep, t) {
     const model = modelOf(d.model);

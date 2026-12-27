@@ -3,6 +3,7 @@ import { App } from '../app/App';
 import { runHeadless } from '../app/headless';
 import '../app/app.css';
 // Fonts drawn into the video, bundled with the app.
+import './fonts/erica-one.css';
 import '@fontsource/figtree/latin-400.css';
 import '@fontsource/figtree/latin-500.css';
 import '@fontsource/figtree/latin-600.css';

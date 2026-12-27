@@ -11,6 +11,11 @@ export interface CardOptions {
   front: THREE.Texture;
   /** Texture for the back face (sRGB). */
   back: THREE.Texture;
+  /**
+   * The solid part of a card whose front is see-through around it: its middle, from the card's, and
+   * its size, in world units. The core and the back cover this part alone.
+   */
+  body?: { x: number; y: number; w: number; h: number; radius: number };
   /** Optional peeling sticker laid on the front face. `rect` is in face pixels (top-left origin). */
   sticker?: { texture: THREE.Texture; rect: { x: number; y: number; w: number; h: number }; faceW: number; faceH: number };
 }
@@ -57,8 +62,9 @@ export function createCard(opts: CardOptions): Card {
   const { width: w, height: h, radius: r, depth: d } = opts;
   const bevel = 0.012;
   const group = new THREE.Group();
+  const body = opts.body ?? { x: 0, y: 0, w, h, radius: r };
 
-  const coreGeo = new THREE.ExtrudeGeometry(roundedRect(w - bevel * 2, h - bevel * 2, r), {
+  const coreGeo = new THREE.ExtrudeGeometry(roundedRect(body.w - bevel * 2, body.h - bevel * 2, body.radius), {
     depth: d,
     bevelEnabled: true,
     bevelThickness: bevel,
@@ -66,7 +72,7 @@ export function createCard(opts: CardOptions): Card {
     bevelSegments: 3,
     curveSegments: 24,
   });
-  coreGeo.translate(0, 0, -d / 2);
+  coreGeo.translate(body.x, body.y, -d / 2);
   const core = new THREE.Mesh(
     coreGeo,
     new THREE.MeshStandardMaterial({ color: 0x1b1c24, roughness: 0.55, metalness: 0.1 }),
@@ -78,13 +84,15 @@ export function createCard(opts: CardOptions): Card {
 
   const front = new THREE.Mesh(
     faceGeometry(w, h, r),
-    new THREE.MeshBasicMaterial({ map: opts.front }),
+    // (what is see-through must not hide what is behind it)
+    new THREE.MeshBasicMaterial({ map: opts.front, ...(opts.body ? { transparent: true, depthWrite: false } : {}) }),
   );
   front.position.z = zFace;
   group.add(front);
 
-  const backGeo = faceGeometry(w, h, r);
+  const backGeo = faceGeometry(body.w, body.h, body.radius);
   backGeo.rotateY(Math.PI); // UVs were computed pre-rotation so the overlay reads correctly from behind
+  backGeo.translate(body.x, body.y, 0);
   const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ map: opts.back }));
   back.position.z = -zFace;
   group.add(back);
