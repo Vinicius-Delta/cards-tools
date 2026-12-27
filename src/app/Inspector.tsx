@@ -198,7 +198,18 @@ export function CardContent({
                   <input type="checkbox" aria-label="Foil" data-field="foil" checked={data.foil === true} onChange={(e) => set('foil', e.target.checked)} />
                 </label>
               </div>
-              {data.foil === true ? <FoilTune key={card.id} value={data.foilTune} onChange={(v, key) => set('foilTune', v, key)} /> : null}
+              {data.foil === true ? (
+                <>
+                  <label className="row">
+                    <span>Foil style</span>
+                    <select data-field="foilStyle" value={data.foilStyle === 'v' ? 'v' : 'laminate'} onChange={(e) => set('foilStyle', e.target.value)}>
+                      <option value="laminate">Laminate</option>
+                      <option value="v">V</option>
+                    </select>
+                  </label>
+                  {data.foilStyle !== 'v' ? <FoilTune key={card.id} value={data.foilTune} onChange={(v, key) => set('foilTune', v, key)} /> : null}
+                </>
+              ) : null}
             </>
           ) : null}
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
