@@ -191,12 +191,18 @@ export function App(): React.JSX.Element {
     preview?.setFormat(project.format);
   }, [preview, project.format]);
 
+  /** While a picked part comes in: until then the video still shows the one before it. */
+  const arriving = useRef<{ from: number; until: number } | null>(null);
+
   // While the video plays, the list and the Content panel follow the card on screen; pausing leaves
   // the selection where playback stopped.
   useEffect(() => {
     if (!preview) return;
     return preview.subscribe(() => {
       if (!preview.isPlaying || preview.isReplaying) return;
+      const coming = arriving.current;
+      if (coming && preview.time >= coming.from && preview.time < coming.until) return;
+      arriving.current = null;
       const next = onScreen(preview, projectRef.current);
       if (!next) return;
       setStill(false);
@@ -397,8 +403,30 @@ export function App(): React.JSX.Element {
   /** The user took over the timeline: stop pinning the preview to the picked item. */
   const release = useCallback((): void => {
     focusCard.current = null;
+    arriving.current = null;
     setStill(false);
   }, []);
+
+  /**
+   * Play and pause. A part picked in the list is shown still, with all its content in: playing it
+   * starts where it comes in, not from that still, where it would be about to leave.
+   */
+  const togglePlay = useCallback((): void => {
+    if (!preview) return;
+    const id = preview.isPlaying ? null : focusCard.current;
+    const parts = id ? preview.parts : null;
+    const shown = shownCards(projectRef.current);
+    const i = id === OPENING ? 0 : shown.findIndex((c) => c.id === id);
+    const part = !parts ? null : id === CLOSING ? parts.closing : id === OPENING ? (parts.opening ?? parts.cards[0]) : parts.cards[i];
+    release();
+    if (!part) return preview.toggle();
+    if (id !== OPENING) {
+      // picked as soon as it is most of the way in, as `onScreen` counts it
+      const until = id === CLOSING ? preview.cardTimes(shown.length - 1)?.holdEnd : preview.cardTimes(i)?.landing;
+      if (until !== undefined) arriving.current = { from: part.start, until: until + (id === CLOSING ? 0.45 : -0.45) };
+    }
+    preview.play(part.start);
+  }, [preview, release]);
 
   /** Whether the project on screen may be replaced: one already saved is saved first, not asked about. */
   const leave = async (): Promise<boolean> => !dirty || (dir ? saveProject(false, true) : window.confirm('Discard unsaved changes?'));
@@ -758,8 +786,7 @@ export function App(): React.JSX.Element {
       setGrid(false);
     } else if (!typing && !onButton && !mod && e.key === ' ' && !ownView) {
       e.preventDefault();
-      release();
-      preview?.toggle();
+      togglePlay();
     }
   };
   useEffect(() => {
@@ -887,6 +914,7 @@ export function App(): React.JSX.Element {
               preview={preview}
               selectedIndex={videoCards.findIndex((c) => c.id === selectedCard?.id)}
               onUserSeek={release}
+              onToggle={togglePlay}
               grid={gridOn}
               onGrid={onExportScreen ? undefined : () => setGrid((g) => !g)}
             />
@@ -1058,12 +1086,14 @@ function Transport({
   preview,
   selectedIndex,
   onUserSeek,
+  onToggle,
   grid,
   onGrid,
 }: {
   preview: Preview;
   selectedIndex: number;
   onUserSeek: () => void;
+  onToggle: () => void;
   grid: boolean;
   /** Absent where there is no grid to show. */
   onGrid?: () => void;
@@ -1075,10 +1105,7 @@ function Transport({
     <div className="transport">
       <button
         className="icon"
-        onClick={() => {
-          onUserSeek();
-          preview.toggle();
-        }}
+        onClick={onToggle}
         title={preview.isPlaying ? 'Pause (Space)' : 'Play (Space)'}
         aria-label={preview.isPlaying ? 'Pause' : 'Play'}
       >
