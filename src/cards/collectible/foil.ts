@@ -1,10 +1,11 @@
 /**
- * The spell card's holographic foil. A faint rainbow and fine etched rays stay still; one band of
- * light crosses the card in a loop, then the card rests. Glints light up only under the band.
+ * The spell card's holographic foil. A laminate stays on the card: an iridescent film, metal flakes,
+ * fine etched rays and a gloss. Over it one band of light crosses the card in a loop, then the card
+ * rests. Glints light up only under the band.
  *
  * It must not slow the card's float down: how strong it is on each part of the card is painted once
  * as a mask, what holds still is baked into the card's kept layers, and the moving band alone is
- * drawn on every frame, at half the size.
+ * drawn on every frame, at half the size, with the gloss.
  */
 import { rng } from '../kit';
 import { kept } from './finish';
@@ -15,8 +16,8 @@ export type FoilArea = { x: number; y: number; w: number; h: number; r?: number 
 /** A part of the card and how strong the foil is on it; `fade` thins it out downwards instead. */
 export type FoilPart = FoilArea & ({ k: number } | { fade: [from: number, to: number, by: number] });
 
-/** The loop: the band is on the card between `from` and `to`; `still` is the moment a picture shows. */
-export const FOIL = { seconds: 5, from: 0.2, to: 3.6, still: 1.8 };
+/** The loop: the band is on the card between `from` and `to`; a picture shows it `still`, at rest. */
+export const FOIL = { seconds: 5, from: 0.2, to: 3.6, still: 4.5 };
 
 const W = 1200;
 const H = 1680;
@@ -116,6 +117,81 @@ export function foilStill(g: Ctx, name: string, parts: FoilPart[], areas: FoilAr
   g.drawImage(stillOf(name, parts, 'tint'), 0, 0);
   g.globalCompositeOperation = 'screen';
   g.drawImage(stillOf(name, parts, 'rays'), 0, 0);
+  // the laminate's film, on in two ways so that it shows on dark parts and light ones, and its flakes
+  g.globalCompositeOperation = 'overlay';
+  g.globalAlpha = 0.72;
+  g.drawImage(filmOf(name, parts), 0, 0);
+  g.globalCompositeOperation = 'screen';
+  g.globalAlpha = 0.12;
+  g.drawImage(filmOf(name, parts), 0, 0);
+  g.globalAlpha = 1;
+  g.drawImage(flakesOf(name, parts), 0, 0);
+  g.restore();
+}
+
+/** The laminate's iridescent film: many narrow bands of color along the way the light travels. */
+function filmOf(name: string, parts: FoilPart[]): HTMLCanvasElement {
+  return kept(`foil film ${name}`, W, H, (q) => {
+    const gr = along(q, 0, 1900);
+    for (let i = 0; i <= 24; i++) gr.addColorStop(i / 24, tint(RAINBOW[i % RAINBOW.length], i % 7 === 3 ? 0.35 : 0.95));
+    q.fillStyle = gr;
+    q.fillRect(0, 0, W, H);
+    q.globalCompositeOperation = 'destination-in';
+    q.drawImage(maskOf(name, parts), 0, 0, W, H);
+  });
+}
+
+/** Small diamonds of metal under the film, a few of them larger. */
+function flakesOf(name: string, parts: FoilPart[]): HTMLCanvasElement {
+  return kept(`foil flakes ${name}`, W, H, (q) => {
+    const r = rng(23);
+    for (let i = 0; i < 3800; i++) {
+      const x = r() * W;
+      const y = r() * H;
+      const big = r() < 0.035;
+      const s = big ? 5 + r() * 6 : 1.4 + r() * 2;
+      q.fillStyle = tint(r() < 0.35 ? '#ffffff' : RAINBOW[Math.floor(r() * RAINBOW.length)], big ? 0.85 : 0.4 + r() * 0.35);
+      q.beginPath();
+      q.moveTo(x, y - s);
+      q.lineTo(x + s * 0.55, y);
+      q.lineTo(x, y + s);
+      q.lineTo(x - s * 0.55, y);
+      q.closePath();
+      q.fill();
+    }
+    q.globalCompositeOperation = 'destination-in';
+    q.drawImage(maskOf(name, parts), 0, 0, W, H);
+  });
+}
+
+/** The gloss of the laminate over the whole card, black border included: it holds still. */
+export function gloss(g: Ctx): void {
+  const layer = kept('foil gloss', W, H, (q) => {
+    const stripe = (s: number, half: number, a: number): void => {
+      const gr = along(q, s - half, s + half);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.5, `rgba(255,255,255,${a})`);
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      q.fillStyle = gr;
+      q.fill(strip(s, half));
+    };
+    stripe(520, 300, 0.17);
+    stripe(760, 60, 0.13);
+    stripe(1780, 200, 0.11);
+    // a thread of light along the card's edge
+    const rim = q.createLinearGradient(0, 0, W, H);
+    rim.addColorStop(0, 'rgba(255,255,255,0.6)');
+    rim.addColorStop(0.35, 'rgba(200,190,255,0.18)');
+    rim.addColorStop(0.65, 'rgba(160,240,230,0.18)');
+    rim.addColorStop(1, 'rgba(255,255,255,0.45)');
+    q.strokeStyle = rim;
+    q.lineWidth = 6;
+    rounded(q, 6, 6, W - 12, H - 12, 58);
+    q.stroke();
+  });
+  g.save();
+  g.globalCompositeOperation = 'screen';
+  g.drawImage(layer, 0, 0);
   g.restore();
 }
 
@@ -161,6 +237,8 @@ export function foilBand(g: Ctx, name: string, parts: FoilPart[], tau: number): 
   g.save();
   g.clip(strip(s, HALF));
   g.globalCompositeOperation = 'screen';
+  // over the laminate the passing light is softer, so the art does not wash out
+  g.globalAlpha = 0.6;
   g.drawImage(canvas, 0, 0, W, H);
   g.restore();
 }

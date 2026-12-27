@@ -177,6 +177,8 @@ export interface TimelineCard {
   caption: Caption;
   /** Seconds of the card's video, which takes the whole screen once the card has landed. */
   video?: number;
+  /** It rests in the middle of a wide frame: too narrow to be set to one side. */
+  middle?: boolean;
 }
 
 export interface TimelineSpec {

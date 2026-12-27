@@ -12,7 +12,7 @@ import type { CardType, Field, FaceContext } from '../types';
 import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf, LAYOUTS, mix, modelOf, MODELS, TEMPLATES, TYPES, type Layout, type Model } from './colors';
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
-import { FOIL, foilBand, foilStill, glints, type FoilArea, type FoilPart } from './foil';
+import { FOIL, foilBand, foilStill, glints, gloss, type FoilArea, type FoilPart } from './foil';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
@@ -595,11 +595,12 @@ function spell(c: Ground): void {
     }
   }
 
-  // the foil's band, under the words; a picture of the card, with no clock, shows it half way
+  // the foil's band and gloss, under the words; a picture of the card, with no clock, shows it at rest
   if (d.foil) {
     const tau = (fc.clock ?? FOIL.still) % FOIL.seconds;
     foilBand(g, layout, SPELL_FOIL[layout], tau);
     glints(g, bleed ? { ...A, h: 1000 } : A, tau);
+    gloss(g);
   }
 
   title(g, d.name, 112, 158, 76, 820, alegreya, bleed ? PALE : INK);
@@ -739,7 +740,7 @@ export const collectible: CardType<CollectibleData> = {
     { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Only spell can be picked for now; it reads cost, typeLine, rules and quote. Its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. Cards already made as creature or duel keep their kind and their fields.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best.', showIf: () => false },
-    { key: 'foil', label: 'Foil', kind: 'check', hint: 'Spell only, with any layout: a band of light crosses the card every 5 seconds.', showIf: () => false },
+    { key: 'foil', label: 'Foil', kind: 'check', hint: 'Spell only, with any layout: a holographic laminate stays on the card, and a band of light crosses it every 5 seconds.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
     { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: isCreature, hint: 'Optional: the subject alone, a transparent PNG the same size as the art. It steps over the frame.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },

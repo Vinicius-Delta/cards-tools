@@ -4,7 +4,7 @@ import { collectible } from './collectible';
 import { composeType } from './compose';
 import { cover } from './cover';
 import { fullImage } from './full-image';
-import type { CardType, Field } from './types';
+import { shapeOf, type CardType, type Field } from './types';
 
 /** The templates: a name, the blocks it starts with and the example text it starts with. */
 const TEMPLATES: { id: string; label: string; blocks: BlockKind[]; defaults: Record<string, unknown> }[] = [
@@ -102,11 +102,16 @@ export function resolveTimelineSpec(spec: DeckSpec): TimelineSpec {
     intro: spec.intro,
     outro: spec.outro,
     loop: spec.loop,
-    cards: spec.cards.map((c) => ({
-      transition: c.transition,
-      hold: c.hold,
-      duration: cardDuration(c),
-      caption: cardCaption(c),
-    })),
+    cards: spec.cards.map((c) => {
+      // a card with a shape of its own that is taller than wide takes the middle of a wide video
+      const shape = spec.format === '16:9' ? shapeOf(rendererFor(c), resolveData(c)) : undefined;
+      return {
+        transition: c.transition,
+        hold: c.hold,
+        duration: cardDuration(c),
+        caption: cardCaption(c),
+        middle: !!shape && shape.w < shape.h,
+      };
+    }),
   };
 }

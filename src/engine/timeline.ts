@@ -238,6 +238,8 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const parkX = Math.max(HEAD_X + turnClear, L.visW / 2 + (W / 2) * NEIGHBOR_SCALE + 0.5);
 
   const center: Pose = { x: stageX, y: stageY, z: 0, rx: 0, ry: 0, rz: 0, s: 1 };
+  /** Where card j rests: to the side of the words, or in the middle when it is too narrow for that. */
+  const restOf = (j: number): Pose => (spec.cards[j].middle ? { ...center, x: 0 } : center);
   const headRy = (j: number): number => (spec.cards[j].transition === 'flip' ? Math.PI - 0.35 : -0.35);
   const headPose = (j: number): Pose => ({ x: HEAD_X, y: stageY, z: -0.25, rx: 0, ry: headRy(j), rz: -0.05, s: NEIGHBOR_SCALE });
   /** k = 0 is the card that becomes the head next. Backs showing, flat, never turns while parked. */
@@ -309,16 +311,16 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   for (let m = 0; m < N; m++) slotOf[(t0Top + m) % N] = m;
   // Without the opening, the first card is already in place and the rest wait in the park.
   // With no stack no card is in sight: the first waits under the frame, the rest in the park.
-  const under: Pose = { ...center, y: -L.visH / 2 - L.cardH * 0.62, ry: Math.PI, z: 0.4 };
+  const under: Pose = { ...restOf(0), y: -L.visH / 2 - L.cardH * 0.62, ry: Math.PI, z: 0.4 };
   const before = (j: number): Pose => (stacked ? slotPose(slotOf[j]) : j === 0 ? under : parkPose(j - 1));
-  for (let j = 0; j < N; j++) tracks.push(new Track(opening ? before(j) : j === 0 ? center : parkPose(j - 1)));
+  for (let j = 0; j < N; j++) tracks.push(new Track(opening ? before(j) : j === 0 ? restOf(0) : parkPose(j - 1)));
   /** Where each card is on the first frame: where a loop brings it back to. */
   const initial = tracks.map((tr) => tr.end);
 
   /** Motions that bring the card in from off screen, instead of from the slot beside the stage. */
-  const entryOf = (kind: TransitionKind): Pose | null => {
+  const entryOf = (kind: TransitionKind, j: number): Pose | null => {
     if (kind === 'deal') return { ...center, x: stageX + W * 1.35, y: stageY - L.visH * 0.7 - L.cardH * 0.5, z: 0.7, rz: -1.0, s: 0.8 };
-    if (kind === 'rise') return { ...center, y: stageY - L.visH / 2 - L.cardH, z: 0.4 };
+    if (kind === 'rise') return { ...restOf(j), y: stageY - L.visH / 2 - L.cardH, z: 0.4 };
     return null;
   };
 
@@ -367,10 +369,10 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     const t1 = t0 + dur;
     arrive.push(dur);
     for (let j = 0; !still && j < N; j++) {
-      const entry = j === c && c > 0 ? entryOf(kind) : null;
+      const entry = j === c && c > 0 ? entryOf(kind, c) : null;
       if (entry) {
         tracks[j].jump(t0, entry);
-        tracks[j].move(t0, t1, center, { ease: easeOutCubic });
+        tracks[j].move(t0, t1, restOf(j), { ease: easeOutCubic });
       } else if (j === c) {
         // The arriving card: lifted clear of everything. The very first card turns late, after the
         // rest of the deck has slid away from under it.
@@ -378,7 +380,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
           kind === 'flip'
             ? { lift: 1.2, tilt: -0.1, ...(c === 0 ? { ryEase: (p: number) => easeInOutCubic(clamp01((p - 0.35) / 0.65)) } : {}) }
             : { lift: 0.9 };
-        tracks[j].move(t0, t1, center, opt);
+        tracks[j].move(t0, t1, restOf(j), opt);
       } else if (j === c - 1) {
         tracks[j].move(t0, t1, pilePose(0));
       } else if (j < c - 1) {
@@ -389,7 +391,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
       }
     }
     // While card c holds, the next card slides in from the park and turns to its resting face.
-    if (c + 1 < N && !entryOf(spec.cards[c + 1].transition)) {
+    if (c + 1 < N && !entryOf(spec.cards[c + 1].transition, c + 1)) {
       const n = c + 1;
       const head = headPose(n);
       tracks[n].move(t1 + 0.05, t1 + 0.5, { ...head, ry: Math.PI }, { ease: easeOutCubic });
@@ -457,20 +459,20 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     const outX = -(L.visW / 2 + W / 2 + 0.6) * 1.2;
     const landed = landing[N - 1];
     const kind = spec.cards[0].transition;
-    const entry = entryOf(kind);
+    const entry = entryOf(kind, 0);
     const out = (m: number): Pose => ({ ...pilePose(m), x: outX - m * W * 0.05 });
     tracks[0].move(landed, landed + 0.3, out(N - 2));
     tracks[0].jump(landed + 0.3, parkPose(0));
     reset[0] = landed + 0.3;
     if (entry) {
       tracks[0].jump(played, entry);
-      tracks[0].move(played, duration, center, { ease: easeOutCubic });
+      tracks[0].move(played, duration, restOf(0), { ease: easeOutCubic });
     } else {
       const head = headPose(0);
       const swing = kind === 'swipe' ? Math.max(0, (W * NEIGHBOR_SCALE) / 2 - 1.7) : 0;
       tracks[0].move(landed + 0.3, landed + 0.75, { ...head, ry: Math.PI }, { ease: easeOutCubic });
       tracks[0].move(landed + 0.75, landed + 1.2, head, { lift: swing });
-      tracks[0].move(played, duration, center, kind === 'flip' ? { lift: 1.2, tilt: -0.1 } : { lift: 0.9 });
+      tracks[0].move(played, duration, restOf(0), kind === 'flip' ? { lift: 1.2, tilt: -0.1 } : { lift: 0.9 });
     }
     for (let j = 1; j < N; j++) {
       tracks[j].move(played, duration - 0.01, out(N - 1 - j));
