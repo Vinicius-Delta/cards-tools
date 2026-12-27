@@ -580,38 +580,11 @@ function spell(c: Ground): void {
     });
     g.drawImage(shiny, A.x, A.y, A.w, A.h, A.x, A.y, A.w, A.h);
   }
-  // the mist opens on the picture
-  const mist = 1 - easeOutCubic(win(t, 0.2, 0.9));
-  if (mist > 0) {
-    const [mx, my] = [A.x + A.w / 2, A.y + A.h / 2];
-    const veil = g.createRadialGradient(mx, my, 0, mx, my, Math.hypot(A.w, A.h) * 0.535);
-    const inner = 1 - mist;
-    veil.addColorStop(Math.min(0.9, inner * 0.9), alpha(mix(base, '#ffffff', 0.4), inner > 0 ? 0 : mist));
-    veil.addColorStop(1, alpha(mix(base, '#ffffff', 0.4), mist));
-    g.fillStyle = veil;
-    g.fillRect(A.x, A.y, A.w, A.h);
-  }
   if (layout === 'regular') {
     g.strokeStyle = '#141116';
     g.lineWidth = 8;
     g.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
     bevel(g, A.x - 12, A.y - 12, A.w + 24, A.h + 24, 2, 5);
-    // then its edges light
-    const glow = Math.sin(Math.PI * win(t, 0.8, 1));
-    if (glow > 0) {
-      // blurred once, then only faded
-      const edgeLight = kept('spell glow', W, H, (q) => {
-        q.shadowColor = '#fff6d8';
-        q.shadowBlur = 40;
-        q.strokeStyle = '#fff6d8';
-        q.lineWidth = 10;
-        q.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
-      });
-      g.save();
-      g.globalAlpha = glow;
-      g.drawImage(edgeLight, 0, 0);
-      g.restore();
-    }
   } else {
     if (wide) g.drawImage(kept(`spell top ${base} ${border} ${d.foil}`, W, H, (q) => spellExtendedTop(q, base, border, d.foil)), 0, 0);
     // a moving picture moves behind the glass too; a still one is blurred once
@@ -630,8 +603,8 @@ function spell(c: Ground): void {
   }
 
   title(g, d.name, 112, 158, 76, 820, alegreya, bleed ? PALE : INK);
-  // the cost lights up: a number and the spell's seal
-  const lit = win(t, 1.1, 0.4);
+  // the picture is there from the start; the cost lights up and the words follow, all in by 1.2 s
+  const lit = win(t, 0.2, 0.3);
   const pop = 1 + 0.25 * Math.sin(Math.PI * lit);
   g.save();
   g.globalAlpha = 0.35 + 0.65 * lit;
@@ -655,12 +628,12 @@ function spell(c: Ground): void {
 
   const ink = bleed ? PALE : INK;
   g.save();
-  g.globalAlpha = easeOutCubic(win(t, 1.8, 0.6));
+  g.globalAlpha = easeOutCubic(win(t, 0.45, 0.4));
   const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 62, minSize: 38, font: crimson(), color: ink });
   g.restore();
   if (d.quote) {
     g.save();
-    g.globalAlpha = easeOutCubic(win(t, 2.6, 0.6));
+    g.globalAlpha = easeOutCubic(win(t, 0.8, 0.4));
     const y = Math.min(end + 20, 1420);
     g.fillStyle = bleed ? 'rgba(240,235,255,0.35)' : 'rgba(30,22,14,0.3)';
     g.fillRect(190, y - 30, 820, 3);
