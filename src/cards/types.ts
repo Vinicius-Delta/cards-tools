@@ -210,6 +210,8 @@ export interface CardType<D> {
   burst?(data: D): string | null;
   /** On the editor's screen the card leans with the pointer, and this effect lies over it. */
   screenFx?(data: D): ScreenFx | null;
+  /** What makes this card's video frames slow to draw, by the name the app shows; null when nothing does. */
+  slowsExport?(data: D): string | null;
   /** Load images etc. before the first frame is rendered. */
   prepare?(data: D, theme: FaceTheme): Promise<unknown>;
   draw(fc: FaceContext, data: D, prepared: unknown, t: number): void;

@@ -179,6 +179,8 @@ export class DeckScene {
   private cover: OpeningLayer | null = null;
   /** A "Before / after" opening held on one of its two, for a still picture of it. */
   private side: number | null = null;
+  /** A card held on one of its two screens, for a still picture of it on the page. */
+  private heldSide: { i: number; side: 'Before' | 'After' } | null = null;
   private under: THREE.Color | THREE.Texture;
   /** A still of the opening is wanted: its video, if it has one, is left alone. */
   private readonly still: boolean;
@@ -703,13 +705,14 @@ export class DeckScene {
     // a card whose layers part with the pointer is drawn for how it leans
     const held = this.live && this.feels.get(f)?.face ? this.tilt.of(i) : null;
     const lean = held ? { rx: Math.round(held.rx * 500) / 500, ry: Math.round(held.ry * 500) / 500, lift: Math.round(held.lift * 50) / 50 } : undefined;
-    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '');
+    const solo = this.heldSide?.i === i ? this.heldSide.side : null;
+    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '');
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
       const c = f.compare;
       const compare = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
-      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean }, f.data, f.prepared, at);
+      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean }, solo ? { ...f.data, compareShow: solo } : f.data, f.prepared, at);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
@@ -802,6 +805,11 @@ export class DeckScene {
   /** Whether card i has a before and after on it. */
   hasCompare(i: number): boolean {
     return !!this.faces[i].compare;
+  }
+
+  /** Holds card i on one of its two screens for what is drawn next; null lets its divider go. */
+  holdCard(i: number, side: 'Before' | 'After' | null): void {
+    this.heldSide = side ? { i, side } : null;
   }
 
   /** Card i's face complete, showing one of its two screens whole, on a canvas of its own. */

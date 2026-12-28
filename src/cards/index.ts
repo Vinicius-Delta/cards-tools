@@ -87,6 +87,9 @@ export function resolveData(card: CardSpec): Record<string, unknown> {
   return { ...(rendererFor(card).defaults as Record<string, unknown>), ...card.data };
 }
 
+/** What makes the video frames of one of these cards slow to draw, by name; null when nothing does. */
+export const slowsExport = (cards: CardSpec[]): string | null => cards.map((c) => rendererFor(c).slowsExport?.(resolveData(c))).find(Boolean) ?? null;
+
 export function cardDuration(card: CardSpec): number {
   return rendererFor(card).duration(resolveData(card));
 }

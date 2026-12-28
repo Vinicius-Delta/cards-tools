@@ -790,6 +790,7 @@ export const collectible: CardType<CollectibleData> = {
   duration: (d) => DURATION[modelOf(d.model)],
   notes: (d) => (modelOf(d.model) === 'impact' ? impactNotes(d) : []),
   screenFx: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V_SCREEN : null),
+  slowsExport: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? 'Borderless Foil' : null),
   loop: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
   motion: (d, t) => motionOf(modelOf(d.model), t),
   // from rare up its layers part, and the face is drawn for how it leans

@@ -49,6 +49,8 @@ const argFps = Number(argValue('fps') ?? 30);
 const stillsArg = argValue('stills') ?? null;
 const previewArg = argValue('preview') ?? null;
 const pngsArg = argValue('pngs') ?? null;
+/** With `--pngs`: each picture as on screen, words around the card included. */
+const captionsArg = process.argv.includes('--captions');
 const projectArg = argValue('project') ?? null;
 /** `--shot=<png>`: open the real window, wait for the first render, save a screenshot, quit. */
 const shotArg = argValue('shot') ?? null;
@@ -143,6 +145,7 @@ ipcMain.handle('app:args', () => ({
   stills: stillsArg,
   preview: previewArg,
   pngs: pngsArg,
+  captions: captionsArg,
   ends: (argValue('ends') ?? '').split(',').filter((e) => e === 'opening' || e === 'closing'),
   times: argTimes,
   faces: argFaces,

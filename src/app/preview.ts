@@ -4,7 +4,9 @@ import { DeckScene } from '../engine/deck';
 import { FORMAT_SIZE, type ChromeSpot, type DeckSpec, type Format } from '../engine/types';
 import type { ExportOptions, ExportResult } from '../renderer/api';
 
-export type PngKind = 'frame' | 'card' | 'post';
+export type PngKind = 'frame' | 'card' | 'post' | 'captioned';
+/** The two pictures of a before and after, numbered so that they sort in that order in a carousel. */
+const pairName = (side: 'Before' | 'After'): string => (side === 'Before' ? '1 Before' : '2 After');
 
 export const pngOf = (c: HTMLCanvasElement): Promise<Uint8Array> =>
   new Promise((resolve, reject) =>
@@ -460,7 +462,8 @@ export class Preview {
    * One PNG per part of the deck. `frame`: the video's picture at rest, opening and closing included,
    * at `width` x `height`. `card`: each card alone at its own size, with see-through corners.
    * `post` (for a 4:5 deck): each card fills its picture, the two ends are as on screen, and a before
-   * and after makes two pictures, one of each.
+   * and after makes two pictures, one of each. `captioned` (the other way for a post): every picture
+   * is as on screen, words around the card included, and a before and after makes two all the same.
    */
   async exportPngs(
     kind: PngKind,
@@ -488,23 +491,36 @@ export class Preview {
       };
       const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawStill(i), deck.faceRadius(i));
       const post = kind === 'post';
-      const files: [string, () => HTMLCanvasElement][] = post
+      const captioned = kind === 'captioned';
+      const pairs = post || captioned;
+      const files: [string, () => HTMLCanvasElement][] = captioned
+        ? cards.flatMap((t, i): [string, () => HTMLCanvasElement][] => {
+            if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, scene(t)]];
+            const held = (side: 'Before' | 'After') => (): HTMLCanvasElement => {
+              deck.holdCard(i, side);
+              this.renderAt(t);
+              deck.holdCard(i, null);
+              return this.canvas;
+            };
+            return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${pairName(side)}.png`, held(side)]);
+          })
+        : post
         ? cards.flatMap((_, i): [string, () => HTMLCanvasElement][] => {
             const full = (face: () => HTMLCanvasElement) => (): HTMLCanvasElement => sized(face(), width, height);
             if (deck.ownShape(i)) return [[`${names.cards[i]}.png`, () => deck.drawPost(i, width, height)]];
             if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, full(() => deck.drawStill(i))]];
-            return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${side}.png`, full(() => deck.drawSide(i, side))]);
+            return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${pairName(side)}.png`, full(() => deck.drawSide(i, side))]);
           })
         : cards.map((t, i) => [`${names.cards[i]}.png`, kind === 'frame' ? scene(t) : card(i)]);
-      if (kind === 'frame' || post) {
-        if (opening !== null && post && deck.openingCompares) {
+      if (kind === 'frame' || pairs) {
+        if (opening !== null && pairs && deck.openingCompares) {
           const held = (side: 0 | 1) => (): HTMLCanvasElement => {
             deck.holdOpening(side);
             this.renderAt(opening);
             deck.holdOpening(null);
             return this.canvas;
           };
-          files.unshift([`${names.opening} - Before.png`, held(0)], [`${names.opening} - After.png`, held(1)]);
+          files.unshift([`${names.opening} - ${pairName('Before')}.png`, held(0)], [`${names.opening} - ${pairName('After')}.png`, held(1)]);
         } else if (opening !== null) files.unshift([`${names.opening}.png`, scene(opening)]);
         if (closing !== null) files.push([`${names.closing}.png`, scene(closing)]);
       }

@@ -4,6 +4,7 @@ import { FromImages } from './FromImages';
 import { NewMenu, TemplateGallery } from './NewFromTemplate';
 import { fromTemplate } from '../project/deck-templates';
 import { PasteText, type PasteMode } from './PasteText';
+import { slowsExport } from '../cards';
 import { FORMAT_SIZE } from '../engine/types';
 import { DEMO_PROJECT } from '../demo/demo-deck';
 import type { Example } from './examples';
@@ -65,7 +66,7 @@ export function App(): React.JSX.Element {
   const [asked, setChoice] = useState<ExportChoice>(FIRST_CHOICE);
   const [gif, setGif] = useState<{ plan: GifPlan; length: number } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
-  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page'; left?: number } | null>(null);
+  const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page'; left?: number; slow?: string } | null>(null);
   /** The card just deleted, offered back for a few seconds. */
   const [deleted, setDeleted] = useState<{ card: ProjectCard; at: number; cut?: boolean } | null>(null);
   useEffect(() => {
@@ -150,11 +151,13 @@ export function App(): React.JSX.Element {
   // picked for the other formats comes back with them
   const post = project.format === '4:5';
   const [postAs, setPostAs] = useState<ExportChoice['as']>('png');
-  const choice = useMemo((): ExportChoice => (post ? { ...asked, as: postAs, pngKind: 'post' } : asked), [asked, post, postAs]);
+  const [postShows, setPostShows] = useState<PngKind>('post');
+  const choice = useMemo((): ExportChoice => (post ? { ...asked, as: postAs, pngKind: postShows } : asked), [asked, post, postAs, postShows]);
   const onChoice = useCallback(
     (next: ExportChoice) => {
       if (!post) return setChoice(next);
       setPostAs(next.as);
+      setPostShows(next.pngKind);
       setChoice((was) => ({ ...next, as: was.as, pngKind: was.pngKind }));
     },
     [post],
@@ -526,15 +529,26 @@ export function App(): React.JSX.Element {
     say(`Exported to ${target}`);
   };
 
-  /** Reports progress, with the time left once the pace is known. */
-  const progress = (what: 'MP4' | 'GIF') => {
+  /**
+   * Reports progress, with the time left once the pace is known. `mayBeSlow` names what on the
+   * cards can slow frames down: it is said once frames come slower than SLOW_FPS.
+   */
+  const progress = (what: 'MP4' | 'GIF', mayBeSlow: string | null) => {
     let from: { at: number; done: number } | null = null;
+    let mark: { at: number; done: number } | null = null;
+    let slow: string | undefined;
     return (done: number, total: number): void => {
       const now = performance.now();
       from ??= { at: now, done };
+      mark ??= from;
+      // the pace of the last few seconds: the slow cards may be only a part of the video
+      if (mayBeSlow && now - mark.at >= SLOW_WINDOW) {
+        if (((done - mark.done) / (now - mark.at)) * 1000 < SLOW_FPS) slow = mayBeSlow;
+        mark = { at: now, done };
+      }
       const made = done - from.done;
       const left = made > 0 && now - from.at > 3000 ? ((now - from.at) / made) * (total - done) : undefined;
-      setExporting({ done, total, what, left });
+      setExporting({ done, total, what, left, slow });
     };
   };
 
@@ -547,8 +561,9 @@ export function App(): React.JSX.Element {
     setCancel(stop);
     setExporting({ done: 0, total: 1, what: 'MP4' });
     try {
-      await preview.setDeck({ ...toDeckSpec(projectRef.current, (x) => assets.urlOf(x)), loop: choice.loopMp4 });
-      const res = await preview.exportMp4({ out, width, height, fps: 30 }, progress('MP4'), stop.signal);
+      const spec = { ...toDeckSpec(projectRef.current, (x) => assets.urlOf(x)), loop: choice.loopMp4 };
+      await preview.setDeck(spec);
+      const res = await preview.exportMp4({ out, width, height, fps: 30 }, progress('MP4', slowsExport(spec.cards)), stop.signal);
       finished(`Video exported (${res.frames} frames)`, out);
     } catch (err) {
       if (stop.signal.aborted) say('Export cancelled');
@@ -584,7 +599,8 @@ export function App(): React.JSX.Element {
     setCancel(stop);
     setExporting({ done: 0, total: 1, what: 'GIF' });
     try {
-      const res = await exportGif(gif.plan, out, progress('GIF'), stop.signal);
+      const { plan } = gif;
+      const res = await exportGif(plan, out, progress('GIF', slowsExport(plan.kind === 'card' ? [plan.spec.cards[plan.index]] : plan.spec.cards)), stop.signal);
       finished(`GIF exported (${(res.bytes / 1e6).toFixed(1)} MB)`, out);
     } catch (err) {
       if (stop.signal.aborted) say('Export cancelled');
@@ -1043,6 +1059,12 @@ export function App(): React.JSX.Element {
                   {timeLeft(exporting)}
                 </p>
               )}
+              {exporting.slow ? (
+                <div className="slownote" role="status">
+                  <b>{exporting.slow} makes this export slower</b>
+                  It can take longer than usual.
+                </div>
+              ) : null}
               {cancel ? (
                 <div className="boxactions">
                   <button type="button" disabled={cancel.signal.aborted} onClick={() => { cancel.abort(); setExporting((e) => e && { ...e, left: undefined }); }}>
@@ -1057,6 +1079,10 @@ export function App(): React.JSX.Element {
     </FieldContext.Provider>
   );
 }
+
+/** A video or GIF export under this many frames a second, over this long, is slow. */
+const SLOW_FPS = 10;
+const SLOW_WINDOW = 3000;
 
 /** An error's own words, without what the bridge to the main process puts in front. */
 const why = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');

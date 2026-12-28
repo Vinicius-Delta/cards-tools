@@ -35,6 +35,10 @@ export interface ExportChoice {
   loopGif: boolean;
 }
 
+/** What each picture can show, for a video's formats and for a 4:5 post. */
+const PNG_SHOWS: [PngKind, string][] = [['frame', 'Video frame'], ['card', 'Card only']];
+const POST_SHOWS: [PngKind, string][] = [['post', 'Full card'], ['captioned', 'With caption']];
+
 export const FIRST_CHOICE: ExportChoice = { as: 'mp4', gifMode: 'one', one: null, sequence: null, pngKind: 'frame', loopMp4: false, loopGif: true };
 
 type UrlOf = (asset: string) => string | undefined;
@@ -175,13 +179,13 @@ export function ExportPanel({
             <i aria-hidden="true" />
           </button>
         ) : null}
-        {choice.as === 'png' && !post ? (
+        {choice.as === 'png' ? (
           <div className="exportopt">
             <span id="png-what">Each picture shows</span>
             <div className="seg" role="group" aria-labelledby="png-what">
-              {(['frame', 'card'] as const).map((k) => (
+              {(post ? POST_SHOWS : PNG_SHOWS).map(([k, name]) => (
                 <button key={k} type="button" aria-pressed={choice.pngKind === k} onClick={() => onChoice({ ...choice, pngKind: k })}>
-                  {k === 'frame' ? 'Video frame' : 'Card only'}
+                  {name}
                 </button>
               ))}
             </div>
@@ -672,7 +676,7 @@ export function GifView({
 export function PngView({ project, urlOf, kind }: { project: Project; urlOf: UrlOf; kind: PngKind }): React.JSX.Element {
   const shots = useShots(project, urlOf, kind, 640);
   const ends = kind !== 'card' && (!project.intro.hidden || !project.outro.hidden);
-  const pairs = kind === 'post' && postCount(project) > shownCards(project).length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  const pairs = (kind === 'post' || kind === 'captioned') && postCount(project) > shownCards(project).length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
   return (
     <section className="pnggrid" aria-label="Pictures">
       <header>

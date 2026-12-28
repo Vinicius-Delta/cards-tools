@@ -50,6 +50,8 @@ export interface LaunchArgs {
   stills: string | null;
   /** Folder for --pngs=<dir>: the pictures of a 4:5 project; null otherwise. */
   pngs: string | null;
+  /** `--captions`: those pictures show the words around the card, as the video has them. */
+  captions: boolean;
   /** Folder for --preview=<dir>: a picture of each card in `pick` and end in `ends`, and what of it is cut. */
   preview: string | null;
   /** --ends=opening,closing, for --preview. */

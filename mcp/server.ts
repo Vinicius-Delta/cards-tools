@@ -418,14 +418,18 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
     'export_images',
     {
       description:
-        'Exports a 4:5 project (an Instagram carousel) as PNG pictures of 1080 x 1350 in a new folder of the working folder: the opening, one per card with the card filling it, and the closing. A before and after, on a card or in the opening, makes two. Set the format with update_project first.',
-      inputSchema: z.object({ project: projectArg, name: z.string().optional().describe('Name for the folder, without a path. Default: the project file name.') }),
+        'Exports a 4:5 project (an Instagram carousel) as PNG pictures of 1080 x 1350 in a new folder of the working folder: the opening, one per card with the card filling it, and the closing. captions: true shows each card on the page with the words around it instead, as the video has it. A before and after, on a card or in the opening, makes two. Set the format with update_project first.',
+      inputSchema: z.object({
+        project: projectArg,
+        name: z.string().optional().describe('Name for the folder, without a path. Default: the project file name.'),
+        captions: z.boolean().optional().describe('Each picture shows the card with its caption, as the video has it. Default false: the card fills the picture.'),
+      }),
     },
-    ({ project, name }) =>
+    ({ project, name, captions }) =>
       answer(async () => {
         const p = open(project);
         if ((await store.load(p)).project.format !== '4:5') throw new Refusal('export_images is for 4:5 projects: set the format with update_project first.');
-        return renderer.images(p, store.folder(), name ?? path.basename(p).replace(/\.cards$/i, ''));
+        return renderer.images(p, store.folder(), name ?? path.basename(p).replace(/\.cards$/i, ''), captions ?? false);
       }),
   );
 

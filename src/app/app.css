@@ -620,6 +620,9 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .examples ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .examples li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .examples li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* what an export that is taking long says about why */
+.slownote { margin-top: 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--panel)); border-radius: 9px; background: color-mix(in srgb, var(--accent) 9%, var(--panel)); font-size: 12px; }
+.slownote b { display: block; margin-bottom: 4px; color: var(--accent); font-size: 13px; }
 /* the counter under the headline and the text, in the inputs' column */
 .meter { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: -2px 0 6px 104px; min-height: 16px; font-size: 12px; color: var(--muted); }
 .meter b { margin-left: auto; white-space: nowrap; font-weight: 400; font-variant-numeric: tabular-nums; }

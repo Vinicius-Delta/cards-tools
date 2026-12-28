@@ -88,7 +88,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
       await preview.setDeck(toDeckSpec(project, (a) => assets.urlOf(a)));
       const files: string[] = [];
       await preview.exportPngs(
-        'post',
+        args.captions ? 'captioned' : 'post',
         FORMAT_SIZE[project.format],
         async (name, png) => {
           await window.api.saveStill(name, png);
