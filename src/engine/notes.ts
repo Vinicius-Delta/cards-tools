@@ -32,11 +32,34 @@ export interface PlacedNote {
 
 export const NOTE_LIMIT = 16;
 /** Seconds after which a note is all there and no longer changes. */
-export const NOTE_DRAWN = 0.7;
+export const NOTE_DRAWN = 0.9;
 
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
-const out = (v: number): number => 1 - (1 - clamp(v)) ** 3;
 type P = [number, number];
+
+/** A CSS `cubic-bezier` timing curve: how far along at the fraction `x` of its time. */
+function curve(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
+  const axis = (a: number, b: number, u: number): number => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u ** 2 * b + u ** 3;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (axis(x1, x2, mid) < x) lo = mid;
+      else hi = mid;
+    }
+    return axis(y1, y2, (lo + hi) / 2);
+  };
+}
+
+/** The line: it gathers speed gently and takes long to come to rest. */
+const DRAW = curve(0.5, 0, 0.15, 1);
+/** The words' rise: quick to leave, a long soft landing. */
+const RISE = curve(0.16, 1, 0.3, 1);
+/** Fades: no edge at either end. */
+const FADE = curve(0.33, 0, 0.2, 1);
 
 /** A part of the picture the notes stay out of: the header's words and the page's captions. */
 export interface Taken {
@@ -125,47 +148,64 @@ export function drawNotes(g: CanvasRenderingContext2D, notes: PlacedNote[], widt
     return { n, u, px, half: g.measureText(n.text).width / 2 };
   });
   const lower = beside && set.some(({ n, u, px, half }) => runsInto(route(width, { ...n, ...n.home }, 'up', u, half, px), half, px, 18 * u, taken));
-  for (const { n, u, px, half } of set) {
+  for (const { n, u: unit, px, half } of set) {
     if (n.t <= 0 || n.alpha <= 0.001) continue;
+    const alpha = FADE(n.alpha);
     g.save();
-    g.globalAlpha = n.alpha;
+    g.globalAlpha = alpha;
     g.font = style.font(px);
-    const way = route(width, n, !beside ? 'over' : lower ? 'down' : 'up', u, half, px);
+    const way = route(width, n, !beside ? 'over' : lower ? 'down' : 'up', unit, half, px);
     g.lineCap = 'round';
     g.lineJoin = 'round';
     const stroke = (path: () => void): void => {
       for (const [color, wide] of style.rim ? ([[style.rim, 13], [style.ink, 5.5]] as const) : ([[style.ink, 5.5]] as const)) {
         g.strokeStyle = color;
-        g.lineWidth = wide * u;
+        g.lineWidth = wide * unit;
         g.beginPath();
         path();
         g.stroke();
       }
     };
-    const drawn = out(n.t / 0.45);
+    // the line, by its length, so that the curve above is the pace that is seen
+    const steps = 64;
+    const points = Array.from({ length: steps + 1 }, (_, i) => along(way.from, way.c1, way.c2, way.to, i / steps));
+    const lengths = [0];
+    for (let i = 1; i <= steps; i++) lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    const drawn = DRAW(n.t / 0.6);
+    const reach = drawn * lengths[steps];
+    let k = 1;
+    while (k < steps && lengths[k] < reach) k++;
+    const part = (reach - lengths[k - 1]) / (lengths[k] - lengths[k - 1] || 1);
+    const tip: P = [points[k - 1][0] + (points[k][0] - points[k - 1][0]) * part, points[k - 1][1] + (points[k][1] - points[k - 1][1]) * part];
+    g.globalAlpha = alpha * FADE(n.t / 0.16);
     stroke(() => {
       g.moveTo(way.from[0], way.from[1]);
-      for (let i = 1; i <= 48; i++) g.lineTo(...along(way.from, way.c1, way.c2, way.to, (drawn * i) / 48));
+      for (let i = 1; i < k; i++) g.lineTo(...points[i]);
+      g.lineTo(...tip);
     });
-    const head = out((n.t - 0.34) / 0.2);
-    if (head > 0) {
-      const heading = Math.atan2(way.to[1] - way.c2[1], way.to[0] - way.c2[0]);
-      const len = 20 * u * head;
+    // the head rides the tip, growing out of it and turning with the line
+    const size = FADE((drawn - 0.08) / 0.62);
+    if (size > 0) {
+      const u = (k - 1 + part) / steps;
+      const slope = (i: 0 | 1): number => (1 - u) ** 2 * (way.c1[i] - way.from[i]) + 2 * (1 - u) * u * (way.c2[i] - way.c1[i]) + u * u * (way.to[i] - way.c2[i]);
+      const heading = Math.atan2(slope(1), slope(0));
+      const len = 20 * unit * size;
       stroke(() => {
-        g.moveTo(way.to[0] - len * Math.cos(heading - 0.66), way.to[1] - len * Math.sin(heading - 0.66));
-        g.lineTo(way.to[0], way.to[1]);
-        g.lineTo(way.to[0] - len * Math.cos(heading + 0.66), way.to[1] - len * Math.sin(heading + 0.66));
+        g.moveTo(tip[0] - len * Math.cos(heading - 0.66), tip[1] - len * Math.sin(heading - 0.66));
+        g.lineTo(...tip);
+        g.lineTo(tip[0] - len * Math.cos(heading + 0.66), tip[1] - len * Math.sin(heading + 0.66));
       });
     }
-    const words = out((n.t - 0.3) / 0.35);
-    if (words > 0) {
-      g.globalAlpha = n.alpha * words;
+    // the words set off while the line is still coming to rest
+    const since = n.t - 0.28;
+    if (since > 0) {
+      g.globalAlpha = alpha * FADE(since / 0.5);
       g.textAlign = 'center';
       g.textBaseline = 'alphabetic';
-      const y = way.base + 10 * u * (1 - words);
+      const y = way.base + 16 * unit * (1 - RISE(since / 0.6));
       if (style.rim) {
         g.strokeStyle = style.rim;
-        g.lineWidth = 9 * u;
+        g.lineWidth = 9 * unit;
         g.strokeText(n.text, way.x, y);
       }
       g.fillStyle = style.ink;
