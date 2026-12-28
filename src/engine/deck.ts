@@ -770,7 +770,10 @@ export class DeckScene {
     ctx.translate(0, drop);
     contain(ctx, face, this.faces[i].shape!.radius, k, 'rgba(30,22,14,0.34)', this.faces[i].shape!.body);
     ctx.restore();
-    const placed = notes.map((n) => ({ text: n.text, side: n.side, x: (width - face.width * scale) / 2 + n.x * scale, y: (height - face.height * scale) / 2 + drop + n.y * scale, r: n.r * scale, t: NOTE_DRAWN, alpha: 1 }));
+    const placed = notes.map((n) => {
+      const at = { x: (width - face.width * scale) / 2 + n.x * scale, y: (height - face.height * scale) / 2 + drop + n.y * scale, r: n.r * scale };
+      return { text: n.text, side: n.side, ...at, home: at, t: NOTE_DRAWN, alpha: 1 };
+    });
     drawNotes(ctx, placed, width, height, { ink: this.overlay.colors.strong, font: (px) => this.type.body(600, px) }, true);
     return canvas;
   }
@@ -1237,19 +1240,53 @@ export class DeckScene {
     if (!notes || alpha <= 0.001 || !card.group.visible || notes.every((n) => lt <= n.at)) return [];
     const size = this.faceSizeOf(i);
     const world = this.worldOf(i);
-    card.group.updateMatrixWorld(true);
     this.camera.updateMatrixWorld();
     const seen = (x: number, y: number): { x: number; y: number } => {
       const p = new THREE.Vector3((x / size.w - 0.5) * world.w, (0.5 - y / size.h) * world.h, 0);
       card.face.localToWorld(p).project(this.camera);
       return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
     };
-    return notes.map((n) => {
-      const at = seen(n.x, n.y);
-      const rim = seen(n.x + n.r, n.y);
+    const places = (): { x: number; y: number; r: number }[] => {
+      card.group.updateMatrixWorld(true);
+      return notes.map((n) => {
+        const at = seen(n.x, n.y);
+        const rim = seen(n.x + n.r, n.y);
+        return { x: Math.round(at.x), y: Math.round(at.y), r: Math.round(Math.hypot(rim.x - at.x, rim.y - at.y)) };
+      });
+    };
+    // the words stand still while the card pops and shakes: its own motion is taken off, and off
+    // again the pointer's lean to find where it rests
+    const g = card.group;
+    const was = { position: g.position.clone(), rotation: g.rotation.clone(), scale: g.scale.clone() };
+    const m = this.faces[i].type.motion?.(this.faces[i].data, lt);
+    const lean = this.live ? this.tilt.of(i) : null;
+    if (m) {
+      g.position.y -= m.dy * (g.scale.x / m.s / (lean?.scale ?? 1));
+      g.rotation.x -= m.rx;
+      g.rotation.y -= m.ry;
+      g.scale.divideScalar(m.s);
+    }
+    const now = places();
+    if (lean) {
+      g.rotation.x -= lean.rx;
+      g.rotation.y -= lean.ry;
+      g.rotation.z -= lean.rz;
+      g.scale.divideScalar(lean.scale);
+    }
+    const home = lean ? places() : now;
+    g.position.copy(was.position);
+    g.rotation.copy(was.rotation);
+    g.scale.copy(was.scale);
+    g.updateMatrixWorld(true);
+    return notes.map((n, k) => ({
+      text: n.text,
+      side: n.side,
+      ...now[k],
+      home: home[k],
       // held still once drawn, so that a still picture stays one
-      return { text: n.text, side: n.side, x: Math.round(at.x), y: Math.round(at.y), r: Math.round(Math.hypot(rim.x - at.x, rim.y - at.y)), t: Math.round(Math.min(NOTE_DRAWN, Math.max(0, lt - n.at)) * 1000) / 1000, alpha: Math.round(alpha * 100) / 100 };
-    });
+      t: Math.round(Math.min(NOTE_DRAWN, Math.max(0, lt - n.at)) * 1000) / 1000,
+      alpha: Math.round(alpha * 100) / 100,
+    }));
   }
 
   /** Every card's notes at `t`, once the cards are placed. */

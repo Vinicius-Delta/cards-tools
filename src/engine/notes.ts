@@ -23,6 +23,8 @@ export interface PlacedNote {
   y: number;
   r: number;
   side: -1 | 1;
+  /** Where the point is with the card at rest: which way the notes go is settled by this. */
+  home: { x: number; y: number; r: number };
   /** Seconds since it started to draw. */
   t: number;
   alpha: number;
@@ -122,7 +124,7 @@ export function drawNotes(g: CanvasRenderingContext2D, notes: PlacedNote[], widt
     while (g.measureText(n.text).width > room && px > 24 * u) g.font = style.font((px -= u));
     return { n, u, px, half: g.measureText(n.text).width / 2 };
   });
-  const lower = beside && set.some(({ n, u, px, half }) => runsInto(route(width, n, 'up', u, half, px), half, px, 18 * u, taken));
+  const lower = beside && set.some(({ n, u, px, half }) => runsInto(route(width, { ...n, ...n.home }, 'up', u, half, px), half, px, 18 * u, taken));
   for (const { n, u, px, half } of set) {
     if (n.t <= 0 || n.alpha <= 0.001) continue;
     g.save();

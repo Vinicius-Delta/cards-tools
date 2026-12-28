@@ -9,6 +9,7 @@
  * What holds still is painted once and kept; only what moves is drawn on every frame.
  */
 import { HIT, popAt } from '../../engine/burst';
+import { REVEAL_LEAD } from '../../engine/timeline';
 import { NOTE_LIMIT, type Note } from '../../engine/notes';
 import { drawFramed, framingOf } from '../framing';
 import { rng } from '../kit';
@@ -72,8 +73,8 @@ export function impactMotion(t: number): { turn: number; rx: number; ry: number;
 export function impactNotes(d: Pick<ImpactData, 'cost' | 'power' | 'costNote' | 'powerNote'>): Note[] {
   return ([['cost', 'costNote', 196, 164, -1], ['power', 'powerNote', 1004, 180, 1]] as const).flatMap(([number, note, x, r, side]) => {
     const text = [...String(d[note] ?? '').replace(/\s+/g, ' ').trim()].slice(0, NOTE_LIMIT).join('');
-    // the right one starts a moment after the left one
-    return text && symbol(d[number]) !== null ? [{ text, x: inner(x, 600), y: inner(270, 840), r: r * SET, side, at: IMPACT_SECONDS + (side > 0 ? 0.2 : 0) }] : [];
+    // as the card lands, the right one a moment after the left one
+    return text && symbol(d[number]) !== null ? [{ text, x: inner(x, 600), y: inner(270, 840), r: r * SET, side, at: REVEAL_LEAD + (side > 0 ? 0.2 : 0) }] : [];
   });
 }
 

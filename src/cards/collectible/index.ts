@@ -14,7 +14,7 @@ import { artFrame, cast, contour, field, holo, kept, prism, recess } from './fin
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { FOIL_V, FOIL_V_SCREEN, foilMark, foilV } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
-import { NOTE_DRAWN, NOTE_LIMIT } from '../../engine/notes';
+import { NOTE_LIMIT } from '../../engine/notes';
 import { drawImpact, impactNotes, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
@@ -777,8 +777,7 @@ export const collectible: CardType<CollectibleData> = {
     costNote: '',
     powerNote: '',
   },
-  // a card with notes is not done until they are all there
-  duration: (d) => DURATION[modelOf(d.model)] + (modelOf(d.model) === 'impact' && impactNotes(d).length ? NOTE_DRAWN + 0.2 : 0),
+  duration: (d) => DURATION[modelOf(d.model)],
   notes: (d) => (modelOf(d.model) === 'impact' ? impactNotes(d) : []),
   screenFx: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V_SCREEN : null),
   loop: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
