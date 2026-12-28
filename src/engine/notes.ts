@@ -36,14 +36,24 @@ const clamp = (v: number): number => Math.min(1, Math.max(0, v));
 const out = (v: number): number => 1 - (1 - clamp(v)) ** 3;
 type P = [number, number];
 
+/** A part of the picture the notes stay out of: the header's words and the page's captions. */
+export interface Taken {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /**
- * Where the words and the arrow go. `beside`: at the sides of the card, as a wide video has room for;
- * otherwise over it.
+ * Where the words and the arrow go. `over` the card, or at its sides as a wide video has room for:
+ * there the words sit `up` from the point, or `down` from it where up is taken.
  */
-function route(W: number, n: PlacedNote, beside: boolean, u: number, half: number) {
+type Way = 'over' | 'up' | 'down';
+
+function route(W: number, n: PlacedNote, way: Way, u: number, half: number, px: number) {
   const { side, x: bx, y: by, r } = n;
   const within = (x: number): number => Math.min(W - 24 * u - half, Math.max(24 * u + half, x));
-  if (!beside) {
+  if (way === 'over') {
     // the words above the point, a little to the outside
     const x = within(bx + side * r * 0.7);
     const base = by - r - 112 * u;
@@ -54,8 +64,17 @@ function route(W: number, n: PlacedNote, beside: boolean, u: number, half: numbe
     const c2: P = [to[0] + side * 52 * u, to[1] + 40 * u];
     return { x, base, from, c1, c2, to };
   }
-  const edge = bx + side * (r + 66 * u);
+  // lower down the figure may stand out of the card, so the words keep further off
+  const edge = bx + side * (r + (way === 'up' ? 66 : 90) * u);
   const x = within(side < 0 ? Math.min(edge - half, bx - 265 * u) : Math.max(edge + half, bx + 275 * u));
+  if (way === 'down') {
+    const base = by + 150 * u;
+    const from: P = [bx + side * (r + 14 * u), by + 6 * u];
+    const to: P = [x, base - px - 8 * u];
+    const c1: P = [from[0] + side * 72 * u, from[1] - 12 * u];
+    const c2: P = [to[0], to[1] - 74 * u];
+    return { x, base, from, c1, c2, to };
+  }
   const base = by - 92 * u;
   const from: P = [bx + side * (r + 14 * u), by - 6 * u];
   const to: P = [x, base + 28 * u];
@@ -78,20 +97,38 @@ export interface NoteStyle {
   rim?: string;
 }
 
-/** Draws the notes on a picture of `width` by `height`. A wide video has them beside the card. */
-export function drawNotes(g: CanvasRenderingContext2D, notes: PlacedNote[], width: number, height: number, style: NoteStyle, alone = false): void {
+/** Whether a route's words or arrow reach into a taken part, or nearer to it than `gap`. */
+function runsInto(way: ReturnType<typeof route>, half: number, px: number, gap: number, taken: Taken[]): boolean {
+  return taken.some((b) => {
+    const inside = (x: number, y: number): boolean => x > b.x - gap && x < b.x + b.w + gap && y > b.y - gap && y < b.y + b.h + gap;
+    const words = way.x + half > b.x - gap && way.x - half < b.x + b.w + gap && way.base + px * 0.25 > b.y - gap && way.base - px < b.y + b.h + gap;
+    return words || Array.from({ length: 25 }, (_, i) => along(way.from, way.c1, way.c2, way.to, i / 24)).some(([x, y]) => inside(x, y));
+  });
+}
+
+/**
+ * Draws the notes on a picture of `width` by `height`. A wide video has them beside the card: over
+ * the points, or under them when the header or a caption is in the way of either.
+ */
+export function drawNotes(g: CanvasRenderingContext2D, notes: PlacedNote[], width: number, height: number, style: NoteStyle, alone = false, taken: Taken[] = []): void {
   const beside = !alone && width > height;
-  for (const n of notes) {
-    if (n.t <= 0 || n.alpha <= 0.001) continue;
+  // all are measured before any is drawn: the two go the same way, from the first frame on
+  const set = notes.map((n) => {
     // beside the card the sizes go with the picture, over it with the card
     const u = beside ? height / 1080 : n.r / 99;
     let px = (beside ? 40 : 46) * u;
     const room = Math.min((beside ? 350 : 440) * u, (width - 72 * u) / 2);
+    g.font = style.font(px);
+    while (g.measureText(n.text).width > room && px > 24 * u) g.font = style.font((px -= u));
+    return { n, u, px, half: g.measureText(n.text).width / 2 };
+  });
+  const lower = beside && set.some(({ n, u, px, half }) => runsInto(route(width, n, 'up', u, half, px), half, px, 18 * u, taken));
+  for (const { n, u, px, half } of set) {
+    if (n.t <= 0 || n.alpha <= 0.001) continue;
     g.save();
     g.globalAlpha = n.alpha;
     g.font = style.font(px);
-    while (g.measureText(n.text).width > room && px > 24 * u) g.font = style.font((px -= u));
-    const way = route(width, n, beside, u, g.measureText(n.text).width / 2);
+    const way = route(width, n, !beside ? 'over' : lower ? 'down' : 'up', u, half, px);
     g.lineCap = 'round';
     g.lineJoin = 'round';
     const stroke = (path: () => void): void => {

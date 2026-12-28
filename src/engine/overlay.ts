@@ -3,7 +3,7 @@ import { typeface, type Typeface } from './fonts';
 import { easeOutCubic } from './ease';
 import { CARD_SHAPES } from './layout';
 import { drawQr, qrModules } from './qr';
-import { drawNotes, type PlacedNote } from './notes';
+import { drawNotes, type PlacedNote, type Taken } from './notes';
 import type { ShellState } from './timeline';
 import type { FaceTheme, ChromeSpot, ShellColors } from './types';
 
@@ -78,6 +78,8 @@ export class Overlay {
   /** The colors each end has of its own, if any. */
   ends: { intro?: FaceTheme; outro?: FaceTheme } = {};
   type: Typeface = typeface();
+  /** Where the header and the captions were last drawn, for the notes to stay out of. */
+  private taken: Taken[] = [];
   /** The words of the header and the two ends as last drawn, for whoever checks that they fit. */
   spots: TextSpot[] = [];
   /** Words of the two ends that did not fit even at their smallest, and end in "…". */
@@ -201,6 +203,8 @@ export class Overlay {
     ctx.font = type.body(500, 32 * u * k);
     const above = wrapLines(ctx, c.kicker, column.w);
     above.forEach((ln, i) => ctx.fillText(ln, column.x, first - size - 18 * u - (above.length - 1 - i) * 38 * u * k));
+    const top = first - size - 18 * u - above.length * 38 * u * k;
+    this.taken.push({ x: column.x, y: top, w: column.w, h: H - top });
     ctx.textAlign = 'center';
   }
 
@@ -688,7 +692,8 @@ export class Overlay {
 
   private note(notes: PlacedNote[], rim?: string): void {
     if (!notes.length) return;
-    drawNotes(this.ctx, notes, this.canvas.width, this.canvas.height, { ink: this.colors.strong, font: (px) => this.type.body(600, px), rim }, rim !== undefined);
+    // a card by itself has no header or captions round it
+    drawNotes(this.ctx, notes, this.canvas.width, this.canvas.height, { ink: this.colors.strong, font: (px) => this.type.body(600, px), rim }, rim !== undefined, rim === undefined ? this.taken : []);
     this.texture.needsUpdate = true;
   }
 
@@ -700,6 +705,7 @@ export class Overlay {
     const u = Math.min(W, H) / 1080;
     ctx.clearRect(0, 0, W, H);
     this.spots = [];
+    this.taken = [];
     this.cut.clear();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -715,6 +721,12 @@ export class Overlay {
     ctx.fillStyle = this.over ? mixHex(col.muted, this.over.muted, s.cover) : col.muted;
     ctx.font = type.body(400, head.px);
     this.say('header.suffix', head.suffix.text, head.suffix.x, head.suffix.y, head.px);
+    // the header keeps its place for the notes even while it is faded out
+    for (const [part, font] of [[head.lead, type.title(700, head.px)], [head.suffix, type.body(400, head.px)]] as const) {
+      ctx.font = font;
+      const words = part.text.trim();
+      if (words) this.taken.push({ x: part.x, y: part.y - head.px * 0.82, w: ctx.measureText(words).width, h: head.px * 1.08 });
+    }
     ctx.textAlign = 'center';
     ctx.globalAlpha = 1;
 
