@@ -36,6 +36,17 @@ export interface Screening {
   veil: Veil | null;
 }
 
+/** A card's dive into its art: the card grows from where it rests to the whole frame, and back. */
+export interface Plunge {
+  /** 0: the card at rest; 1: the whole frame. */
+  push: number;
+  card: Box;
+  radius: number;
+  /** What the page shows behind, laid over everything else as the card comes closer. */
+  behind: CanvasImageSource | string;
+  paint(ctx: CanvasRenderingContext2D, box: Box, radius: number): void;
+}
+
 export class Cinema {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -97,6 +108,40 @@ export class Cinema {
     ctx.restore();
   }
 
+  plunge(renderer: THREE.WebGLRenderer, s: Plunge): void {
+    const { ctx } = this;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const u = Math.min(W, H) / 1080;
+    const e = s.push;
+    const mix = (a: number, b: number): number => a + (b - a) * e;
+    const box: Box = { x: mix(s.card.x, 0), y: mix(s.card.y, 0), w: mix(s.card.w, W), h: mix(s.card.h, H) };
+    const radius = s.radius * (1 - e);
+
+    ctx.clearRect(0, 0, W, H);
+    // the page's words and the other cards give way to the background
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, e * 1.6);
+    if (typeof s.behind === 'string') {
+      ctx.fillStyle = s.behind;
+      ctx.fillRect(0, 0, W, H);
+    } else ctx.drawImage(s.behind, 0, 0, W, H);
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = `rgba(20,14,40,${0.4 * (1 - e)})`;
+    ctx.shadowBlur = 40 * u;
+    ctx.shadowOffsetY = 14 * u;
+    ctx.fillStyle = '#26235c';
+    ctx.beginPath();
+    ctx.roundRect(box.x, box.y, box.w, box.h, radius);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    s.paint(ctx, box, radius);
+    ctx.restore();
+    this.show(renderer);
+  }
+
   draw(renderer: THREE.WebGLRenderer, s: Screening): void {
     const { ctx } = this;
     const W = this.canvas.width;
@@ -152,7 +197,11 @@ export class Cinema {
       ctx.drawImage(words, 0, half, words.width, half, box.x, box.y + box.h - half * scale, box.w, half * scale);
     }
     ctx.restore();
+    this.show(renderer);
+  }
 
+  /** Lays what is on the canvas over the picture already rendered. */
+  private show(renderer: THREE.WebGLRenderer): void {
     this.texture.needsUpdate = true;
     const prev = renderer.autoClear;
     renderer.autoClear = false;

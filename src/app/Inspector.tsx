@@ -10,13 +10,14 @@ import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
 import { BlockEditor } from './BlockEditor';
 import { capacity, countedFields, cutNow } from './limits';
-import { ImageField, FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters } from './Fields';
+import { ImageField, FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters, type PictureField } from './Fields';
 import { OpeningPictures } from './OpeningPictures';
 import { ClosingFields, RecapFields } from './ClosingFields';
 import { EndPicker } from './EndTemplates';
 import { shownOpening } from '../engine/opening';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
-import { cardSurface, ImageEditor, type Target } from './ImageEditor';
+import { cardSurface, frameKey, ImageEditor, type Target } from './ImageEditor';
+import { ImmersiveFields } from './ImmersiveFields';
 import type { ThemeLibrary } from './useThemes';
 import { WallpaperSection } from './Wallpaper';
 import { FontPicker } from './FontPicker';
@@ -135,8 +136,11 @@ export function CardContent({
   onDelete,
   onMove,
   preview,
+  onDive,
 }: CardProps & {
   preview: Preview | null;
+  /** Plays the card's dive on the preview. */
+  onDive: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onMove: (delta: number) => void;
@@ -145,6 +149,7 @@ export function CardContent({
   const mut = editCard(edit, card.id);
   const data = { ...(type.defaults as Record<string, unknown>), ...card.data };
   const impact = card.type === 'collectible' && modelOf(data.model) === 'impact';
+  const immersive = card.type === 'collectible' && modelOf(data.model) === 'immersive';
   const set = (key: string, v: unknown, k?: string): void => mut((c) => (c.data[key] = v), k);
   const shown = shownCards(project);
   const place = shown.findIndex((c) => c.id === card.id);
@@ -162,13 +167,14 @@ export function CardContent({
   const auto = video ? VIDEO_LEAD : rest;
   const fields = useContext(FieldContext);
   // the image editor, and the button it was opened from
-  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null; side?: Side } | null>(null);
-  const openEditor = useCallback((from: DOMRect, side?: Side) => setEditing({ card: card.id, from, back: document.activeElement, side }), [card.id]);
+  const [editing, setEditing] = useState<{ card: string; from: DOMRect; back: Element | null; side?: Side; field?: PictureField } | null>(null);
+  const openEditor = useCallback((from: DOMRect, side?: Side, field?: PictureField) => setEditing({ card: card.id, from, back: document.activeElement, side, field }), [card.id]);
+  const framed = editing?.field ?? 'image';
   // the pictures the editor is on: the card's own, or whichever screens its before and after has
   const targets: Target[] = editing?.side
     ? (['Before', 'After'] as const).filter((side) => data[`compare${side}`]).map((side) => ({ side, asset: String(data[`compare${side}`]) }))
-    : data.image
-      ? [{ asset: String(data.image) }]
+    : data[framed]
+      ? [{ asset: String(data[framed]), field: framed }]
       : [];
   const closeEditor = (): void => {
     const back = editing?.back;
@@ -202,25 +208,30 @@ export function CardContent({
           {card.type === 'collectible' ? <KindPicker project={project} card={card} onPick={(model) => set('model', model)} /> : null}
           {card.type === 'collectible' && modelOf(data.model) === 'spell' ? <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} /> : null}
           {card.type === 'collectible' && modelOf(data.model) === 'impact' ? <RarityPicker project={project} card={card} onPick={(rarity) => set('rarity', rarity)} /> : null}
+          {immersive ? null : (
+            <>
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
             <CollectibleContext.Provider value={{ model: modelOf(data.model), theme: project.theme.palettes[card.palette] ?? null, type: String(data.type ?? '') }}>
               <Fields fields={impact ? withLabel(type.fields) : type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />
             </CollectibleContext.Provider>
           </CardColorContext.Provider>
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
+            </>
+          )}
         </section>
       ) : (
         <TileThemeContext.Provider value={project.theme.palettes[card.palette]}>
           <BlockEditor card={card} data={data} mut={mut} meters={meters} />
         </TileThemeContext.Provider>
       )}
+      {immersive ? <ImmersiveFields data={data as never} onChange={set} number={place + 1} total={shown.length} post={project.format === '4:5'} onDive={project.format === '4:5' || place < 0 ? undefined : onDive} /> : null}
       </ImageEditContext.Provider>
       {editing?.card === card.id && targets.length > 0 && (
         <ImageEditor
           targets={targets}
           initial={targets.map(({ asset, side }) => {
             // a framing left from another picture is not this one's
-            const saved = side ? sideFraming(card.data, side) : (card.data.imageFrame as { of?: unknown } | undefined);
+            const saved = side ? sideFraming(card.data, side) : (card.data[`${framed}Frame`] as { of?: unknown } | undefined);
             return saved && (side || saved.of === asset) ? framingOf(saved) : UNFRAMED;
           })}
           load={(first) => cardSurface(project, card.id, targets, fields.urlOf, first)}
@@ -229,8 +240,9 @@ export function CardContent({
           onCancel={closeEditor}
           onDone={(frames) => {
             mut((c) => {
-              targets.forEach(({ side, asset }, i) => {
-                const key = side ? `compare${side}Frame` : 'imageFrame';
+              targets.forEach((target, i) => {
+                const { side, asset } = target;
+                const key = frameKey(target);
                 // a screen keeps its entry even when unframed, or the other's could be taken for it
                 if (!side && isUnframed(frames[i])) delete c.data[key];
                 else c.data[key] = { ...frames[i], of: asset };

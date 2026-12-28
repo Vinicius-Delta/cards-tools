@@ -224,8 +224,10 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
   const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
   if (c.type === 'cover') data.accent = coverAccent(p, c.palette, c.data.middle);
   // a framing is only for the picture it was made on: another file starts over
-  const frame = c.data.imageFrame as { of?: unknown } | undefined;
-  if (frame && frame.of !== c.data.image) delete data.imageFrame;
+  for (const [key, of] of [['imageFrame', 'image'], ['cutoutFrame', 'cutout'], ['frontFrame', 'front']] as const) {
+    const frame = c.data[key] as { of?: unknown } | undefined;
+    if (frame && frame.of !== c.data[of]) delete data[key];
+  }
   for (const side of ['Before', 'After'] as const) {
     const own = sideFraming(c.data, side);
     if (own) data[`compare${side}Frame`] = own;

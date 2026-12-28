@@ -6,12 +6,13 @@ import { luminance } from '../../project/color';
 import type { FaceTheme } from '../../engine/types';
 import type { IconKind } from './icons';
 
-export type Model = 'creature' | 'spell' | 'duel' | 'impact';
+export type Model = 'creature' | 'spell' | 'duel' | 'impact' | 'immersive';
 export const MODELS: { id: Model; label: string }[] = [
   { id: 'creature', label: 'Creature' },
   { id: 'spell', label: 'Spell' },
   { id: 'duel', label: 'Duel' },
   { id: 'impact', label: 'Impact' },
+  { id: 'immersive', label: 'Immersive' },
 ];
 
 export interface Template {
@@ -49,8 +50,9 @@ export const TEMPLATES: Record<Model, Template[]> = {
     { id: 'green', label: 'Green', color: '#1f9d86' },
     { id: 'magenta', label: 'Magenta', color: '#b8447f' },
   ],
-  // an impact card's color is its rarity's
+  // an impact card's color is its rarity's, and an immersive card's is its art's
   impact: [],
+  immersive: [],
 };
 
 /** Every template id, once: what the card's color field may hold besides the theme. */
@@ -65,10 +67,10 @@ export const BORDERS: Template[] = [
 ];
 /** `auto` is the card's own border, one for each kind. A spell's is always its own, solid black. */
 export const BORDER_IDS = ['auto', ...BORDERS.map((b) => b.id)];
-export const OWN_BORDER: Record<Model, string> = { creature: '#cfd4da', spell: '#141116', duel: '#2c2936', impact: '#141116' };
+export const OWN_BORDER: Record<Model, string> = { creature: '#cfd4da', spell: '#141116', duel: '#2c2936', impact: '#141116', immersive: '#3b434e' };
 
 /** The kinds a card can be given. The others wait for more work: cards that have them still draw. */
-export const OFFERED: Model[] = ['spell', 'impact'];
+export const OFFERED: Model[] = ['spell', 'impact', 'immersive'];
 
 /** A spell card's layouts: the art in its frame, run out to the black border, or all over the card. */
 export type Layout = 'regular' | 'extended' | 'borderless' | 'borderless-foil';
@@ -81,7 +83,7 @@ export const LAYOUTS: { id: Layout; label: string }[] = [
 ];
 export const layoutOf = (v: unknown): Layout => LAYOUTS.find((l) => l.id === v)?.id ?? 'regular';
 
-export const modelOf = (v: unknown): Model => (v === 'creature' || v === 'duel' || v === 'impact' ? v : 'spell');
+export const modelOf = (v: unknown): Model => (v === 'creature' || v === 'duel' || v === 'impact' || v === 'immersive' ? v : 'spell');
 
 /**
  * The card's color: the template picked for this kind of card, the theme's, or, left alone (`auto`),

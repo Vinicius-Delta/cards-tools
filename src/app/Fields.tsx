@@ -25,7 +25,9 @@ export const FieldContext = createContext<FieldContextValue>({ urlOf: () => unde
 const PreviewContext = createContext<React.RefObject<HTMLVideoElement | null>>({ current: null });
 
 /** Opens the image editor from the button at `from`, on the card's picture or one side of its before and after. */
-export const ImageEditContext = createContext<((from: DOMRect, side?: Side) => void) | undefined>(undefined);
+export const ImageEditContext = createContext<((from: DOMRect, side?: Side, field?: PictureField) => void) | undefined>(undefined);
+/** The card's fields a picture can be framed in: its picture and, on an immersive card, the other layers. */
+export type PictureField = 'image' | 'cutout' | 'front';
 
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;

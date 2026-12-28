@@ -431,6 +431,14 @@ export function App(): React.JSX.Element {
     preview.play(part.start);
   }, [preview, release]);
 
+  /** Plays the selected card's dive, from just before it to just after. */
+  const playDive = useCallback((): void => {
+    const slot = preview?.diveOf(shownCards(projectRef.current).findIndex((c) => selection.kind === 'card' && c.id === selection.id));
+    if (!preview || !slot) return;
+    release();
+    preview.play(slot.start - 0.4, slot.end + 0.3);
+  }, [preview, release, selection]);
+
   /** Whether the project on screen may be replaced: one already saved is saved first, not asked about. */
   const leave = async (): Promise<boolean> => !dirty || (dir ? saveProject(false, true) : window.confirm('Discard unsaved changes?'));
 
@@ -963,6 +971,7 @@ export function App(): React.JSX.Element {
               onDelete={() => void deleteCard(selectedCard.id)}
               onMove={moveCard}
               preview={preview}
+              onDive={playDive}
             />
           ) : null}
           {tab === 'design' ? (
@@ -1127,6 +1136,7 @@ function Transport({
   useSyncExternalStore(preview.subscribe, () => preview.snapshot);
   const dur = preview.duration || 1;
   const times = selectedIndex >= 0 ? preview.cardTimes(selectedIndex) : null;
+  const dive = selectedIndex >= 0 ? preview.diveOf(selectedIndex) : null;
   return (
     <div className="transport">
       <button
@@ -1150,18 +1160,25 @@ function Transport({
       >
         <ReplayIcon />
       </button>
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.0005}
-        value={preview.time / dur}
-        onChange={(e) => {
-          onUserSeek();
-          preview.pause();
-          preview.seek(Number(e.target.value) * dur);
-        }}
-      />
+      <div className="scrub">
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.0005}
+          value={preview.time / dur}
+          onChange={(e) => {
+            onUserSeek();
+            preview.pause();
+            preview.seek(Number(e.target.value) * dur);
+          }}
+        />
+        {dive ? (
+          <div className="divemark" aria-hidden="true" style={{ left: `${(dive.start / dur) * 100}%`, width: `${((dive.end - dive.start) / dur) * 100}%` }}>
+            <span>Dive</span>
+          </div>
+        ) : null}
+      </div>
       <span className="time">
         {fmtTime(preview.time, preview.duration)} / {fmtTime(preview.duration, preview.duration)}
       </span>

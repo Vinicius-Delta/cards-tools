@@ -128,6 +128,11 @@ export class Preview {
   get cardCount(): number {
     return this.deck?.cardCount ?? 0;
   }
+  /** When card i dives into its art; null for a card without a dive. */
+  diveOf(i: number): { start: number; end: number } | null {
+    return this.deck?.diveSlot(i) ?? null;
+  }
+
   cardTimes(i: number): { landing: number; revealed: number; holdEnd: number } | null {
     return this.deck && i >= 0 && i < this.deck.cardCount ? this.deck.cardTimes(i) : null;
   }

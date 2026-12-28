@@ -1,6 +1,6 @@
 /**
- * The collectible card: one card that replaces the whole layout, in four kinds (creature, spell,
- * duel, impact), each laid out as the cards of its genre are. Upright, 5:7, in every format. The frames,
+ * The collectible card: one card that replaces the whole layout, in five kinds (creature, spell,
+ * duel, impact, immersive), each laid out as the cards of its genre are. Upright, 5:7, in every format. The frames,
  * marks and words are original.
  */
 import { clamp01, easeOutCubic } from '../../engine/ease';
@@ -8,13 +8,15 @@ import { drawPlaceholder } from '../blocks/image';
 import { drawFramed, framedRect, framingOf } from '../framing';
 import { fitText, win } from '../kit';
 import { Animation, frameOf, loadPicture, type Picture } from '../picture';
-import type { CardType, Field, FaceContext } from '../types';
+import type { CardDive, CardType, Field, FaceContext } from '../types';
 import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf, LAYOUTS, mix, modelOf, MODELS, TEMPLATES, TYPES, type Layout, type Model } from './colors';
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { FOIL_V, FOIL_V_SCREEN, foilMark, foilSweep } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { NOTE_LIMIT } from '../../engine/notes';
+import { ENERGIES, ENERGY_IDS } from './energy';
+import { COSTS, DIVE_SECONDS, diveCamera, drawImmersive, paintImmersive, type ImmersiveArt, type ImmersiveData } from './immersive';
 import { BACKDROP_BLUR, drawImpact, impactNotes, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
@@ -29,7 +31,7 @@ export interface Attack {
   text: string;
 }
 
-export interface CollectibleData {
+export interface CollectibleData extends ImmersiveData {
   kicker: string;
   line: string;
   model: string;
@@ -87,7 +89,8 @@ const SWAY = 2.5;
 const FLIP_AT = 0.5;
 const FLIP = 0.6;
 const SPELL_BOB = 1.7;
-const DURATION: Record<Model, number> = { creature: SWAY_AT + SWAY, spell: 2 * SPELL_BOB, duel: 2.4, impact: IMPACT_SECONDS };
+// an immersive card's face is complete when it lands: what follows is its dive
+const DURATION: Record<Model, number> = { creature: SWAY_AT + SWAY, spell: 2 * SPELL_BOB, duel: 2.4, impact: IMPACT_SECONDS, immersive: 1.2 };
 
 /** How far into its one sway the creature card is, as an angle; 0 before and after. */
 const sway = (t: number): number => (t <= SWAY_AT || t >= SWAY_AT + SWAY ? 0 : (2 * Math.PI * (t - SWAY_AT)) / SWAY);
@@ -691,11 +694,16 @@ function duel(c: Ground): void {
 
 const impact = ({ g, fc, d, prep, cut, t }: Ground): void => drawImpact({ g, fc, d, art: prep, figure: cut, t });
 
-const DRAW: Record<Model, (c: Ground) => void> = { creature, spell, duel, impact };
+const immersive = ({ g, fc, d, prep, cut }: Ground, front: Picture | null): void => drawImmersive(g, fc, d, [prep, cut, front]);
+
+const DRAW: Record<Model, (c: Ground, front: Picture | null) => void> = { creature, spell, duel, impact, immersive };
 
 // ---- the card type --------------------------------------------------------------------------------
 const of = (model: Model) => (d: Record<string, unknown>): boolean => modelOf(d.model) === model;
-const [isCreature, isSpell, isDuel, isImpact] = [of('creature'), of('spell'), of('duel'), of('impact')];
+const [isCreature, isSpell, isDuel, isImpact, isImmersive] = [of('creature'), of('spell'), of('duel'), of('impact'), of('immersive')];
+const energyField = (key: string, label: string): Field => ({ key, label, kind: 'select', options: ['none', ...ENERGY_IDS], optionLabels: ['No type', ...ENERGIES.map((e) => e.label)], showIf: isImmersive });
+
+const immersiveDive: CardDive['push'] = (t) => diveCamera(t).push;
 const typeSelect = (key: string, label: string, showIf: Field['showIf']): Field => ({ key, label, kind: 'select', options: TYPES.map((x) => x.id), optionLabels: TYPES.map((x) => x.label), showIf });
 
 /** One attack: its name, what it does, and the cost in marks. Without a name it leaves the card. */
@@ -722,23 +730,24 @@ export const collectible: CardType<CollectibleData> = {
   body: (d) => (modelOf(d.model) === 'impact' ? IMPACT_BODY : undefined),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell or impact; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure; cost or power -1 leaves its badge off; costNote and powerNote are optional words (up to 16 characters) outside the card, with an arrow from that badge.', showIf: () => false },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell, impact or immersive; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure; cost or power -1 leaves its badge off; costNote and powerNote are optional words (up to 16 characters) outside the card, with an arrow from that badge. immersive: the art fills the card in up to three layers (image the background, cutout the character, front the layer closest to the camera; the last two transparent PNGs), and after it lands the camera dives into them for 7.4 seconds on the whole screen (no dive in 4:5); with one picture it only comes closer. It reads name, hp (-1 leaves it off), energy, quote, showAttack and attack, showStats with weakness, weaknessAmount and retreat, showRule with ruleTitle and ruleText, showStars and stars, showNumber (the number follows the deck), showCredit and artist. It has no sound.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best. borderless-foil: borderless with a holographic foil over the whole card (rainbow lines, sparkles, glare) that moves in a 5 second loop; it arrives face down and turns over as the foil sweeps on; in the editor the card also leans with the pointer.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'rarity', label: 'Rarity', kind: 'select', options: RARITIES.map((r) => r.id), optionLabels: RARITIES.map((r) => r.label), hint: 'Impact only. Each keeps what the one before gained: the figure leaves the frame, depth, moving art, a shining name, a running border and, at the top, an iridescent frame with confetti.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
     { key: 'backdropBlur', label: 'Background blur', kind: 'number', min: 0, max: 100, step: 5, slider: true, unit: '%', showIf: (d) => isImpact(d) && rarityOf(d.rarity) >= 3 && !/\.gif$/i.test(String(d.image)), hint: 'For the art behind the figure, on rare and up with a still picture. 0%, the usual, leaves it sharp.' },
-    { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure.' },
+    { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d) || isImmersive(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure; on an immersive card it is the character layer.' },
+    { key: 'front', label: 'Front layer', kind: 'image', showIf: isImmersive, hint: 'Immersive only: what is closest to the camera, a transparent PNG.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
-    { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card', showIf: (d) => !isImpact(d) },
+    { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card', showIf: (d) => !isImpact(d) && !isImmersive(d) },
     // a spell's border is solid black: there is nothing to choose
-    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !isSpell(d) && !isImpact(d) && !(isCreature(d) && d.finish === 'foil') },
+    { key: 'border', label: 'Border', kind: 'select', options: BORDER_IDS, swatches: 'border', showIf: (d) => !isSpell(d) && !isImpact(d) && !isImmersive(d) && !(isCreature(d) && d.finish === 'foil') },
     { key: 'finish', label: 'Finish', kind: 'select', options: ['standard', 'foil'], optionLabels: ['Standard', 'Foil'], showIf: isCreature },
 
     { ...typeSelect('type', 'Type', (d) => isCreature(d) && !TYPES.some((x) => x.id === d.color)) },
     { key: 'stage', label: 'Stage tab', kind: 'text', showIf: isCreature },
-    { key: 'hp', label: 'HP', kind: 'number', min: 0, max: 999, showIf: isCreature },
+    { key: 'hp', label: 'HP', kind: 'number', min: 0, max: 999, emptyValue: -1, showIf: (d) => isCreature(d) || isImmersive(d) },
     { key: 'species', label: 'Line under the art', kind: 'text', showIf: isCreature },
     attackFields('attack1', 'First attack'),
     attackFields('attack2', 'Second attack'),
@@ -752,7 +761,33 @@ export const collectible: CardType<CollectibleData> = {
     // on an impact card the editor has the word above the effect (kicker) right under this box
     { key: 'showLabel', label: 'Show label', kind: 'check', on: true, showIf: isImpact, hint: 'Impact only: the word above the effect text. It is data.kicker, or "Impact" when that is empty; false hides it.' },
     { key: 'rules', label: 'Effect', kind: 'multiline', showIf: (d) => isSpell(d) || isImpact(d) },
-    { key: 'quote', label: 'Quote', kind: 'multiline', showIf: isSpell },
+    { key: 'quote', label: 'Quote', kind: 'multiline', showIf: (d) => isSpell(d) || isImmersive(d) },
+
+    energyField('energy', 'Type'),
+    { key: 'showAttack', label: 'Attack', kind: 'check', on: true, showIf: isImmersive },
+    {
+      key: 'attack',
+      label: 'Attack',
+      kind: 'group',
+      showIf: isImmersive,
+      fields: [
+        { key: 'name', label: 'Name', kind: 'text' },
+        { key: 'damage', label: 'Damage', kind: 'text' },
+        { key: 'cost', label: 'Cost', kind: 'select', options: COSTS },
+        { key: 'text', label: 'Text', kind: 'multiline' },
+      ],
+    },
+    { key: 'showStats', label: 'Stats', kind: 'check', on: true, showIf: isImmersive },
+    energyField('weakness', 'Weakness'),
+    { key: 'weaknessAmount', label: 'Amount', kind: 'text', limit: 6, showIf: isImmersive },
+    { key: 'retreat', label: 'Retreat', kind: 'number', min: 0, max: 4, showIf: isImmersive },
+    { key: 'showRule', label: 'Rule band', kind: 'check', on: true, showIf: isImmersive },
+    { key: 'ruleTitle', label: 'Title', kind: 'text', showIf: isImmersive },
+    { key: 'ruleText', label: 'Text', kind: 'multiline', showIf: isImmersive },
+    { key: 'showStars', label: 'Stars shown', kind: 'check', on: true, showIf: isImmersive },
+    { key: 'stars', label: 'Rarity', kind: 'select', options: ['1', '2', '3'], optionLabels: ['★', '★★', '★★★'], showIf: isImmersive },
+    { key: 'showNumber', label: 'Number', kind: 'check', on: true, showIf: isImmersive },
+    { key: 'showCredit', label: 'Illustrator shown', kind: 'check', on: true, showIf: isImmersive },
 
     { key: 'attribute', label: 'Attribute', kind: 'select', options: ATTRIBUTE_IDS, optionLabels: ['Light', 'Dark', 'Earth', 'Water', 'Fire', 'Wind'], showIf: isDuel },
     { key: 'level', label: 'Level', kind: 'number', min: 0, max: 8, showIf: isDuel },
@@ -813,6 +848,21 @@ export const collectible: CardType<CollectibleData> = {
     powerNote: '',
     showLabel: true,
     backdropBlur: BACKDROP_BLUR,
+    front: '',
+    energy: 'wind',
+    showAttack: true,
+    attack: { name: 'Tide of Light', damage: '90', cost: '2+1', text: 'Lights every window in the city and brings a card you left behind back to your hand.' },
+    showStats: true,
+    weakness: 'ember',
+    weaknessAmount: '+20',
+    retreat: 2,
+    showRule: true,
+    ruleTitle: 'FULL RULE',
+    ruleText: 'When this card shows up, the whole table stops and looks for one turn.',
+    showStars: true,
+    stars: '3',
+    showNumber: true,
+    showCredit: true,
   },
   duration: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? VIRADA_SECONDS : DURATION[modelOf(d.model)]),
   notes: (d) => (modelOf(d.model) === 'impact' ? impactNotes(d) : []),
@@ -823,11 +873,21 @@ export const collectible: CardType<CollectibleData> = {
   // from rare up its layers part, and the face is drawn for how it leans
   leans: (d) => (modelOf(d.model) === 'impact' ? { ...IMPACT_LEAN, face: rarityOf(d.rarity) >= 3 } : null),
   burst: (d) => (modelOf(d.model) === 'impact' ? RARITIES[rarityOf(d.rarity) - 1].color : null),
+  dive: (d) =>
+    modelOf(d.model) === 'immersive'
+      ? {
+          seconds: DIVE_SECONDS,
+          push: immersiveDive,
+          paint: (fc, box, radius, prepared, t) => paintImmersive(fc.ctx, box, radius, d, prepared as ImmersiveArt, fc, diveCamera(t), t),
+        }
+      : null,
   // an impact card has no words for its effect on it: the page says it
   caption: (d) => ({ kicker: modelOf(d.model) === 'impact' && d.showLabel === false ? '' : d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || (modelOf(d.model) === 'impact' && d.rules) || d.name }),
-  async prepare(d): Promise<[Picture | null, Picture | null]> {
+  async prepare(d): Promise<(Picture | null)[]> {
     const load = async (url: string): Promise<Picture | null> => (url ? loadPicture(url).catch(() => null) : null);
-    return Promise.all([load(d.image), ['creature', 'impact'].includes(modelOf(d.model)) ? load(d.cutout) : null]);
+    const model = modelOf(d.model);
+    // the layers in order, back to front: only an immersive card has the third
+    return Promise.all([load(d.image), ['creature', 'impact', 'immersive'].includes(model) ? load(d.cutout) : null, model === 'immersive' ? load(d.front) : null]);
   },
   draw(fc, d, prep, t) {
     const model = modelOf(d.model);
@@ -836,8 +896,8 @@ export const collectible: CardType<CollectibleData> = {
     g.save();
     // laid out at its own size, whatever canvas it is drawn on
     g.scale(fc.w / W, fc.h / H);
-    const [picture, cut] = (prep ?? [null, null]) as [Picture | null, Picture | null];
-    DRAW[model]({ g, fc, d, prep: picture, cut, t, base: baseColor(model, d.color, theme, creatureType(d)), border: borderColor(model, d.border) });
+    const [picture, cut, front] = (prep ?? [null, null, null]) as ImmersiveArt;
+    DRAW[model]({ g, fc, d, prep: picture, cut, t, base: baseColor(model, d.color, theme, creatureType(d)), border: borderColor(model, d.border) }, front);
     g.restore();
   },
 };

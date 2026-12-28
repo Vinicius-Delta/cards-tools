@@ -10,7 +10,7 @@ import { shownClosing } from './closing';
 import { mosaicPick, shownOpening } from './opening';
 import { compareArt, MOSAIC_GROW, mosaicArt, OpeningLayer, pictureArt, type Art, type MosaicFace } from './openingArt';
 import { createBurst, type Burst } from './burst';
-import { shapeOf, type CardType, type FaceContext, type LeanFeel, type LiveState } from '../cards/types';
+import { shapeOf, type CardDive, type CardType, type FaceContext, type LeanFeel, type LiveState } from '../cards/types';
 import { createCard, type Card } from './card';
 import { attachFx, type FaceFx } from './screenfx';
 import { Tilt } from './tilt';
@@ -20,7 +20,7 @@ import { CARD_RADIUS, CARD_SHAPES, FOV, computeLayout, groundZ } from './layout'
 import { fontStack, typeface, type Typeface } from './fonts';
 import { drawNotes, NOTE_DRAWN, type Note, type PlacedNote } from './notes';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
-import { buildTimeline, type Timeline } from './timeline';
+import { buildTimeline, REVEAL_LEAD, type Timeline } from './timeline';
 import type { Pose } from './pose';
 import type { ChromeSpot, DeckSpec, Format, ShellColors } from './types';
 import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
@@ -89,6 +89,8 @@ interface Face {
   /** Animated pictures on the face; empty for most cards. */
   animations: Animation[];
   video: Video | null;
+  /** The dive into its art; null for a card without one, and in a 4:5 post, which has none. */
+  dive: CardDive | null;
   /** Shade and words over the video, drawn when first needed. */
   veil: Veil | null;
   lastKey: string;
@@ -157,6 +159,8 @@ export class DeckScene {
   private readonly ground: THREE.Mesh;
   /** Where the resting card is on screen, in drawing-buffer pixels. */
   private stage: { card: Box; radius: number } = { card: { x: 0, y: 0, w: 1, h: 1 }, radius: 0 };
+  /** Set while a card is being drawn by itself. */
+  private alone = false;
   /** Called when a video frame asked for has arrived and the picture should be drawn again. */
   onFrame?: () => void;
   private readonly type: Typeface;
@@ -230,7 +234,7 @@ export class DeckScene {
       const data = resolveData(c);
       const shape = shapeOf(type, data);
       const { canvas, ctx } = makeFaceCanvas(spec.format, shape);
-      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
+      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
     });
 
     const backMade = JSON.stringify([spec.back, spec.format]);
@@ -627,6 +631,7 @@ export class DeckScene {
     spec.cards.forEach((c, i) => {
       c.duration = this.faces[i].duration;
       c.video = this.faces[i].video?.duration;
+      c.dive = this.faces[i].dive?.seconds;
     });
     this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16', hasCaptions(this.spec)));
     const { opening, closing } = this.timeline.rest;
@@ -706,13 +711,15 @@ export class DeckScene {
     const held = this.live && this.feels.get(f)?.face ? this.tilt.of(i) : null;
     const lean = held ? { rx: Math.round(held.rx * 500) / 500, ry: Math.round(held.ry * 500) / 500, lift: Math.round(held.lift * 50) / 50 } : undefined;
     const solo = this.heldSide?.i === i ? this.heldSide.side : null;
-    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '');
+    // a card by itself dives inside its own outline; in the video the dive is drawn over the frame
+    const dive = this.alone && f.dive && lt > REVEAL_LEAD && lt < REVEAL_LEAD + f.dive.seconds ? lt - REVEAL_LEAD : undefined;
+    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '') + (dive === undefined ? '' : `|dive ${dive.toFixed(3)}`);
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
       const c = f.compare;
       const compare = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
-      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean }, solo ? { ...f.data, compareShow: solo } : f.data, f.prepared, at);
+      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean, dive }, solo ? { ...f.data, compareShow: solo } : f.data, f.prepared, at);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
@@ -890,7 +897,7 @@ export class DeckScene {
    * Brings the card faces up to `t` on the way.
    */
   signature(t: number): string {
-    const screening = this.timeline.videos.some((s) => s && t > s.grow && t < s.back);
+    const screening = this.timeline.videos.some((s) => s && t > s.grow && t < s.back) || this.plungeAt(t) !== null;
     return JSON.stringify([
       this.width,
       this.height,
@@ -968,6 +975,49 @@ export class DeckScene {
     return f.veil;
   }
 
+  /** When card i dives, on the video's own clock; null for a card without a dive. */
+  diveSlot(i: number): { start: number; end: number } | null {
+    const dive = this.faces[i]?.dive;
+    if (!dive) return null;
+    const start = this.timeline.revealAt[i] + REVEAL_LEAD;
+    return { start, end: start + dive.seconds };
+  }
+
+  /** The card whose dive has left the frame's own picture at `t`, and how far into it. */
+  private plungeAt(t: number): { i: number; dive: CardDive; at: number; push: number } | null {
+    for (const [i, f] of this.faces.entries()) {
+      if (!f.dive) continue;
+      const at = this.localTime(i, t) - REVEAL_LEAD;
+      if (at <= 0 || at >= f.dive.seconds) continue;
+      const push = f.dive.push(at);
+      if (push > 0.001) return { i, dive: f.dive, at, push };
+    }
+    return null;
+  }
+
+  private plunge(renderer: THREE.WebGLRenderer, t: number): void {
+    const now = this.plungeAt(t);
+    const card = now && this.cards[now.i];
+    if (!now || !card || !card.group.visible) return;
+    const f = this.faces[now.i];
+    const world = this.worldOf(now.i);
+    // where the card stands in the picture just rendered
+    card.group.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld();
+    const corners = [0, 1, 2, 3].map((c) => new THREE.Vector3(((c % 2) - 0.5) * world.w, (0.5 - (c >> 1)) * world.h, 0).applyMatrix4(card.face.matrixWorld).project(this.camera));
+    const xs = corners.map((c) => ((c.x + 1) / 2) * this.width);
+    const ys = corners.map((c) => ((1 - c.y) / 2) * this.height);
+    const rect = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    const page = this.page(this.timeline.shell(t).tint);
+    this.cinema.plunge(renderer, {
+      push: now.push,
+      card: rect,
+      radius: (world.radius / world.w) * rect.w,
+      behind: page?.canvas ?? this.wall?.canvas ?? `#${(this.under as THREE.Color).getHexString()}`,
+      paint: (ctx, box, radius) => now.dive.paint(this.faceContext(now.i, ctx), box, radius, f.prepared, now.at),
+    });
+  }
+
   /** The video that has the screen at `t`, drawn over everything else. */
   private screen(renderer: THREE.WebGLRenderer, t: number): void {
     const i = this.timeline.videos.findIndex((s) => s && t > s.grow && t < s.back);
@@ -997,9 +1047,18 @@ export class DeckScene {
     return { w: shape.w + 2 * CARD_ROOM, h: shape.h + 2 * CARD_ROOM + head, room: CARD_ROOM, head };
   }
 
+  private drawAlone(i: number, lt: number): void {
+    this.alone = true;
+    try {
+      this.drawFace(i, lt);
+    } finally {
+      this.alone = false;
+    }
+  }
+
   /** What `renderCard` would draw: equal strings mean equal pictures. */
   cardSignature(i: number, lt: number): string {
-    this.drawFace(i, lt);
+    this.drawAlone(i, lt);
     const sp = this.faces[i].type.sticker;
     const motion = this.faces[i].type.motion?.(this.faces[i].data, lt);
     const notes = this.notes.get(i)?.map((n) => Math.min(NOTE_DRAWN, Math.max(0, lt - n.at))) ?? '';
@@ -1011,7 +1070,7 @@ export class DeckScene {
    * of one card and for the web page. The canvas should have the shape of `cardFrame`.
    */
   renderCard(renderer: THREE.WebGLRenderer, i: number, lt: number): void {
-    this.drawFace(i, lt);
+    this.drawAlone(i, lt);
     const card = this.cards[i];
     const sp = this.faces[i].type.sticker;
     if (card.sticker && sp) card.sticker.setPeel(clamp01((lt - sp.start) / sp.duration));
@@ -1059,8 +1118,8 @@ export class DeckScene {
    * fractions of it. The footer nearest to the viewer comes first among the footers.
    */
   chromeAt(t: number): ChromeSpot[] {
-    // a video that has the screen hides everything else
-    if (this.timeline.videos.some((s) => s && t > s.grow && t < s.back)) return [];
+    // a video or a dive that has the screen hides everything else
+    if (this.timeline.videos.some((s) => s && t > s.grow && t < s.back) || this.plungeAt(t) !== null) return [];
     const footers: (ChromeSpot & { far: number })[] = [];
     this.cards.forEach((card, i) => {
       const size = this.faceSizeOf(i);
@@ -1338,6 +1397,7 @@ export class DeckScene {
     } else this.scene.background = page?.tex ?? this.under;
     renderer.render(this.scene, this.camera);
     this.overlay.render(renderer);
+    this.plunge(renderer, t);
     this.screen(renderer, t);
   }
 

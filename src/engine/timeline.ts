@@ -25,7 +25,7 @@ export const CARD_REST = 6;
 /** The way back to the start when the opening or the closing is there to return from. */
 const LOOP_ENDS = 1.4;
 /** A card's content starts revealing this long before it lands, and rests this long once done. */
-const REVEAL_LEAD = 0.3;
+export const REVEAL_LEAD = 0.3;
 const REST_AFTER_REVEAL = 0.9;
 
 /** A video card: it rests, grows to the screen, plays, goes back and rests again. */
@@ -212,8 +212,8 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   if (N < 1) throw new Error('Deck needs at least one card');
   const opening = !spec.intro.hidden;
   const closing = !spec.outro.hidden;
-  /** The shortest rest a card can be given: long enough for its content reveal. */
-  const leastOf = (c: number): number => Math.max(MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL);
+  /** The shortest rest a card can be given: long enough for its content reveal, and for its dive. */
+  const leastOf = (c: number): number => Math.max(MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL, spec.cards[c].dive ?? 0);
   /** Rest time after landing: the spec's hold, or `CARD_REST` without one, never less than the content needs. */
   const holdOf = (c: number): number => {
     const { hold, video } = spec.cards[c];

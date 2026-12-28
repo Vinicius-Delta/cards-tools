@@ -44,6 +44,18 @@ export interface FaceContext {
   lean?: { rx: number; ry: number; lift: number };
   /** True for the small pictures a choice is made from: what would not read at that size is drawn bolder. */
   icon?: boolean;
+  /** For a card shown by itself: seconds into its dive, which then happens inside the card. */
+  dive?: number;
+}
+
+/** A card whose art takes the screen for a while after it lands. */
+export interface CardDive {
+  /** How long it lasts, from the moment the card lands; the card rests at least this long. */
+  seconds: number;
+  /** How far the card has grown toward the whole screen `t` seconds in, 0 to 1. */
+  push(t: number): number;
+  /** Draws the card as it is `t` seconds in, filling `box` with corners of `radius`, on `fc.ctx`. */
+  paint(fc: FaceContext, box: { x: number; y: number; w: number; h: number }, radius: number, prepared: unknown, t: number): void;
 }
 
 /** A card's own way of leaning: how far at its edge, how much it rolls and grows, and its spring. */
@@ -208,6 +220,8 @@ export interface CardType<D> {
   notes?(data: D): Note[];
   /** The card bursts as it arrives, in this color: a glow behind it and shards around it. */
   burst?(data: D): string | null;
+  /** A dive into the card's art after it lands; null: none. */
+  dive?(data: D): CardDive | null;
   /** On the editor's screen the card leans with the pointer, and this effect lies over it. */
   screenFx?(data: D): ScreenFx | null;
   /** What makes this card's video frames slow to draw, by the name the app shows; null when nothing does. */

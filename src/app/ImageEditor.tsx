@@ -26,7 +26,12 @@ export interface Surface {
 export interface Target {
   asset: string;
   side?: Side;
+  /** The card's field the picture is in, when it is not `image`. */
+  field?: string;
 }
+
+/** Where the framing of a target is kept in its card's data. */
+export const frameKey = ({ side, field }: Target): string => (side ? `compare${side}Frame` : `${field ?? 'image'}Frame`);
 
 /** A card as a surface, for the pictures of `targets`. `first` is the one it opens on, framed as it is. */
 export async function cardSurface(project: Project, cardId: string, targets: Target[], urlOf: (a: string) => string | undefined, first: [number, Framing]): Promise<Surface> {
@@ -46,11 +51,12 @@ export async function cardSurface(project: Project, cardId: string, targets: Tar
   let area: Box = { x: 0, y: 0, w: fs.w, h: fs.h };
   const card = (i: number, f: Framing): void => {
     const { side } = targets[i];
+    const key = frameKey(targets[i]);
     ctx.reset();
     ctx.imageSmoothingQuality = 'high';
     type.draw(
       { ctx, w: fs.w, h: fs.h, theme: input.theme, type: typeface(input.fonts), brand: input.brand, footer: input.footer, index: input.index, total: input.total, onPicture: (b) => (area = { ...b }) },
-      side ? { ...data, [`compare${side}Frame`]: f, compareShow: side } : { ...data, imageFrame: f },
+      side ? { ...data, [key]: f, compareShow: side } : { ...data, [key]: f },
       prepared,
       type.duration(data),
     );
