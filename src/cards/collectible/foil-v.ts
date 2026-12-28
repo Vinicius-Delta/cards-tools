@@ -311,6 +311,9 @@ export const FOIL_V_SCREEN: ScreenFx = {
   }),
 };
 
+/** How strong the streaks of that picture are. */
+const MARK = 0.55;
+
 /**
  * The holo as a very small picture of the card can show it: at that size its fine lines do not read,
  * so one broad streak of its colors, two faint ones and a few stars are laid on top.
@@ -336,11 +339,11 @@ export function foilMark(g: CanvasRenderingContext2D): void {
     across.addColorStop(0.6, 'rgba(90,225,255,0.9)');
     across.addColorStop(0.76, 'rgba(160,110,255,0.8)');
     across.addColorStop(1, 'rgba(160,110,255,0)');
-    g.globalAlpha = strength;
+    g.globalAlpha = strength * MARK;
     g.fillStyle = across;
     g.fillRect(0, 0, W, H);
   }
-  g.globalAlpha = 1;
+  g.globalAlpha = 0.8;
   g.fillStyle = '#fff';
   for (const [x, y, r] of [
     [250, 390, 90],
