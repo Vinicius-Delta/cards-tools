@@ -20,7 +20,7 @@ import { DARK_SHELL, LIGHT_SHELL } from '../engine/overlay';
 import { shownClosing } from '../engine/closing';
 import { mosaicPick, shownOpening } from '../engine/opening';
 import { drawQr, qrModules } from '../engine/qr';
-import { comparePanel, mosaicBoxes } from '../engine/openingArt';
+import { comparePanel, MOSAIC_GROW, mosaicBoxes } from '../engine/openingArt';
 import type { DeckSpec, FaceTheme, Format } from '../engine/types';
 import { cardSpec, shownCards, toDeckSpec, type Project } from '../project/schema';
 
@@ -50,6 +50,8 @@ interface Picture {
   url: string;
   /** A card of its own shape again, by itself: in a wide video it is small on `url`. */
   own?: string;
+  /** How much larger than its tile a "Mosaic" draws it: a see-through card. */
+  grow?: number;
 }
 
 const cache = new Map<string, Promise<Picture>>();
@@ -89,7 +91,7 @@ async function render(i: FaceInput): Promise<Picture> {
     contain(whole.ctx, face.canvas, shape.radius, 1);
     own = whole.canvas.toDataURL();
   }
-  return { canvas: out.canvas, url: out.canvas.toDataURL(), own };
+  return { canvas: out.canvas, url: out.canvas.toDataURL(), own, grow: shape?.body ? MOSAIC_GROW : undefined };
 }
 
 export function faceThumb(input: FaceInput): Promise<Picture> {
@@ -201,10 +203,13 @@ function openingThumb(spec: DeckSpec, wall: Backdrop | null, covers: Still[], ca
     return canvas.toDataURL();
   }
   if (template === 'mosaic') {
-    const faces = (upright.length ? upright : mosaicPick(spec.cards).map((i) => cards[i])).map((p) => p.canvas);
+    const faces = upright.length ? upright : mosaicPick(spec.cards).map((i) => cards[i]);
     const full = FORMAT_SIZE[spec.format ?? '9:16'];
     const k = canvas.width / full.width;
-    mosaicBoxes(full.width, full.height, faces[0].width / faces[0].height).forEach((b, i) => ctx.drawImage(faces[i], b.x * k, b.y * k, b.w * k, b.h * k));
+    mosaicBoxes(full.width, full.height, faces[0].canvas.width / faces[0].canvas.height).forEach((b, i) => {
+      const grow = faces[i].grow ?? 1;
+      ctx.drawImage(faces[i].canvas, (b.x - (b.w * (grow - 1)) / 2) * k, (b.y - (b.h * (grow - 1)) / 2) * k, b.w * grow * k, b.h * grow * k);
+    });
     textBars(ctx, words, canvas.height - 34, 10);
     return canvas.toDataURL();
   }

@@ -8,7 +8,7 @@ import { assetOfUrl, fitOf, isVideoName } from '../project/media';
 import { Cinema, type Box, type Veil } from './cinema';
 import { shownClosing } from './closing';
 import { mosaicPick, shownOpening } from './opening';
-import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
+import { compareArt, MOSAIC_GROW, mosaicArt, OpeningLayer, pictureArt, type Art, type MosaicFace } from './openingArt';
 import { createBurst, type Burst } from './burst';
 import { shapeOf, type CardType, type FaceContext, type LeanFeel, type LiveState } from '../cards/types';
 import { createCard, type Card } from './card';
@@ -385,18 +385,23 @@ export class DeckScene {
       // upright in a wide video too: four landscape faces in a row come out small
       const upright = this.spec.format === '4:5' ? '4:5' : '9:16';
       const { w, h } = faceSize(upright);
-      const faces = mosaicPick(this.spec.cards).map((i) => {
+      const faces = mosaicPick(this.spec.cards).map((i): MosaicFace => {
         const f = this.faces[i];
         const { canvas, ctx } = makeFaceCanvas(upright);
         if (!f.shape) {
           f.type.draw({ ...this.faceContext(i, ctx), w, h, clock: this.stillClock(f) }, f.data, f.prepared, f.duration);
-          return canvas;
+          return { image: canvas };
         }
         // a card of its own shape stands whole in the box, the rest of it see-through
         const own = makeFaceCanvas(this.spec.format, f.shape);
         f.type.draw({ ...this.faceContext(i, own.ctx), clock: this.stillClock(f) }, f.data, f.prepared, f.duration);
         contain(ctx, own.canvas, f.shape.radius, 1);
-        return canvas;
+        // where contain put it, so that the solid part is found there
+        const k = Math.min(canvas.width / own.canvas.width, canvas.height / own.canvas.height);
+        const [x, y] = [(canvas.width - own.canvas.width * k) / 2, (canvas.height - own.canvas.height * k) / 2];
+        const body = f.shape.body;
+        const solid = body ?? { x: 0, y: 0, w: own.canvas.width, h: own.canvas.height, r: f.shape.radius };
+        return { image: canvas, cut: { x: x + solid.x * k, y: y + solid.y * k, w: solid.w * k, h: solid.h * k, r: solid.r * k, grow: body ? MOSAIC_GROW : 1 } };
       });
       return mosaicArt(faces, CARD_RADIUS / CARD_SHAPES[upright].w);
     }

@@ -218,15 +218,27 @@ export function mosaicBoxes(W: number, H: number, ratio: number): Box[] {
   return [0, 1, 2, 3].map((i) => ({ x: left + (i % 2) * (w + gap), y: 0.103 * H + Math.floor(i / 2) * (h + gap), w, h }));
 }
 
+/** How much larger than its tile a see-through card with a solid part of its own stands in a "Mosaic". */
+export const MOSAIC_GROW = 1.12;
+
+/**
+ * One of the four in a "Mosaic". `cut`: a card of a shape of its own, which stands on no tile: its
+ * solid part, in the picture's pixels, casts the shadow, and it is drawn `grow` times its tile.
+ */
+export interface MosaicFace {
+  image: Still;
+  cut?: { x: number; y: number; w: number; h: number; r: number; grow: number };
+}
+
 /** `faces` are the four cards, each already drawn in full, upright in a wide video too. */
-export function mosaicArt(faces: Still[], radius: number): Art {
+export function mosaicArt(faces: MosaicFace[], radius: number): Art {
   const risen = (i: number, t: number): number => clamp01((t - RISE_AT - i * RISE_STEP) / RISE);
   return {
     key: (t) => faces.map((_, i) => risen(i, t)).join(),
     draw(ctx, W, H, t) {
       const u = Math.min(W, H) / 1080;
-      const boxes = mosaicBoxes(W, H, faces[0].width / faces[0].height);
-      faces.forEach((face, i) => {
+      const boxes = mosaicBoxes(W, H, faces[0].image.width / faces[0].image.height);
+      faces.forEach(({ image, cut }, i) => {
         const p = risen(i, t);
         if (p <= 0) return;
         const b = boxes[i];
@@ -237,14 +249,34 @@ export function mosaicArt(faces: Still[], radius: number): Art {
         ctx.shadowColor = 'rgba(30,20,12,0.2)';
         ctx.shadowBlur = 44 * u;
         ctx.shadowOffsetY = 16 * u;
-        ctx.beginPath();
-        ctx.roundRect(b.x, y, b.w, b.h, r);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-        ctx.shadowColor = 'transparent';
-        ctx.clip();
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(face, b.x, y, b.w, b.h);
+        if (cut) {
+          const k = (b.w / image.width) * cut.grow;
+          ctx.translate(b.x + b.w / 2, y + b.h / 2);
+          ctx.scale(k, k);
+          ctx.translate(-image.width / 2, -image.height / 2);
+          const solid = (): void => ctx.roundRect(cut.x, cut.y, cut.w, cut.h, cut.r);
+          ctx.save();
+          // only the shadow: what casts it is kept out of the picture, so no rim of it shows
+          ctx.beginPath();
+          ctx.rect(-image.width, -image.height, 3 * image.width, 3 * image.height);
+          solid();
+          ctx.clip('evenodd');
+          ctx.beginPath();
+          solid();
+          ctx.fill();
+          ctx.restore();
+          ctx.shadowColor = 'transparent';
+          ctx.drawImage(image, 0, 0);
+        } else {
+          ctx.beginPath();
+          ctx.roundRect(b.x, y, b.w, b.h, r);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.shadowColor = 'transparent';
+          ctx.clip();
+          ctx.drawImage(image, b.x, y, b.w, b.h);
+        }
         ctx.restore();
       });
     },
