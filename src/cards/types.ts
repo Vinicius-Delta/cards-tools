@@ -39,6 +39,8 @@ export interface FaceContext {
   clock?: number;
   /** Set on the editor's screen, which lays the card's `screenFx` over it: the card leaves it out. */
   screen?: boolean;
+  /** True for the small pictures a choice is made from: what would not read at that size is drawn bolder. */
+  icon?: boolean;
 }
 
 /**

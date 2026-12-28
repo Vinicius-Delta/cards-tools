@@ -41,6 +41,8 @@ export interface FaceInput {
   total: number;
   /** Width in pixels of the picture (in the card's shape); thumbnail size when absent. */
   width?: number;
+  /** A picture to choose by, shown very small (see `FaceContext.icon`). */
+  icon?: boolean;
 }
 
 interface Picture {
@@ -72,7 +74,7 @@ async function render(i: FaceInput): Promise<Picture> {
   const face = shape ? makeFaceCanvas(i.format, shape) : (faces[i.format] ??= makeFaceCanvas(i.format));
   face.ctx.reset();
   const drawn = shape ?? size;
-  type.draw({ ctx: face.ctx, w: drawn.w, h: drawn.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, footer: i.footer, index: i.index, total: i.total }, data, prepared, type.duration(data));
+  type.draw({ ctx: face.ctx, w: drawn.w, h: drawn.h, theme: i.theme, type: typeface(i.fonts), brand: i.brand, footer: i.footer, index: i.index, total: i.total, icon: i.icon }, data, prepared, type.duration(data));
   // the peeling sticker is a separate object in the video: it is not on the picture
   const w = i.width ?? sizeOf(i.format).w;
   const h = Math.round((w * size.h) / size.w);

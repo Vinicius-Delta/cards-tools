@@ -12,7 +12,7 @@ import type { CardType, Field, FaceContext } from '../types';
 import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf, LAYOUTS, mix, modelOf, MODELS, TEMPLATES, TYPES, type Layout, type Model } from './colors';
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
-import { FOIL_V, FOIL_V_SCREEN, foilV } from './foil-v';
+import { FOIL_V, FOIL_V_SCREEN, foilMark, foilV } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { drawImpact, IMPACT_BODY, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
@@ -590,7 +590,10 @@ function spell(c: Ground): void {
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
   lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
   // the V foil lies over the whole card, so it comes last
-  if (isFoil(d) && !fc.screen) foilV(g, fc.clock ?? FOIL_V.still);
+  if (isFoil(d) && !fc.screen) {
+    foilV(g, fc.clock ?? FOIL_V.still);
+    if (fc.icon) foilMark(g);
+  }
 }
 
 // ---- duel -----------------------------------------------------------------------------------------

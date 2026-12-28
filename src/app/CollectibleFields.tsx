@@ -58,7 +58,7 @@ function Face({ project, card, change, urlOf }: { project: Project; card: Projec
     let live = true;
     const position = project.cards.findIndex((c) => c.id === card.id);
     const input = cardFace(project, card.id, urlOf, position);
-    void faceThumb({ ...input, data: { ...input.data, ...(JSON.parse(what) as Record<string, unknown>) } }).then((p) => live && setUrl(p.own ?? p.url));
+    void faceThumb({ ...input, icon: true, data: { ...input.data, ...(JSON.parse(what) as Record<string, unknown>) } }).then((p) => live && setUrl(p.own ?? p.url));
     return () => {
       live = false;
     };

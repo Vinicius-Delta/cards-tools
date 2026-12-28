@@ -311,6 +311,57 @@ export const FOIL_V_SCREEN: ScreenFx = {
   }),
 };
 
+/**
+ * The holo as a very small picture of the card can show it: at that size its fine lines do not read,
+ * so one broad streak of its colors, two faint ones and a few stars are laid on top.
+ */
+export function foilMark(g: CanvasRenderingContext2D): void {
+  const dx = Math.sin(ANGLE);
+  const dy = Math.cos(ANGLE);
+  // across the middle of the art
+  const middle = 600 * dx + 640 * dy;
+  g.save();
+  g.globalCompositeOperation = 'screen';
+  for (const [shift, half, strength] of [
+    [0, 210, 1],
+    [540, 90, 0.7],
+    [-500, 70, 0.6],
+  ]) {
+    const t = middle + shift;
+    const across = g.createLinearGradient(dx * (t - half), dy * (t - half), dx * (t + half), dy * (t + half));
+    across.addColorStop(0, 'rgba(255,70,180,0)');
+    across.addColorStop(0.24, 'rgba(255,70,180,0.8)');
+    across.addColorStop(0.4, 'rgba(255,215,90,0.9)');
+    across.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+    across.addColorStop(0.6, 'rgba(90,225,255,0.9)');
+    across.addColorStop(0.76, 'rgba(160,110,255,0.8)');
+    across.addColorStop(1, 'rgba(160,110,255,0)');
+    g.globalAlpha = strength;
+    g.fillStyle = across;
+    g.fillRect(0, 0, W, H);
+  }
+  g.globalAlpha = 1;
+  g.fillStyle = '#fff';
+  for (const [x, y, r] of [
+    [250, 390, 90],
+    [950, 330, 62],
+    [990, 800, 80],
+    [210, 850, 56],
+  ]) {
+    g.beginPath();
+    g.moveTo(x, y - r);
+    for (const [px, py] of [
+      [x + r, y],
+      [x, y + r],
+      [x - r, y],
+      [x, y - r],
+    ])
+      g.quadraticCurveTo(x, y, px, py);
+    g.fill();
+  }
+  g.restore();
+}
+
 /** Lays the holo over all that `g`'s canvas holds, at moment `clock` of the loop: for a video or a picture. */
 export function foilV(g: CanvasRenderingContext2D, clock: number): void {
   if (!painter || painter.gl.isContextLost()) painter = build();
