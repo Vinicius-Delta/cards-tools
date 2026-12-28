@@ -324,7 +324,8 @@ const glow = (g: Ctx, x: number, y: number, r: number, color: string, a: number)
 function iridescent(g: Ctx, c: number, rx: number, ry: number): void {
   const turn = (Math.PI * 2 * c) / IMPACT_LOOP.seconds;
   const hues = ['#4ef3ff', '#8a6bff', '#ff54c8', '#ffd45a', '#63ffa6'];
-  const run = g.createConicGradient(turn + ry * 9 - rx * 6, 600, 840);
+  // the hues go twice round the band: half a turn in the loop shows the same colors again
+  const run = g.createConicGradient(turn / 2 + ry * 9 - rx * 6, 600, 840);
   [...hues, ...hues, hues[0]].forEach((color, i, all) => run.addColorStop(i / (all.length - 1), color));
   const trace = (grow: number, r: number): void => g.roundRect(IMP.x - grow, IMP.y - grow, IMP.w + 2 * grow, IMP.h + 2 * grow, r);
   g.save();
