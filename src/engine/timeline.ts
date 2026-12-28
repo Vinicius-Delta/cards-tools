@@ -20,6 +20,8 @@ const D_RISE = 0.85;
 const GRID_MOVE = 1.0;
 const GRID_STAGGER = 0.06;
 const MIN_HOLD = 1.2;
+/** How long a card rests after landing when nothing else is asked, in seconds. */
+export const CARD_REST = 6;
 /** The way back to the start when the opening or the closing is there to return from. */
 const LOOP_ENDS = 1.4;
 /** A card's content starts revealing this long before it lands, and rests this long once done. */
@@ -208,11 +210,13 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   if (N < 1) throw new Error('Deck needs at least one card');
   const opening = !spec.intro.hidden;
   const closing = !spec.outro.hidden;
-  /** Rest time after landing: at least the spec's hold, and long enough for the content reveal. */
+  /** The shortest rest a card can be given: long enough for its content reveal. */
+  const leastOf = (c: number): number => Math.max(MIN_HOLD, spec.cards[c].duration - REVEAL_LEAD + REST_AFTER_REVEAL);
+  /** Rest time after landing: the spec's hold, or `CARD_REST` without one, never less than the content needs. */
   const holdOf = (c: number): number => {
-    const { hold = 0, duration, video } = spec.cards[c];
+    const { hold, video } = spec.cards[c];
     if (video) return leadOf(c) + 2 * VIDEO_GROW + video + VIDEO_TAIL;
-    return Math.max(hold, MIN_HOLD, duration - REVEAL_LEAD + REST_AFTER_REVEAL);
+    return Math.max(hold ?? CARD_REST, leastOf(c));
   };
   const leadOf = (c: number): number => Math.max(spec.cards[c].hold ?? 0, VIDEO_LEAD);
 
@@ -605,9 +609,9 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const parts: Timeline['parts'] = {
     opening: opening ? fixed(0, transStart[0], openingAuto, openingAuto, openingAuto) : null,
     cards: transStart.map((start, c) => {
-      const { duration: reveal, video } = spec.cards[c];
-      const auto = arrive[c] + (video ? holdOf(c) : Math.max(MIN_HOLD, reveal - REVEAL_LEAD + REST_AFTER_REVEAL));
-      return fixed(start, holdEnd[c], auto, auto, arrive[c]);
+      const { video } = spec.cards[c];
+      const auto = arrive[c] + (video ? holdOf(c) : Math.max(CARD_REST, leastOf(c)));
+      return fixed(start, holdEnd[c], auto, video ? auto : arrive[c] + leastOf(c), arrive[c]);
     }),
     closing: closing ? fixed(tp, played, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
   };

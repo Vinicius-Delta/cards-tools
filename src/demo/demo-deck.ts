@@ -16,6 +16,7 @@ const card = (
  */
 export const DEMO_PROJECT: Project = {
   version: 2,
+  cardRest: 6,
   transition: 'swipe',
   name: 'Orbit (demo)',
   format: '9:16',

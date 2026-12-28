@@ -459,8 +459,9 @@ const older = parseProject({ version: 2, cards: [{ type: 'full-image', data: { i
 assert.deepEqual([older.data.videoIn, older.data.videoOut, older.data.videoFor], [0, 0, '']);
 
 // ---- a card stays for the sum of its blocks ------------------------------------------------
-const stayOf = (blocks: string[], data: object): string => {
-  const spec = resolveTimelineSpec(toDeckSpec(parseProject({ version: 2, cards: [{ type: 'statement', blocks, data }] })));
+// the shortest it can be given (`hold: 0`); without a hold of its own a card rests for 6
+const stayOf = (blocks: string[], data: object, card: object = { hold: 0 }): string => {
+  const spec = resolveTimelineSpec(toDeckSpec(parseProject({ version: 2, cardRest: 6, cards: [{ type: 'statement', blocks, data, ...card }] })));
   const tl = buildTimeline(spec, computeLayout(9 / 16, '9:16'));
   return (tl.holdEnd[0] - tl.landing[0]).toFixed(2);
 };
@@ -468,6 +469,12 @@ const stayOf = (blocks: string[], data: object): string => {
 assert.equal(stayOf(['title', 'stat', 'chart'], { title: 'Onboarding got shorter' }), '6.50');
 // the short, medium and long cards of the approved mockup
 assert.equal(stayOf(['title'], { title: 'Funciona offline' }), '1.80');
+assert.equal(stayOf(['title'], { title: 'Funciona offline' }, {}), '6.00');
+assert.equal(stayOf(['title'], { title: 'Funciona offline' }, { hold: 8 }), '8.00');
+assert.equal(stayOf(['title', 'stat', 'chart'], { title: 'Onboarding got shorter' }, {}), '6.50');
+// a hold saved before cards rested 6 s is dropped on reading, one saved since is kept
+assert.equal(parseProject({ version: 2, cards: [{ type: 'blank', hold: 2 }] }).cards[0].hold, undefined);
+assert.equal(parseProject({ version: 2, cardRest: 6, cards: [{ type: 'blank', hold: 2 }] }).cards[0].hold, 2);
 assert.equal(stayOf(['title', 'text'], { title: 'Salva antes de enviar', body: 'Cada mudança fica no aparelho e sobe quando a conexão volta.' }), '3.75');
 assert.equal(
   stayOf(['title', 'text'], {

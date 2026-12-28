@@ -1,4 +1,4 @@
-import { CLOSING_HOLD } from '../engine/timeline';
+import { CARD_REST, CLOSING_HOLD } from '../engine/timeline';
 import { ALL_BLOCK_FIELDS, cardCaption, CARD_TYPES, getCardType, rendererFor, templateBlocks } from '../cards';
 import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
@@ -76,6 +76,8 @@ export interface ProjectPoint {
 export interface Project {
   /** 2: cards are made of blocks and arrive all in the same way. */
   version: 2;
+  /** The automatic rest the cards' own holds were set against (timeline.ts); older files have none. */
+  cardRest?: number;
   name: string;
   format: Format;
   theme: ProjectTheme;
@@ -163,6 +165,7 @@ export function newCard(project: Project, typeId: string): ProjectCard {
 export function blankProject(): Project {
   const p: Project = {
     version: 2,
+    cardRest: CARD_REST,
     name: 'Untitled project',
     transition: 'swipe',
     format: '9:16',
@@ -430,7 +433,8 @@ export function parseProject(json: unknown): Project {
         isObj(c.caption) && typeof c.caption.kicker === 'string' && typeof c.caption.line === 'string'
           ? { kicker: c.caption.kicker, line: c.caption.line }
           : undefined,
-      hold: typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
+      // a hold set when cards rested for less by themselves is dropped: every card takes the new rest
+      hold: json.cardRest === CARD_REST && typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
       carried: parseCarried(c.carried),
       hidden: c.hidden === true || undefined,
     };
@@ -442,6 +446,7 @@ export function parseProject(json: unknown): Project {
     BACK_PATTERNS.find((b) => b === theme.back) ?? THEME_PRESETS.find((t) => t.colors.join() === saved?.join().toLowerCase())?.back ?? base.theme.back;
   const out: Project = {
     version: 2,
+    cardRest: CARD_REST,
     transition: json.version === 1 ? commonTransition(cardsIn) : (TRANSITIONS.find((t) => t === json.transition) ?? base.transition),
     name: typeof json.name === 'string' ? json.name : base.name,
     format: json.format === '16:9' || json.format === '4:5' ? json.format : '9:16',

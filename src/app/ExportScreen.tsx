@@ -378,7 +378,7 @@ export function DurationStrip({
         number: String(i + 1),
         name: cardSummary(c),
         part: parts.cards[i],
-        edited: parts.cards[i].end - parts.cards[i].start > parts.cards[i].auto + 0.05,
+        edited: Math.abs(parts.cards[i].end - parts.cards[i].start - parts.cards[i].auto) > 0.05,
         video: videoCard(c),
         seek: rest.cards[i],
       })),
@@ -410,7 +410,7 @@ export function DurationStrip({
           else {
             const card = d.cards.find((c) => c.id === key);
             // a card cannot be shorter than it takes to show its content
-            if (card) card.hold = automatic || wanted <= part.auto ? undefined : Math.round((wanted - part.lead) * 100) / 100;
+            if (card) card.hold = automatic ? undefined : Math.round((wanted - part.lead) * 100) / 100;
           }
         }, `length:${key}`);
       },
