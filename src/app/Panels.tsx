@@ -121,7 +121,7 @@ export function DeckList({
                 }}
               >
                 <span className={thumbs.own[c.id] ? 'thumb own' : 'thumb'}>
-                  {thumbs.cards[c.id] ? <img src={thumbs.own[c.id] ?? thumbs.cards[c.id]} alt="" draggable={false} /> : null}
+                  {thumbs.cards[c.id] ? <img src={thumbs.own[c.id] ?? thumbs.cards[c.id]} alt="" draggable={false} style={thumbs.zoom[c.id] ? { scale: String(thumbs.zoom[c.id]) } : undefined} /> : null}
                 </span>
                 <span className="num">{place ?? '–'}</span>
                 <span className="meta">

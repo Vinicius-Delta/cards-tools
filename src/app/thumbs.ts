@@ -52,6 +52,8 @@ interface Picture {
   own?: string;
   /** How much larger than its tile a "Mosaic" draws it: a see-through card. */
   grow?: number;
+  /** How much larger `own` is shown for its solid part to be a card's size: a see-through card. */
+  zoom?: number;
 }
 
 const cache = new Map<string, Promise<Picture>>();
@@ -91,7 +93,7 @@ async function render(i: FaceInput): Promise<Picture> {
     contain(whole.ctx, face.canvas, shape.radius, 1);
     own = whole.canvas.toDataURL();
   }
-  return { canvas: out.canvas, url: out.canvas.toDataURL(), own, grow: shape?.body ? MOSAIC_GROW : undefined };
+  return { canvas: out.canvas, url: out.canvas.toDataURL(), own, grow: shape?.body ? MOSAIC_GROW : undefined, zoom: shape?.body ? shape.w / shape.body.w : undefined };
 }
 
 export function faceThumb(input: FaceInput): Promise<Picture> {
@@ -342,13 +344,15 @@ export interface DeckThumbs {
   cards: Record<string, string>;
   /** The cards of a shape of their own, each by itself. */
   own: Record<string, string>;
+  /** Those of them with see-through around, and by how much each is shown larger. */
+  zoom: Record<string, number>;
   opening?: string;
   closing?: string;
 }
 
 /** Thumbnails for the card list, refreshed shortly after the project stops changing. */
 export function useDeckThumbs(project: Project, urlOf: (asset: string) => string | undefined): DeckThumbs {
-  const [thumbs, setThumbs] = useState<DeckThumbs>({ cards: {}, own: {} });
+  const [thumbs, setThumbs] = useState<DeckThumbs>({ cards: {}, own: {}, zoom: {} });
   useEffect(() => {
     let live = true;
     const handle = window.setTimeout(() => {
@@ -365,6 +369,7 @@ export function useDeckThumbs(project: Project, urlOf: (asset: string) => string
         setThumbs({
           cards: Object.fromEntries(project.cards.map((c, i) => [c.id, pics[i].url])),
           own: Object.fromEntries(project.cards.flatMap((c, i) => (pics[i].own ? [[c.id, pics[i].own!]] : []))),
+          zoom: Object.fromEntries(project.cards.flatMap((c, i) => (pics[i].zoom ? [[c.id, pics[i].zoom!]] : []))),
           opening: openingThumb(spec, wall, covers, pics.filter((_, i) => shown.includes(project.cards[i])), upright),
           closing: closingThumb(spec, pics.filter((_, i) => shown.includes(project.cards[i])), wall),
         });

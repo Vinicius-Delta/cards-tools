@@ -106,9 +106,9 @@ button.eye:hover:not(:disabled) { background: #2c2d33; color: var(--text); }
 .carditem .thumb { width: 36px; height: 48px; flex: none; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.18); background: #101113; }
 .carditem .thumb img { display: block; width: 100%; height: 100%; border-radius: 4px; }
 .cards.wide .thumb { width: 48px; height: 32px; }
-/* a card of its own shape stands whole in a box of that shape, in the column's middle */
-.carditem .thumb.own, .cards.wide .thumb.own { width: 34px; height: 48px; margin: 0 1px; }
-.carditem .thumb.own img { object-fit: contain; }
+/* a card of its own shape stands by itself, on no tile: what is see-through around it shows the list */
+.carditem .thumb.own, .cards.wide .thumb.own { width: 34px; height: 48px; margin: 0 1px; border: 0; background: none; }
+.carditem .thumb.own img { object-fit: contain; border-radius: 0; }
 .cards.wide .thumb.own { margin: 0 7px; }
 .carditem .num { width: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .carditem .meta { display: flex; flex: 1; flex-direction: column; min-width: 0; }
