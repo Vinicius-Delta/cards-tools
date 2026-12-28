@@ -130,6 +130,21 @@ function FieldEditor({ field, value, onChange, path, bare }: Props): React.JSX.E
     case 'text':
     case 'multiline':
     case 'number':
+      if (field.kind === 'number' && field.slider) {
+        const amount = typeof value === 'number' && Number.isFinite(value) ? value : (field.min ?? 0);
+        return (
+          <label className="row">
+            <span>{field.label}</span>
+            <span className="slide">
+              <input type="range" min={field.min} max={field.max} step={field.step ?? 1} value={amount} onChange={(e) => onChange(Number(e.target.value), path)} />
+              <small>
+                {amount}
+                {field.unit}
+              </small>
+            </span>
+          </label>
+        );
+      }
       return (
         <label className="row">
           <span>{field.label}</span>

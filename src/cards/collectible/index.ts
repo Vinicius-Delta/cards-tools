@@ -15,7 +15,7 @@ import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { FOIL_V, FOIL_V_SCREEN, foilMark, foilV } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { NOTE_LIMIT } from '../../engine/notes';
-import { drawImpact, impactNotes, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
+import { BACKDROP_BLUR, drawImpact, impactNotes, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
 /** The face in pixels, and the corner radius: a printed card's 5:7. */
@@ -68,6 +68,8 @@ export interface CollectibleData {
   power: number;
   costNote: string;
   powerNote: string;
+  /** How out of focus an impact card's art is behind the figure, 0 to 100. */
+  backdropBlur: number;
   /** An impact card's word above its effect text; off leaves the text alone. */
   showLabel: boolean;
   rarity: string;
@@ -699,6 +701,7 @@ export const collectible: CardType<CollectibleData> = {
     // picked with pictures, under the kind
     { key: 'rarity', label: 'Rarity', kind: 'select', options: RARITIES.map((r) => r.id), optionLabels: RARITIES.map((r) => r.label), hint: 'Impact only. Each keeps what the one before gained: the figure leaves the frame, depth, moving art, a shining name, a running border and, at the top, an iridescent frame with confetti.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
+    { key: 'backdropBlur', label: 'Background blur', kind: 'number', min: 0, max: 100, step: 5, slider: true, unit: '%', showIf: (d) => isImpact(d) && rarityOf(d.rarity) >= 3 && !/\.gif$/i.test(String(d.image)), hint: 'For the art behind the figure, on rare and up with a still picture. 0% leaves it sharp; 40% is the usual.' },
     { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
     { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card', showIf: (d) => !isImpact(d) },
@@ -782,6 +785,7 @@ export const collectible: CardType<CollectibleData> = {
     costNote: '',
     powerNote: '',
     showLabel: true,
+    backdropBlur: BACKDROP_BLUR,
   },
   duration: (d) => DURATION[modelOf(d.model)],
   notes: (d) => (modelOf(d.model) === 'impact' ? impactNotes(d) : []),

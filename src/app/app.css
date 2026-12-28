@@ -750,6 +750,9 @@ button.icon[aria-pressed='true'] { background: var(--accent); border-color: var(
 .sec small { float: right; font-weight: 400; font-size: 12px; }
 .wallpaper > .dropzone { margin-top: 0; }
 .wallpaper .blur { margin-top: 12px; }
+.row > .slide { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.row > .slide input { flex: 1; min-width: 0; }
+.row > .slide small { width: 38px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .wallpaper .switch { width: 100%; justify-content: space-between; }
 .wallpaper .switch:hover:not(:disabled) { background: none; }
 .wallpaper .amount { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }

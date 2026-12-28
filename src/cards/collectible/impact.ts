@@ -95,6 +95,7 @@ export interface ImpactData {
   image: string;
   imageFrame?: unknown;
   cutout: string;
+  backdropBlur?: number;
 }
 
 // ---- what is kept ---------------------------------------------------------------------------------
@@ -177,14 +178,20 @@ const SPARKS = (() => {
 /** The tilt a card with depth is seen at, at rest. */
 const TILT = { x: 0.22, y: -0.1 };
 
+/** The usual blur of the art behind the figure, out of 100; each 5 is a pixel of the card's canvas. */
+export const BACKDROP_BLUR = 40;
+const blurOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : BACKDROP_BLUR);
+
 /** The art in the window (a burst of dusk where there is none), out of focus from rare up. */
 function backdrop(g: Ctx, level: number, art: ReturnType<typeof frameOf> | null, d: ImpactData): void {
   g.save();
   clipWindow(g);
-  if (level >= 3) g.filter = 'blur(8px) brightness(0.82)';
+  const blur = level >= 3 ? blurOf(d.backdropBlur) / 5 : 0;
+  if (level >= 3) g.filter = `blur(${blur}px) brightness(0.82)`;
   if (art) {
     // a little over the window, so that the blur has no soft edge
-    drawFramed(g, art, { x: IMP.x - 16, y: IMP.y - 16, w: IMP.w + 32, h: IMP.h + 32 }, framingOf(d.imageFrame));
+    const over = Math.max(16, blur * 2);
+    drawFramed(g, art, { x: IMP.x - over, y: IMP.y - over, w: IMP.w + 2 * over, h: IMP.h + 2 * over }, framingOf(d.imageFrame));
   } else {
     const sky = g.createLinearGradient(0, IMP.y, 0, IMP.y + IMP.h);
     sky.addColorStop(0, '#2b1668');
@@ -704,7 +711,7 @@ function paintCard(o: Drawing, level: number): void {
   if (art instanceof Animation) {
     setIn(q);
     backdrop(q, Math.min(level, 2), frameOf(art, fc.clock), d);
-  } else q.drawImage(layer(`back ${level >= 3} ${art ? d.image : ''} ${framing}`, (k) => backdrop(k, level, art, d)), 0, 0);
+  } else q.drawImage(layer(`back ${level >= 3 ? blurOf(d.backdropBlur) : ''} ${art ? d.image : ''} ${framing}`, (k) => backdrop(k, level, art, d)), 0, 0);
   q.restore();
   q.save();
   setIn(q);

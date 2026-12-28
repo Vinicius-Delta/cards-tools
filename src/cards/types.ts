@@ -121,7 +121,8 @@ export type Field = FieldLayout &
     | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean; compare?: boolean }
     /** `emptyValue`: the stored number that an empty box stands for. */
     /** `trim`: the strip that sets which part of a video plays. */
-    | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number; trim?: boolean }
+    /** `slider`: dragged between `min` and `max`, with the number and `unit` beside it. */
+    | { key: string; label: string; kind: 'number'; min?: number; max?: number; step?: number; emptyValue?: number; trim?: boolean; slider?: boolean; unit?: string }
     /**
      * `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`.
      * `pictures`: a button that opens one small picture per option (the chart's views).
