@@ -9,7 +9,6 @@
  * What holds still is painted once and kept; only what moves is drawn on every frame.
  */
 import { HIT, popAt } from '../../engine/burst';
-import { REVEAL_LEAD } from '../../engine/timeline';
 import { NOTE_LIMIT, type Note } from '../../engine/notes';
 import { drawFramed, framingOf } from '../framing';
 import { rng } from '../kit';
@@ -55,6 +54,8 @@ export const rarityOf = (v: unknown): number => {
 export const NAME_FONTS = ['Erica One', 'Alegreya SC', 'Archivo', 'Bitter', 'Gloock', 'Outfit', 'Playfair Display'];
 
 export const IMPACT_SECONDS = 2.2;
+/** How far into the entrance the first note starts to draw. */
+const NOTE_AT = 1.2;
 /** From epic up the art moves while the card is in view; a picture of it shows the moment `still`. */
 export const IMPACT_LOOP = { seconds: 8, from: 0, to: 8, still: 0.3 };
 /** The pointer's hold on this card: a loose spring that goes a little past and settles, with a roll. */
@@ -73,8 +74,8 @@ export function impactMotion(t: number): { turn: number; rx: number; ry: number;
 export function impactNotes(d: Pick<ImpactData, 'cost' | 'power' | 'costNote' | 'powerNote'>): Note[] {
   return ([['cost', 'costNote', 196, 164, -1], ['power', 'powerNote', 1004, 180, 1]] as const).flatMap(([number, note, x, r, side]) => {
     const text = [...String(d[note] ?? '').replace(/\s+/g, ' ').trim()].slice(0, NOTE_LIMIT).join('');
-    // as the card lands, the right one a moment after the left one
-    return text && symbol(d[number]) !== null ? [{ text, x: inner(x, 600), y: inner(270, 840), r: r * SET, side, at: REVEAL_LEAD + (side > 0 ? 0.2 : 0) }] : [];
+    // the right one starts a moment after the left one
+    return text && symbol(d[number]) !== null ? [{ text, x: inner(x, 600), y: inner(270, 840), r: r * SET, side, at: NOTE_AT + (side > 0 ? 0.2 : 0) }] : [];
   });
 }
 

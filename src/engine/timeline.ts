@@ -25,7 +25,7 @@ export const CARD_REST = 6;
 /** The way back to the start when the opening or the closing is there to return from. */
 const LOOP_ENDS = 1.4;
 /** A card's content starts revealing this long before it lands, and rests this long once done. */
-export const REVEAL_LEAD = 0.3;
+const REVEAL_LEAD = 0.3;
 const REST_AFTER_REVEAL = 0.9;
 
 /** A video card: it rests, grows to the screen, plays, goes back and rests again. */
