@@ -66,6 +66,24 @@ export interface ScreenFx {
   glsl: string;
   textures: Record<string, () => HTMLCanvasElement>;
   uniforms(clock: number, live: LiveState): Record<string, number | number[]>;
+  /** Small pictures the effect reads as a layer of their own, added up on black over the card. */
+  sprites?: ScreenSprites;
+}
+
+export interface ScreenSprites {
+  /** The sampler the effect reads the layer from. */
+  uniform: string;
+  /** The pictures, in a grid of `columns` x `rows`. */
+  atlas: () => HTMLCanvasElement;
+  columns: number;
+  rows: number;
+  /** The most there are at once. */
+  count: number;
+  /**
+   * For one card: each call fills `out` with `x, y, side, column, row, alpha` for each picture in
+   * sight (card pixels, of its middle), and returns how many there are.
+   */
+  make(): (clock: number, live: LiveState, out: Float32Array) => number;
 }
 
 /**

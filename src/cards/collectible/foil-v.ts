@@ -1,8 +1,8 @@
 /**
  * The spell card's second foil, the "V" style: a holo over the whole finished card, words included.
  * A few thin diagonal lines glide across it in opposite directions, level rainbow bands under them
- * give their color, sparkle grain shows on them, and a glare follows the light. Little of it reaches
- * the panels that carry the words.
+ * give their color, sparkle grain shows on them, a glare follows the light, and specks flash here and
+ * there (foil-sparkles.ts). Little of it reaches the panels that carry the words.
  *
  * On screen the motion never comes round again, and the light follows the pointer over the card
  * (engine/tilt.ts). A video or a picture of the card takes a 5 s loop with no seam.
@@ -14,6 +14,7 @@
  */
 import { rng } from '../kit';
 import type { LiveState, ScreenFx } from '../types';
+import { screenSparkles, sparklesOfLoop } from './foil-sparkles';
 
 const W = 1200;
 const H = 1680;
@@ -131,6 +132,7 @@ void main() {
 
 /** The holo itself, the same for the screen and for the file: `screenFx(color, p)`. */
 const HOLO = `uniform sampler2D uGrain;
+uniform sampler2D uSparkle;
 uniform vec2 uLight;
 uniform float uK;
 uniform float uPush;
@@ -216,6 +218,7 @@ vec3 screenFx(vec3 base, vec2 p) {
   src = mix(vec3(255), vec3(210, 220, 255), m) / 255.0;
   PUT(screen, mix(0.5, 0.12, m) * 0.45);
 
+  c = min(c + texture(uSparkle, p / CARD).rgb, 1.0);
   /* nothing gets brighter than a soft white, or than the card already was */
   c = min(c, max(base, vec3(234.0 / 255.0)));
   #undef PUT
@@ -270,7 +273,10 @@ function build(): Painter | null {
   };
   texture(1, gl.REPEAT);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, grainOnce());
+  // the sparkles, drawn anew for each frame, in the third
+  texture(2, gl.CLAMP_TO_EDGE);
   texture(0, gl.CLAMP_TO_EDGE);
+  gl.uniform1i(gl.getUniformLocation(program, 'uSparkle'), 2);
   gl.uniform1i(gl.getUniformLocation(program, 'uCard'), 0);
   gl.uniform1i(gl.getUniformLocation(program, 'uGrain'), 1);
   const places = new Map<string, WebGLUniformLocation | null>();
@@ -299,6 +305,10 @@ export const FOIL_V_SCREEN: ScreenFx = {
   glsl: HOLO,
   textures: { uGrain: grainOnce },
   uniforms: (clock, live) => uniformsOf(onScreen(clock, live)),
+  sprites: screenSparkles((clock, live) => {
+    const now = clock + live.drift;
+    return { moment: onScreen(clock, live), now, turned: now * TEMPO };
+  }),
 };
 
 /** Lays the holo over all that `g`'s canvas holds, at moment `clock` of the loop: for a video or a picture. */
@@ -313,6 +323,9 @@ export function foilV(g: CanvasRenderingContext2D, clock: number): void {
   }
   const u = uniformsOf(looped(clock));
   gl.viewport(0, 0, width, height);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sparklesOfLoop(clock, FOIL_V.seconds, looped));
+  gl.activeTexture(gl.TEXTURE0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.canvas);
   gl.uniform2f(at('uSize'), width, height);
   gl.uniform2fv(at('uLight'), u.uLight as number[]);

@@ -460,6 +460,7 @@ export class DeckScene {
       // a still was never playing it, and the player may be
       if (!this.still) f.video?.stop();
     }
+    for (const fx of this.fx.values()) fx.dispose();
     this.wallTex?.dispose();
     this.cover?.dispose();
     this.tinted?.tex.dispose();
