@@ -12,7 +12,7 @@ import type { CardType, Field, FaceContext } from '../types';
 import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf, LAYOUTS, mix, modelOf, MODELS, TEMPLATES, TYPES, type Layout, type Model } from './colors';
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
-import { FOIL_V, FOIL_V_SCREEN, foilMark, foilV } from './foil-v';
+import { FOIL_V, FOIL_V_SCREEN, foilMark, foilSweep } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { NOTE_LIMIT } from '../../engine/notes';
 import { BACKDROP_BLUR, drawImpact, impactNotes, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
@@ -92,8 +92,26 @@ const DURATION: Record<Model, number> = { creature: SWAY_AT + SWAY, spell: 2 * S
 /** How far into its one sway the creature card is, as an angle; 0 before and after. */
 const sway = (t: number): number => (t <= SWAY_AT || t >= SWAY_AT + SWAY ? 0 : (2 * Math.PI * (t - SWAY_AT)) / SWAY);
 
-export function motionOf(model: Model, t: number): { turn: number; rx: number; ry: number; dy: number; s: number } {
+/** How long the Borderless Foil spell's entrance takes: the turn, then its one float. */
+const VIRADA_SECONDS = 4.2;
+const smoother = (k: number): number => k * k * k * (k * (k * 6 - 15) + 10);
+
+/**
+ * The Borderless Foil spell comes face down and turns over as it lands, rocks a little, then rises
+ * once and settles back, and holds still.
+ */
+function virada(t: number): { turn: number; rx: number; ry: number; dy: number; s: number } {
+  const u = clamp01((t - 0.3) / 0.73);
+  const after = t - 1.03;
+  const rock = after > 0 && after < 0.55 ? Math.exp(-6 * after) * Math.sin(13 * after) * clamp01((0.55 - after) / 0.2) : 0;
+  const up = t - 1.58;
+  const float = up < 1 ? smoother(clamp01(up)) : 1 - smoother(clamp01((up - 1) / 1.6));
+  return { turn: 1 - (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2), rx: -0.14 * rock, ry: 0, dy: 0.06 * float, s: 1 + 0.1 * Math.sin(Math.PI * clamp01((t - 0.08) / 0.95)) };
+}
+
+export function motionOf(model: Model, t: number, foil = false): { turn: number; rx: number; ry: number; dy: number; s: number } {
   const still = { turn: 0, rx: 0, ry: 0, dy: 0, s: 1 };
+  if (model === 'spell' && foil) return virada(t);
   if (model === 'creature') {
     const a = sway(t);
     return { ...still, ry: Math.sin(a) * 0.24, rx: -Math.sin(2 * a) * 0.07 };
@@ -555,7 +573,9 @@ function spell(c: Ground): void {
 
   title(g, d.name, 112, 158, 76, 820, alegreya, bleed ? PALE : INK);
   // the picture is there from the start; the cost lights up and the words follow, all in by 1.2 s
-  const lit = win(t, 0.2, 0.3);
+  // a card that arrives face down turns over complete
+  const said = isFoil(d) ? VIRADA_SECONDS : t;
+  const lit = win(said, 0.2, 0.3);
   const pop = 1 + 0.25 * Math.sin(Math.PI * lit);
   g.save();
   g.globalAlpha = 0.35 + 0.65 * lit;
@@ -579,12 +599,12 @@ function spell(c: Ground): void {
 
   const ink = bleed ? PALE : INK;
   g.save();
-  g.globalAlpha = easeOutCubic(win(t, 0.45, 0.4));
+  g.globalAlpha = easeOutCubic(win(said, 0.45, 0.4));
   const end = lines(g, d.rules, { x: 142, y: 1146, maxW: 920, maxLines: d.quote ? 4 : 6, size: 62, minSize: 38, font: crimson(), color: ink });
   g.restore();
   if (d.quote) {
     g.save();
-    g.globalAlpha = easeOutCubic(win(t, 0.8, 0.4));
+    g.globalAlpha = easeOutCubic(win(said, 0.8, 0.4));
     const y = Math.min(end + 20, 1420);
     g.fillStyle = bleed ? 'rgba(240,235,255,0.35)' : 'rgba(30,22,14,0.3)';
     g.fillRect(190, y - 30, 820, 3);
@@ -596,10 +616,17 @@ function spell(c: Ground): void {
   lines(g, fc.brand, { x: 80, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge });
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
   lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
-  // the V foil lies over the whole card, so it comes last
-  if (isFoil(d) && !fc.screen) {
-    foilV(g, fc.clock ?? FOIL_V.still);
-    if (fc.icon) foilMark(g);
+  // the V foil lies over the whole card, so it comes last: it sweeps on as the card turns over
+  if (isFoil(d)) {
+    foilSweep(g, fc.icon ? VIRADA_SECONDS : t, fc.clock ?? FOIL_V.still, !!fc.screen, COLLECTIBLE_SIZE.radius);
+    if (fc.icon && !fc.screen) foilMark(g);
+    // the side turned away from the light is in shade
+    const shade = fc.icon ? 0 : 0.5 * Math.sin(Math.PI * virada(t).turn);
+    if (shade > 0.01) {
+      rounded(g, 0, 0, W, H, COLLECTIBLE_SIZE.radius);
+      g.fillStyle = `rgba(8,5,18,${shade})`;
+      g.fill();
+    }
   }
 }
 
@@ -697,7 +724,7 @@ export const collectible: CardType<CollectibleData> = {
     // picked with pictures, above the form
     { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell or impact; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure; cost or power -1 leaves its badge off; costNote and powerNote are optional words (up to 16 characters) outside the card, with an arrow from that badge.', showIf: () => false },
     // picked with pictures, under the kind
-    { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best. borderless-foil: borderless with a holographic foil over the whole card (rainbow lines, sparkles, glare) that moves in a 5 second loop; in the editor the card also leans with the pointer.', showIf: () => false },
+    { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best. borderless-foil: borderless with a holographic foil over the whole card (rainbow lines, sparkles, glare) that moves in a 5 second loop; it arrives face down and turns over as the foil sweeps on; in the editor the card also leans with the pointer.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'rarity', label: 'Rarity', kind: 'select', options: RARITIES.map((r) => r.id), optionLabels: RARITIES.map((r) => r.label), hint: 'Impact only. Each keeps what the one before gained: the figure leaves the frame, depth, moving art, a shining name, a running border and, at the top, an iridescent frame with confetti.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
@@ -787,12 +814,12 @@ export const collectible: CardType<CollectibleData> = {
     showLabel: true,
     backdropBlur: BACKDROP_BLUR,
   },
-  duration: (d) => DURATION[modelOf(d.model)],
+  duration: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? VIRADA_SECONDS : DURATION[modelOf(d.model)]),
   notes: (d) => (modelOf(d.model) === 'impact' ? impactNotes(d) : []),
   screenFx: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V_SCREEN : null),
   slowsExport: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? 'Borderless Foil' : null),
   loop: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
-  motion: (d, t) => motionOf(modelOf(d.model), t),
+  motion: (d, t) => motionOf(modelOf(d.model), t, isFoil(d)),
   // from rare up its layers part, and the face is drawn for how it leans
   leans: (d) => (modelOf(d.model) === 'impact' ? { ...IMPACT_LEAN, face: rarityOf(d.rarity) >= 3 } : null),
   burst: (d) => (modelOf(d.model) === 'impact' ? RARITIES[rarityOf(d.rarity) - 1].color : null),

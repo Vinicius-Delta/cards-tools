@@ -299,12 +299,82 @@ const uniformsOf = (m: Moment): Record<string, number | number[]> => ({
 let speckle: HTMLCanvasElement | null = null;
 const grainOnce = (): HTMLCanvasElement => (speckle ??= grain());
 
+// ---- the holo coming onto a card that has just turned over -----------------------------------------
+/** When it sweeps across, in the card's content time, and how soft the edge behind the front is. */
+const SWEEP_FROM = 0.63;
+const SWEEP_TO = 1.43;
+const SWEEP_SOFT = 220;
+/** How bright the light on the front is at the most. */
+const SWEEP_LIGHT = 0.7;
+const sweptAt = (t: number): number => Math.min(1, Math.max(0, (t - SWEEP_FROM) / (SWEEP_TO - SWEEP_FROM)));
+/** How far the holo has got along its slant, in face pixels: far beyond the card once it is all in. */
+function frontAt(t: number): number {
+  const p = sweptAt(t);
+  if (p >= 1) return 1e5;
+  const eased = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+  return eased * (SPAN + 560) - 140;
+}
+
+let swept: HTMLCanvasElement | null = null;
+
+/**
+ * The holo on the face at content time `t`: none before the sweep, then from the top left up to a
+ * bright front, then everywhere. On the editor's `screen` only the front's light is drawn here, and
+ * the deck's shader lays the holo up to it (`FOIL_V_SCREEN`).
+ */
+export function foilSweep(g: CanvasRenderingContext2D, t: number, clock: number, screen: boolean, radius: number): void {
+  const p = sweptAt(t);
+  if (p <= 0) return;
+  if (p >= 1) {
+    if (!screen) foilV(g, clock);
+    return;
+  }
+  const { width, height } = g.canvas;
+  const k = width / W;
+  const front = frontAt(t);
+  const across = (c: CanvasRenderingContext2D, from: number, to: number): CanvasGradient =>
+    c.createLinearGradient(Math.sin(ANGLE) * from * k, Math.cos(ANGLE) * from * k, Math.sin(ANGLE) * to * k, Math.cos(ANGLE) * to * k);
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (!screen) {
+    swept ??= document.createElement('canvas');
+    swept.width = width;
+    swept.height = height;
+    const f = swept.getContext('2d')!;
+    f.drawImage(g.canvas, 0, 0);
+    foilV(f, clock);
+    f.globalCompositeOperation = 'destination-in';
+    const mask = across(f, front - SWEEP_SOFT, front);
+    mask.addColorStop(0, '#000');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    f.fillStyle = mask;
+    f.fillRect(0, 0, width, height);
+    g.drawImage(swept, 0, 0);
+  }
+  const light = across(g, front - 340, front + 40);
+  ['rgba(255,90,200,0)', 'rgba(255,90,200,0.55)', 'rgba(255,225,110,0.75)', 'rgba(255,255,255,0.8)', 'rgba(100,230,255,0.7)', 'rgba(150,110,255,0)'].forEach((color, i, all) => light.addColorStop(i / (all.length - 1), color));
+  g.beginPath();
+  g.roundRect(0, 0, width, height, radius * k);
+  g.globalCompositeOperation = 'screen';
+  g.globalAlpha = Math.min(SWEEP_LIGHT, 1.4 * SWEEP_LIGHT * Math.sin(Math.PI * p));
+  g.fillStyle = light;
+  g.fill();
+  g.restore();
+}
+
 /** The holo as the editor's screen shows it: it never repeats, and the pointer takes its light. */
 export const FOIL_V_SCREEN: ScreenFx = {
   id: 'foil-v',
-  glsl: HOLO,
+  // the same holo, up to the front it has swept to
+  glsl: `${HOLO.replace('vec3 screenFx(', 'vec3 holo(')}
+uniform float uFront;
+vec3 screenFx(vec3 base, vec2 p) {
+  float reached = clamp((uFront - dot(p, vec2(sin(ANGLE), cos(ANGLE)))) / ${SWEEP_SOFT.toFixed(1)}, 0.0, 1.0);
+  return mix(base, holo(base, p), reached);
+}`,
   textures: { uGrain: grainOnce },
-  uniforms: (clock, live) => uniformsOf(onScreen(clock, live)),
+  // the screen's clock for the effect is the card's content time
+  uniforms: (clock, live) => ({ ...uniformsOf(onScreen(clock, live)), uFront: frontAt(clock) }),
   sprites: screenSparkles((clock, live) => {
     const now = clock + live.drift;
     return { moment: onScreen(clock, live), now, turned: now * TEMPO };
