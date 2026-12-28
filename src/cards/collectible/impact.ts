@@ -1,12 +1,14 @@
 /**
  * The impact card: a thin frame in the color of its rarity, a badge in each top corner, the figure
  * over everything and a giant name. Each rarity keeps what the one before it gained: the figure
- * leaves the frame, the backdrop sinks into depth, the art moves, the name shines, the border runs
- * and, at the top, the frame is a strip of deep space over holographic foil.
+ * leaves the frame, the card gains depth, the art moves, the name shines, the border runs and, at
+ * the top, the frame is iridescent, with confetti. It arrives one rarity short and goes up to its
+ * own. On the editor's screen it leans with the pointer, and from rare up its layers part.
  *
  * It is a rectangle with see-through margins: the glow, the figure and the name spill out of it.
  * What holds still is painted once and kept; only what moves is drawn on every frame.
  */
+import { HIT, popAt } from '../../engine/burst';
 import { drawFramed, framingOf } from '../framing';
 import { rng } from '../kit';
 import { Animation, frameOf, type Picture } from '../picture';
@@ -53,19 +55,16 @@ export const NAME_FONTS = ['Erica One', 'Alegreya SC', 'Archivo', 'Bitter', 'Glo
 export const IMPACT_SECONDS = 2.2;
 /** From epic up the art moves while the card is in view; a picture of it shows the moment `still`. */
 export const IMPACT_LOOP = { seconds: 8, from: 0, to: 8, still: 0.3 };
+/** The pointer's hold on this card: a loose spring that goes a little past and settles, with a roll. */
+export const IMPACT_LEAN = { angle: (12 * Math.PI) / 180, roll: 0.16, grow: 0.03, stiff: 110, held: 14, free: 8 };
 
-/** The card drops with a thud: a short lift, the slam and a small bounce. */
+/** The card shrinks, bursts and lands a size too big, shaking until it settles. */
 export function impactMotion(t: number): { turn: number; rx: number; ry: number; dy: number; s: number } {
   const still = { turn: 0, rx: 0, ry: 0, dy: 0, s: 1 };
-  if (t <= 0 || t >= 1) return still;
-  if (t < 0.45) {
-    // up slowly, down fast
-    const k = t < 0.3 ? Math.sin((Math.PI / 2) * (t / 0.3)) : 1 - ((t - 0.3) / 0.15) ** 2;
-    return { ...still, dy: 0.42 * k, s: 1 + 0.08 * k, ry: -0.22 * k, rx: -0.09 * k };
-  }
-  const after = (t - 0.45) / 0.55;
-  const damp = (1 - after) ** 2;
-  return { ...still, dy: -0.07 * Math.sin(after * Math.PI * 3) * damp, rx: 0.05 * Math.sin(after * Math.PI * 4) * damp };
+  if (t <= 0 || t >= IMPACT_SECONDS) return still;
+  const u = Math.max(0, t - HIT);
+  const shake = Math.exp(-4 * u) * Math.sin(9.7 * u) * clamp((IMPACT_SECONDS - t) / 0.4);
+  return { ...still, s: t > IMPACT_SECONDS - 0.4 ? 1 + (popAt(t) - 1) * clamp((IMPACT_SECONDS - t) / 0.4) : popAt(t), rx: -0.059 * shake, ry: 0.095 * shake };
 }
 
 export interface ImpactData {
@@ -190,36 +189,10 @@ function backdrop(g: Ctx, level: number, art: ReturnType<typeof frameOf> | null,
   g.restore();
 }
 
-/** Beams of light from behind the figure, at half size, about their own middle. */
-const RAY_REACH = 1100;
-const rays = (): HTMLCanvasElement =>
-  memo('rays', () => {
-    const [canvas, q] = canvasOf(RAY_REACH, RAY_REACH);
-    q.translate(RAY_REACH / 2, RAY_REACH / 2);
-    q.scale(0.5, 0.5);
-    q.filter = 'blur(2.5px)';
-    for (let i = 0; i < 26; i++) {
-      const at = (i / 26) * Math.PI * 2 + noise(i * 3.7, 1.3) * 0.16;
-      const half = 0.014 + noise(i * 1.9, 7.1) * 0.052;
-      q.beginPath();
-      q.moveTo(0, 0);
-      q.arc(0, 0, RAY_REACH, at - half, at + half);
-      q.closePath();
-      q.fillStyle = i % 3 ? 'rgba(255,120,190,0.2)' : 'rgba(130,200,255,0.26)';
-      q.fill();
-    }
-    return canvas;
-  });
-
-function light(g: Ctx, turn: number): void {
+function light(g: Ctx): void {
   g.save();
   clipWindow(g);
   g.globalCompositeOperation = 'screen';
-  g.save();
-  g.translate(600, 700);
-  g.rotate(turn);
-  g.drawImage(rays(), -RAY_REACH, -RAY_REACH, RAY_REACH * 2, RAY_REACH * 2);
-  g.restore();
   const sun = g.createRadialGradient(600, 700, 20, 600, 700, 640);
   sun.addColorStop(0, 'rgba(255,252,236,0.9)');
   sun.addColorStop(0.24, 'rgba(255,196,90,0.5)');
@@ -230,60 +203,38 @@ function light(g: Ctx, turn: number): void {
   g.restore();
 }
 
-/** The dark toward the edges and, from rare up, the walls of the box the backdrop sits at the bottom of. */
-const depth = (level: number): HTMLCanvasElement =>
-  layer(`depth ${level}`, (g) => {
+/** From epic up, colors that wander over the backdrop: once round in the loop. */
+function wander(g: Ctx, c: number): void {
+  const turn = (Math.PI * 2 * c) / IMPACT_LOOP.seconds;
+  g.save();
+  clipWindow(g);
+  g.globalCompositeOperation = 'overlay';
+  ['255,240,90', '60,240,255', '255,60,200'].forEach((color, i) => {
+    const x = 600 + Math.cos(turn * [1, 2, 1][i] + i * 2.1) * 430;
+    const y = 760 + Math.sin(turn * [1, 1, 2][i] + i) * 560;
+    glow(g, x, y, 520, color, 0.6);
+  });
+  g.restore();
+}
+
+/** Light on the backdrop, from rare up: it slides as the card turns. */
+function sheen(g: Ctx, rx: number, ry: number): void {
+  g.save();
+  clipWindow(g);
+  g.globalCompositeOperation = 'screen';
+  glow(g, 600 - ry * 4200, 620 - rx * 4200, 760, '255,255,255', 0.3);
+  g.restore();
+}
+
+/** The dark toward the edges of the window. */
+const depth = (): HTMLCanvasElement =>
+  layer('depth', (g) => {
     clipWindow(g);
     const edge = g.createRadialGradient(600, 780, 380, 600, 840, 920);
     edge.addColorStop(0, 'rgba(8,3,24,0)');
     edge.addColorStop(1, 'rgba(8,3,24,0.72)');
     g.fillStyle = edge;
     g.fillRect(IMP.x, IMP.y, IMP.w, IMP.h);
-    if (level < 3) return;
-    const o = [IMP.x + 14, IMP.y + 14, IMP.x + IMP.w - 14, IMP.y + IMP.h - 14];
-    const d = 46;
-    const sx = TILT.x * 34;
-    const sy = TILT.y * 24;
-    const i = [o[0] + d + sx, o[1] + d + sy, o[2] - d + sx, o[3] - d + sy];
-    const tint = mix(level === 7 ? '#8a93b8' : RARITIES[level - 1].color, '#0a0518', 0.55);
-    const walls: [[number, number][], number][] = [
-      [[[o[0], o[1]], [o[2], o[1]], [i[2], i[1]], [i[0], i[1]]], 0.34],
-      [[[o[0], o[1]], [i[0], i[1]], [i[0], i[3]], [o[0], o[3]]], 0.22],
-      [[[o[2], o[1]], [o[2], o[3]], [i[2], i[3]], [i[2], i[1]]], 0],
-      [[[o[0], o[3]], [i[0], i[3]], [i[2], i[3]], [o[2], o[3]]], 0.1],
-    ];
-    for (const [points, dark] of walls) {
-      g.beginPath();
-      points.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.closePath();
-      g.fillStyle = tint;
-      g.fill();
-      g.fillStyle = dark ? `rgba(0,0,0,${dark})` : 'rgba(255,255,255,0.16)';
-      g.fill();
-    }
-    g.save();
-    g.beginPath();
-    g.rect(i[0], i[1], i[2] - i[0], i[3] - i[1]);
-    g.clip();
-    g.shadowColor = 'rgba(0,0,0,0.9)';
-    g.shadowBlur = 44;
-    g.shadowOffsetY = 12;
-    g.shadowOffsetX = 8;
-    g.strokeStyle = '#000';
-    g.lineWidth = 30;
-    g.strokeRect(i[0] - 15, i[1] - 15, i[2] - i[0] + 30, i[3] - i[1] + 30);
-    g.restore();
-    g.strokeStyle = 'rgba(255,255,255,0.35)';
-    g.lineWidth = 2.5;
-    g.strokeRect(i[0], i[1], i[2] - i[0], i[3] - i[1]);
-    for (let k = 0; k < 4; k++) {
-      const right = k === 1 || k === 2 ? 2 : 0;
-      const low = k > 1 ? 3 : 1;
-      g.beginPath();
-      g.moveTo(o[right], o[low]);
-      g.lineTo(i[right], i[low]);
-      g.stroke();
-    }
   });
 
 // ---- the frame ------------------------------------------------------------------------------------
@@ -339,17 +290,6 @@ function pulses(g: Ctx, c: number): void {
   }
 }
 
-/** A point along the middle of the frame, `u` of the way round it. */
-function round(u: number): [number, number] {
-  const t = { x: IMP.x - 5, y: IMP.y - 5, w: IMP.w + 10, h: IMP.h + 10 };
-  let d = (((u % 1) + 1) % 1) * 2 * (t.w + t.h);
-  if (d < t.w) return [t.x + d, t.y];
-  if ((d -= t.w) < t.h) return [t.x + t.w, t.y + d];
-  if ((d -= t.h) < t.w) return [t.x + t.w - d, t.y + t.h];
-  return [t.x, t.y + t.h - (d - t.w)];
-}
-const OUT: [number, number, number, number] = [IMP.x - 40, IMP.y - 40, IMP.w + 80, IMP.h + 80];
-const IN: [number, number, number, number] = [IMP.x + 30, IMP.y + 30, IMP.w - 60, IMP.h - 60];
 const glow = (g: Ctx, x: number, y: number, r: number, color: string, a: number): void => {
   const gr = g.createRadialGradient(x, y, 0, x, y, r);
   gr.addColorStop(0, `rgba(${color},${a})`);
@@ -358,59 +298,68 @@ const glow = (g: Ctx, x: number, y: number, r: number, color: string, a: number)
   g.fillRect(x - r, y - r, r * 2, r * 2);
 };
 
-/** Infinite: the frame as a band of deep space, with its nebulae and stars. */
-const space = (): HTMLCanvasElement =>
-  layer('space', (g) => {
-    g.save();
-    g.shadowColor = '#3a1d8f';
-    g.shadowBlur = 40;
-    g.beginPath();
-    g.roundRect(...OUT, 46);
-    g.roundRect(...IN, 12);
-    g.fillStyle = '#07041c';
-    g.fill('evenodd');
-    g.shadowColor = 'transparent';
-    g.clip('evenodd');
-    for (let k = 0; k < 12; k++) glow(g, ...round(k / 12), 230, ['118,50,235', '20,120,240', '215,35,175', '0,165,165'][k % 4], 0.85);
-    const r = rng(77);
-    for (let k = 0; k < 520; k++) {
-      const [x, y] = round(r());
-      const size = 0.7 + r() ** 3 * 3.4;
-      g.fillStyle = `rgba(235,240,255,${0.35 + 0.65 * r()})`;
-      g.fillRect(x + (r() - 0.5) * 72, y + (r() - 0.5) * 72, size, size);
-    }
-    g.restore();
-    g.lineWidth = 3.5;
-    g.strokeStyle = 'rgba(190,170,255,0.8)';
-    for (const [box, radius] of [[OUT, 46], [IN, 12]] as const) {
-      g.beginPath();
-      g.roundRect(...box, radius);
-      g.stroke();
-    }
-  });
-
-/** Eight colored lights circling that band, each with a tail: one lap in the loop. */
-function comets(g: Ctx, c: number): void {
-  const hues = ['56,232,255', '255,63,208', '255,210,60', '125,255,138', '154,107,255', '255,106,74'];
+/** Infinite: an iridescent band whose colors run with time and turn as the card does. */
+function iridescent(g: Ctx, c: number, rx: number, ry: number): void {
+  const turn = (Math.PI * 2 * c) / IMPACT_LOOP.seconds;
+  const hues = ['#4ef3ff', '#8a6bff', '#ff54c8', '#ffd45a', '#63ffa6'];
+  const run = g.createConicGradient(turn + ry * 9 - rx * 6, 600, 840);
+  [...hues, ...hues, hues[0]].forEach((color, i, all) => run.addColorStop(i / (all.length - 1), color));
+  const trace = (grow: number, r: number): void => g.roundRect(IMP.x - grow, IMP.y - grow, IMP.w + 2 * grow, IMP.h + 2 * grow, r);
   g.save();
-  g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 8; i++) {
-    const u = i / 8 + c / IMPACT_LOOP.seconds + 0.035;
-    for (let j = 18; j > 0; j--) {
-      const fade = 1 - j / 19;
-      g.beginPath();
-      g.moveTo(...round(u - j * 0.0048));
-      g.lineTo(...round(u - (j - 1) * 0.0048));
-      g.strokeStyle = `rgba(${hues[i % 6]},${0.6 * fade})`;
-      g.lineWidth = 5 + 30 * fade;
-      g.stroke();
-    }
-    const [x, y] = round(u);
-    glow(g, x, y, 108, hues[i % 6], 0.9);
-    glow(g, x, y, 36, '255,255,255', 1);
-    star(g, x, y, 40 + 14 * Math.sin(Math.PI * c + i), 0.9, '255,255,255');
+  g.strokeStyle = run;
+  for (const [width, a] of [[92, 0.14], [66, 0.22]] as const) {
+    g.globalAlpha = a;
+    g.lineWidth = width;
+    g.beginPath();
+    trace(0, 36);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  g.beginPath();
+  trace(24, 44);
+  trace(-18, 12);
+  g.fillStyle = run;
+  g.fill('evenodd');
+  g.clip('evenodd');
+  // a streak of white that crosses the band
+  const at = 600 + ry * 3600 + Math.sin(turn * 2) * 260;
+  const streak = g.createLinearGradient(at - 260, 0, at + 260, 900);
+  streak.addColorStop(0.3, 'rgba(255,255,255,0)');
+  streak.addColorStop(0.5, 'rgba(255,255,255,0.85)');
+  streak.addColorStop(0.7, 'rgba(255,255,255,0)');
+  g.fillStyle = streak;
+  g.fillRect(0, 0, W, H);
+  g.restore();
+  g.save();
+  g.lineWidth = 4;
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  for (const [grow, r] of [[24, 44], [-18, 12]] as const) {
+    g.beginPath();
+    trace(grow, r);
+    g.stroke();
   }
   g.restore();
+}
+
+const BITS = (() => {
+  const r = rng(31);
+  return Array.from({ length: 80 }, () => ({ x: -70 + r() * 1340, y: r() * 1640, s: 11 + r() * 20, p: r() * 6.28, z: 40 + r() * 300, v: 18 + r() * 55, c: ['#4ef3ff', '#ff54c8', '#ffd45a', '#63ffa6', '#fff'][Math.floor(r() * 5)] }));
+})();
+
+/** Infinite: confetti falling in front of the card, each piece once through its fall in the loop. */
+function confetti(g: Ctx, c: number, off: (z: number) => [number, number]): void {
+  const turn = (Math.PI * 2 * c) / IMPACT_LOOP.seconds;
+  for (const b of BITS) {
+    const u = (c / IMPACT_LOOP.seconds + b.p / 6.2832) % 1;
+    const [x, y] = off(b.z);
+    g.save();
+    g.translate(b.x + x + Math.sin(turn + b.p) * 16, b.y + y + (u - 0.5) * b.v * IMPACT_LOOP.seconds);
+    g.rotate(b.p + turn * 2);
+    g.globalAlpha = Math.min(1, Math.sin(Math.PI * u) * 3) * (0.4 + 0.6 * Math.abs(Math.sin(turn * 3 + b.p)));
+    g.fillStyle = b.c;
+    g.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2);
+    g.restore();
+  }
 }
 
 /** Infinite: the foil film over the window, painted at half size. */
@@ -509,6 +458,41 @@ const numbers = (cost: number, power: number): HTMLCanvasElement =>
     numeral(q, cost, 188, 270, 178, '#1b1650');
     numeral(q, power, 1004, 270, 180, '#4a1d05');
   });
+
+/** An even glow that keeps the badge's own shape: a circle for the cost, a hexagon for the power. */
+function halo(g: Ctx, kind: 'orb' | 'ember', x: number, y: number, r: number, a: number): void {
+  const size = Math.ceil(r * 3);
+  const made = memo(`halo ${kind}`, () => {
+    const [canvas, q] = canvasOf(size, size);
+    q.fillStyle = kind === 'orb' ? 'rgb(70,190,255)' : 'rgb(255,166,45)';
+    for (const [grow, blur, alpha] of [[8, 22, 0.75], [3, 8, 0.9]] as const) {
+      q.filter = `blur(${blur}px)`;
+      q.globalAlpha = alpha;
+      q.beginPath();
+      if (kind === 'orb') q.arc(size / 2, size / 2, r + grow, 0, Math.PI * 2);
+      else
+        for (let i = 0; i < 6; i++) {
+          const at = (Math.PI / 3) * i + Math.PI / 6;
+          const [px, py] = [size / 2 + Math.cos(at) * (r + grow), size / 2 + Math.sin(at) * (r + grow)];
+          if (i) q.lineTo(px, py);
+          else q.moveTo(px, py);
+        }
+      q.closePath();
+      q.fill();
+    }
+    return canvas;
+  });
+  g.save();
+  g.globalAlpha = a;
+  g.drawImage(made, x - size / 2, y - size / 2);
+  g.restore();
+}
+
+/** The number on a badge, or null where none is set: its badge stays off the card. */
+const symbol = (v: unknown): number | null => {
+  const n = v === '' || v === null || v === undefined ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(99, Math.round(n)) : null;
+};
 
 // ---- the name -------------------------------------------------------------------------------------
 interface Look {
@@ -648,37 +632,82 @@ function glint(g: Ctx, mask: HTMLCanvasElement, clock: number): void {
 
 // ---- the card -------------------------------------------------------------------------------------
 let windowCanvas: [HTMLCanvasElement, Ctx] | null = null;
-export function drawImpact(o: { g: Ctx; fc: FaceContext; d: ImpactData; art: Picture | null; figure: Picture | null; t: number }): void {
-  const { g, fc, d, art, figure, t } = o;
-  const level = rarityOf(d.rarity);
+interface Drawing {
+  g: Ctx;
+  fc: FaceContext;
+  d: ImpactData;
+  art: Picture | null;
+  figure: Picture | null;
+  t: number;
+}
+
+const warmed = new Set<string>();
+let spare: [HTMLCanvasElement, Ctx] | null = null;
+
+/** The card at local time `t`: until it bursts it stands one rarity short of its own. */
+export function drawImpact(o: Drawing): void {
+  const own = rarityOf(o.d.rarity);
+  if (o.t >= HIT || own === 1) return paintCard(o, own);
+  // the layers of its own rarity are painted ahead, so that the burst does not wait for them
+  const key = JSON.stringify([own, o.d]);
+  if (!warmed.has(key)) {
+    warmed.add(key);
+    spare ??= canvasOf(W, H);
+    spare[1].reset();
+    paintCard({ ...o, g: spare[1], fc: { ...o.fc, onPicture: undefined }, t: IMPACT_SECONDS }, own);
+  }
+  paintCard(o, own - 1);
+}
+
+function paintCard(o: Drawing, level: number): void {
+  const { g, fc, d, art, figure } = o;
   const animated = level >= 4;
   const clock = animated ? (fc.clock ?? IMPACT_LOOP.still) % IMPACT_LOOP.seconds : null;
   const c = clock ?? IMPACT_LOOP.still;
-  // the fist comes forward as the card lands
-  const punch = animated ? 1.6 * Math.sin(Math.PI * clamp((t - 0.42) / 0.5)) : 0;
+  // how the pointer holds the card on screen; the file has it flat
+  const rx = fc.lean?.rx ?? 0;
+  const ry = fc.lean?.ry ?? 0;
+  const lift = fc.lean?.lift ?? 0;
+  /** How far a layer `z` off the card slides as it leans, from rare up. */
+  const off = (z: number): [number, number] => (level >= 3 ? [z * Math.sin(ry), z * Math.sin(rx)] : [0, 0]);
   fc.onPicture?.({ x: inner(IMP.x, 600), y: inner(IMP.y, 840), w: IMP.w * SET, h: IMP.h * SET });
   const framing = JSON.stringify(framingOf(d.imageFrame));
 
-  // the window: the backdrop, the light, the walls and what twinkles in it
+  // the window: the backdrop, the light and what twinkles in it
   windowCanvas ??= canvasOf(W / 2, H / 2);
   const [win, q] = windowCanvas;
   q.reset();
   q.scale(0.5, 0.5);
+  q.save();
+  if (level >= 3 && lift > 0) {
+    // the backdrop sinks behind the card: a little larger, so that sliding shows no edge
+    const [x, y] = off(-150);
+    q.translate(600 + x * SET, 840 + y * SET);
+    q.scale(1 + 0.11 * lift, 1 + 0.11 * lift);
+    q.translate(-600, -840);
+  }
   if (art instanceof Animation) {
-    q.save();
     setIn(q);
     backdrop(q, Math.min(level, 2), frameOf(art, fc.clock), d);
-    q.restore();
   } else q.drawImage(layer(`back ${level >= 3} ${art ? d.image : ''} ${framing}`, (k) => backdrop(k, level, art, d)), 0, 0);
+  q.restore();
   q.save();
   setIn(q);
-  light(q, animated ? 0.07 * Math.sin((Math.PI * 2 * c) / IMPACT_LOOP.seconds) : 0);
+  const [lx, ly] = off(-80);
+  q.translate(lx, ly);
+  light(q);
   q.restore();
-  q.drawImage(depth(level), 0, 0);
+  q.save();
+  setIn(q);
+  if (animated) wander(q, c);
+  if (level >= 3) sheen(q, rx, ry);
+  q.restore();
+  q.drawImage(depth(), 0, 0);
   q.save();
   setIn(q);
   if (animated) {
-    for (const s of SPARKS) star(q, s.x, s.y + 100, s.s, clamp(0.55 + 0.45 * Math.sin(Math.PI * c + s.p)));
+    const [x, y] = off(-60);
+    for (const s of SPARKS) star(q, s.x + x, s.y + 100 + y, s.s, clamp(0.55 + 0.45 * Math.sin(Math.PI * c + s.p)));
   }
   if (level === 7) foilWindow(q);
   q.restore();
@@ -686,33 +715,68 @@ export function drawImpact(o: { g: Ctx; fc: FaceContext; d: ImpactData; art: Pic
   const view = { x: Math.floor(inner(IMP.x, 600)), y: Math.floor(inner(IMP.y, 840)), w: Math.ceil(IMP.w * SET) + 2, h: Math.ceil(IMP.h * SET) + 2 };
   g.drawImage(win, view.x / 2, view.y / 2, view.w / 2, view.h / 2, view.x, view.y, view.w, view.h);
   if (level === 1) drawCut();
-  ring(g, level === 7 ? space() : frame(level));
-  g.save();
-  setIn(g);
-  if (level === 6) pulses(g, c);
-  if (level === 7) comets(g, c);
-  g.restore();
+  if (level === 7) {
+    g.save();
+    setIn(g);
+    iridescent(g, c, rx, ry);
+    g.restore();
+  } else ring(g, frame(level));
+  if (level === 6) {
+    g.save();
+    setIn(g);
+    pulses(g, c);
+    g.restore();
+  }
   if (level >= 2) drawCut();
   if (level >= 3) {
     // they fly by the sides
+    g.save();
+    g.translate(...off(270));
     part(g, debris(), 0, 300, 340, 1100);
     part(g, debris(), W - 340, 300, 340, 1100);
+    g.restore();
   }
 
+  const cost = symbol(d.cost);
+  const power = symbol(d.power);
+  g.save();
+  g.translate(...off(40));
   g.save();
   setIn(g);
-  badge(g, 'orb', 196, 270, 164, clock);
-  badge(g, 'ember', 1004, 270, 180, clock);
+  const beat = animated ? 0.9 + 0.1 * Math.sin((Math.PI * 2 * 3 * c) / IMPACT_LOOP.seconds) : 0.95;
+  if (cost !== null) {
+    halo(g, 'orb', 196, 270, 164, beat);
+    badge(g, 'orb', 196, 270, 164, clock);
+  }
+  if (power !== null) {
+    halo(g, 'ember', 1004, 270, 180, beat);
+    badge(g, 'ember', 1004, 270, 180, clock);
+  }
   g.restore();
-  const two = (v: unknown): number => Math.max(0, Math.min(99, Math.round(Number(v) || 0)));
-  part(g, numbers(two(d.cost), two(d.power)), 0, 0, W, 520);
+  // both numbers are painted on one layer: each takes its own half of it
+  const painted = numbers(cost ?? 0, power ?? 0);
+  if (cost !== null) part(g, painted, 0, 0, 600, 520);
+  if (power !== null) part(g, painted, 600, 0, 600, 520);
+  g.restore();
 
+  g.save();
+  g.translate(...off(70));
+  nameOf();
+  g.restore();
+  if (level === 7) {
+    g.save();
+    setIn(g);
+    confetti(g, c, off);
+    g.restore();
+  }
+
+  function nameOf(): void {
   const family = NAME_FONTS.includes(d.nameFont) ? d.nameFont : NAME_FONTS[0];
   const font = `${FONT_FAMILIES[family]?.maxWeight ?? 400} #px "${family}", Impact, sans-serif`;
   const set = words(String(d.name ?? ''), font, g);
   if (!set.length) return;
   const looks = set.map((w) => lettering(level, w.second, d));
-  const key = `name ${level === 7} ${family} ${set.map((w, i) => `${w.text}|${looks[i].id}`).join('|')}`;
+  const key = `name ${level} ${family} ${set.map((w, i) => `${w.text}|${looks[i].id}`).join('|')}`;
   part(g, layer(key, (k) => set.forEach((w, i) => logo(k, w, font, looks[i], level === 7))), 0, NAMED.y, W, NAMED.h);
   if (level >= 5) {
     const mask = layer(`mask ${key}`, (q) => {
@@ -730,8 +794,9 @@ export function drawImpact(o: { g: Ctx; fc: FaceContext; d: ImpactData; art: Pic
     [[250, 1270], [1010, 1340], [210, 1520]].forEach(([x, y], i) => star(g, x, y, 34, clamp(0.55 + 0.45 * Math.sin(Math.PI * c + i * 2))));
     g.restore();
   }
+  }
 
-  /** The subject alone: kept with its shadow, floating a little and lunging on impact. */
+  /** The subject alone: kept with its shadow and floating a little. */
   function drawCut(): void {
     if (!figure) return;
     const moving = figure instanceof Animation;
@@ -739,11 +804,9 @@ export function drawImpact(o: { g: Ctx; fc: FaceContext; d: ImpactData; art: Pic
     const sway = animated ? Math.sin((Math.PI * 2 * c) / IMPACT_LOOP.seconds) : 0;
     const shift = level >= 3 ? (TILT.x + 0.5 * sway) * 30 : 0;
     const bob = animated ? Math.sin((Math.PI * 2 * c) / 4) * 9 : 0;
-    const k = 1 + punch * 0.025;
+    const [x, y] = off(135);
     g.save();
-    g.translate(600 + shift, 840 + bob - punch * 6);
-    g.scale(k, k);
-    g.translate(-600, -840);
+    g.translate(shift + x, bob + y);
     if (moving) {
       setIn(g);
       drawFigure(g, level, img);

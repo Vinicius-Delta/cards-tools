@@ -9,7 +9,8 @@ import { Cinema, type Box, type Veil } from './cinema';
 import { shownClosing } from './closing';
 import { mosaicPick, shownOpening } from './opening';
 import { compareArt, mosaicArt, OpeningLayer, pictureArt, type Art } from './openingArt';
-import { shapeOf, type CardType, type FaceContext, type LiveState } from '../cards/types';
+import { createBurst, type Burst } from './burst';
+import { shapeOf, type CardType, type FaceContext, type LeanFeel, type LiveState } from '../cards/types';
 import { createCard, type Card } from './card';
 import { attachFx, type FaceFx } from './screenfx';
 import { Tilt } from './tilt';
@@ -142,6 +143,9 @@ export class DeckScene {
   private readonly faces: Face[];
   /** The screen's effects, on the fronts of the cards that have one. */
   private readonly fx = new Map<Face, FaceFx>();
+  /** Cards that lean in a way of their own, and those that burst as they arrive. */
+  private readonly feels = new Map<Face, LeanFeel>();
+  private readonly bursts = new Map<number, Burst>();
   private readonly overlay = new Overlay();
   private readonly cinema = new Cinema();
   private readonly ground: THREE.Mesh;
@@ -277,6 +281,14 @@ export class DeckScene {
       this.scene.add(card.group);
       const fx = face.type.screenFx?.(face.data);
       if (fx) this.fx.set(face, attachFx(card.face, fx));
+      const feel = face.type.leans?.(face.data);
+      if (feel) this.feels.set(face, feel);
+      const color = face.type.burst?.(face.data);
+      if (color) {
+        const burst = createBurst(color, body ? body.w : world.w, body ? body.x : 0, body ? body.y : 0, luminance(bg) >= 0.45);
+        this.scene.add(burst.group);
+        this.bursts.set(i, burst);
+      }
       return card;
     });
 
@@ -644,9 +656,9 @@ export class DeckScene {
    * takes it. Returns whether it is over one.
    */
   pointAt(at: { x: number; y: number } | null): boolean {
-    let near: { card: number; x: number; y: number; far: number } | null = null;
+    let near: { card: number; x: number; y: number; far: number; feel?: LeanFeel } | null = null;
     for (let i = 0; at && i < this.cards.length; i++) {
-      if (!this.fx.has(this.faces[i])) continue;
+      if (!this.fx.has(this.faces[i]) && !this.feels.has(this.faces[i])) continue;
       const hit = this.pointOnFace(i, at.x, at.y);
       if (!hit) continue;
       const { w, h } = this.faceSizeOf(i);
@@ -654,7 +666,7 @@ export class DeckScene {
       const y = hit.fy / h;
       // a card that has the pointer holds on a little past its edge, as leaning moves the edge
       const edge = this.tilt.of(i) ? 0.05 : 0;
-      if (x >= -edge && x <= 1 + edge && y >= -edge && y <= 1 + edge && (!near || hit.far < near.far)) near = { card: i, x: clamp01(x), y: clamp01(y), far: hit.far };
+      if (x >= -edge && x <= 1 + edge && y >= -edge && y <= 1 + edge && (!near || hit.far < near.far)) near = { card: i, x: clamp01(x), y: clamp01(y), far: hit.far, feel: this.feels.get(this.faces[i]) };
     }
     this.tilt.point(near);
     return near !== null;
@@ -674,18 +686,21 @@ export class DeckScene {
     const loop = f.type.loop?.(f.data) ?? null;
     // under the screen's effect the card is drawn without it, and the loop asks for no redraw
     const screen = this.live && this.fx.has(f);
-    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '');
+    // a card whose layers part with the pointer is drawn for how it leans
+    const held = this.live && this.feels.get(f)?.face ? this.tilt.of(i) : null;
+    const lean = held ? { rx: Math.round(held.rx * 500) / 500, ry: Math.round(held.ry * 500) / 500, lift: Math.round(held.lift * 50) / 50 } : undefined;
+    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '');
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
       const c = f.compare;
-      const held = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
-      f.type.draw({ ...this.faceContext(i, ctx), ...held, clock, screen }, f.data, f.prepared, at);
+      const compare = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
+      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean }, f.data, f.prepared, at);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
       // same. Those are told apart, so the texture and the frame are not sent again.
-      const arriving = !f.animations.length && !loop && at < f.duration;
+      const arriving = !f.animations.length && !loop && !lean && at < f.duration;
       // (a first drawing has nothing to be compared with, and reading it back is slow)
       const pixels = !first && (arriving || f.pixels) ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
       if (!pixels || !f.pixels || !samePixels(pixels, f.pixels)) {
@@ -847,7 +862,8 @@ export class DeckScene {
       this.faces.map((f, i) => {
         this.drawFace(i, this.liveTime(i, t));
         const live = this.liveOf(i);
-        return [f.version, this.peelAt(i, t), live && [this.liveTime(i, t), live]];
+        const held = this.live && this.feels.has(f) ? this.tilt.of(i) : null;
+        return [f.version, this.peelAt(i, t), live && [this.liveTime(i, t), live], held && [held.rx, held.ry, held.scale]];
       }),
       this.timeline.shell(t),
       this.blurAt(t),
@@ -967,10 +983,12 @@ export class DeckScene {
     this.scene.background = null;
     this.ground.visible = false;
     this.cards.forEach((c, j) => (c.group.visible = j === i));
+    this.bursts.forEach((b) => (b.group.visible = false));
     const m = this.faces[i].type.motion?.(this.faces[i].data, lt);
     card.group.position.set(0, m?.dy ?? 0, 0);
     card.group.rotation.set(m?.rx ?? 0, m ? m.ry + Math.PI * m.turn : 0, 0);
     card.group.scale.setScalar(m?.s ?? 1);
+    this.burstAt(i, lt, m?.s ?? 1);
     const frame = this.cardFrame;
     this.camera.aspect = frame.w / frame.h;
     // the face sits a little in front of the card's middle
@@ -1155,14 +1173,29 @@ export class DeckScene {
       if (lean) {
         g.rotation.x += lean.rx;
         g.rotation.y += lean.ry;
+        g.rotation.z += lean.rz;
         g.scale.multiplyScalar(lean.scale);
       }
+      this.burstAt(i, this.localTime(i, t), p.s);
       this.drawFace(i, this.liveTime(i, t));
       this.lay(i, this.liveTime(i, t));
       const peel = this.peelAt(i, t);
       if (card.sticker && peel !== null) card.sticker.setPeel(peel);
     });
     return poses;
+  }
+
+  /** Brings card i's burst to its local time `lt`, at the card's place; `s` is the pose's size. */
+  private burstAt(i: number, lt: number, s: number): void {
+    const burst = this.bursts.get(i);
+    if (!burst) return;
+    const g = this.cards[i].group;
+    burst.group.visible = lt > 0 && lt < this.faces[i].duration && g.visible;
+    if (!burst.group.visible) return;
+    burst.group.position.copy(g.position);
+    // the pop is the card's own, not the glow's
+    burst.group.scale.setScalar(s / (this.faces[i].type.motion?.(this.faces[i].data, lt).s ?? 1));
+    burst.set(lt);
   }
 
   render(renderer: THREE.WebGLRenderer, t: number): void {

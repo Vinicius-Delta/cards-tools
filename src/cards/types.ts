@@ -39,8 +39,23 @@ export interface FaceContext {
   clock?: number;
   /** Set on the editor's screen, which lays the card's `screenFx` over it: the card leaves it out. */
   screen?: boolean;
+  /** How the pointer leans the card on the editor's screen, for a type whose layers part with it. */
+  lean?: { rx: number; ry: number; lift: number };
   /** True for the small pictures a choice is made from: what would not read at that size is drawn bolder. */
   icon?: boolean;
+}
+
+/** A card's own way of leaning: how far at its edge, how much it rolls and grows, and its spring. */
+export interface LeanFeel {
+  angle: number;
+  roll: number;
+  grow: number;
+  /** Whether the face itself changes as it leans, and so is drawn anew. */
+  face?: boolean;
+  stiff: number;
+  /** Damping while the pointer holds it, and once let go. */
+  held: number;
+  free: number;
 }
 
 /**
@@ -184,6 +199,10 @@ export interface CardType<D> {
    * `from` to `to`; a picture of the card shows the moment `still`. The drawing reads the clock.
    */
   loop?(data: D): { seconds: number; from: number; to: number; still: number } | null;
+  /** On the editor's screen the card leans with the pointer in this way, and its face is told how. */
+  leans?(data: D): LeanFeel | null;
+  /** The card bursts as it arrives, in this color: a glow behind it and shards around it. */
+  burst?(data: D): string | null;
   /** On the editor's screen the card leans with the pointer, and this effect lies over it. */
   screenFx?(data: D): ScreenFx | null;
   /** Load images etc. before the first frame is rendered. */

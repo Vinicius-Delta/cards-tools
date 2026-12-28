@@ -207,13 +207,6 @@ export function orb(r: number, t = 0): HTMLCanvasElement {
       const a = Math.atan2(dy, dx);
       let rgb: number[] | null = null;
       let alpha = 0;
-      if (d > r - 1) {
-        // wisps of energy leaking past the ring
-        const w = fbm(Math.cos(a) * 3.1 + (d / r) * 2.2 - t * 1.4, Math.sin(a) * 3.1 - t * 0.6);
-        const k = Math.exp(-(d - r) / (r * 0.18)) * clamp((w - 0.3) * 3);
-        rgb = color(0.55 + w * 0.5);
-        alpha = clamp(k * 1.5) * smooth(c, r * 1.2, d);
-      }
       if (d <= r + 0.7) {
         const cover = clamp(r + 0.7 - d);
         let col: number[];
@@ -278,12 +271,6 @@ export function ember(r: number, t = 0): HTMLCanvasElement {
       }
       let rgb: number[] | null = null;
       let alpha = 0;
-      if (d > -1) {
-        const a = Math.atan2(dy, dx);
-        const w = fbm(Math.cos(a) * 3.4 + (d / r) * 2.4, Math.sin(a) * 3.4 - (d / r) * 1.6 - t * 1.7);
-        alpha = clamp(Math.exp(-Math.max(0, d) / (r * 0.15)) * clamp((w - 0.36) * 2.7) * 1.15) * smooth(c, r * 1.15, Math.hypot(dx, dy));
-        rgb = [255, 90 + w * 150, 20 + w * 40];
-      }
       if (d <= 0.7) {
         const cover = clamp(0.7 - d);
         const depth = -d / r;

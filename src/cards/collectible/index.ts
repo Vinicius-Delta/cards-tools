@@ -14,7 +14,7 @@ import { artFrame, cast, contour, field, holo, kept, prism, recess } from './fin
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
 import { FOIL_V, FOIL_V_SCREEN, foilMark, foilV } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
-import { drawImpact, IMPACT_BODY, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
+import { drawImpact, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
 /** The face in pixels, and the corner radius: a printed card's 5:7. */
@@ -688,7 +688,7 @@ export const collectible: CardType<CollectibleData> = {
   body: (d) => (modelOf(d.model) === 'impact' ? IMPACT_BODY : undefined),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell or impact; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure.', showIf: () => false },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell or impact; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure; cost or power -1 leaves its badge off.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best. borderless-foil: borderless with a holographic foil over the whole card (rainbow lines, sparkles, glare) that moves in a 5 second loop; in the editor the card also leans with the pointer.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
@@ -708,8 +708,8 @@ export const collectible: CardType<CollectibleData> = {
     attackFields('attack2', 'Second attack'),
     { key: 'flavor', label: 'Flavor note', kind: 'multiline', showIf: isCreature },
 
-    { key: 'cost', label: 'Cost', kind: 'number', min: 0, max: 99, showIf: (d) => isSpell(d) || isImpact(d) },
-    { key: 'power', label: 'Power', kind: 'number', min: 0, max: 99, showIf: isImpact },
+    { key: 'cost', label: 'Cost', kind: 'number', min: 0, max: 99, emptyValue: -1, showIf: (d) => isSpell(d) || isImpact(d) },
+    { key: 'power', label: 'Power', kind: 'number', min: 0, max: 99, emptyValue: -1, showIf: isImpact },
     { key: 'typeLine', label: 'Type line', kind: 'text', showIf: isSpell },
     { key: 'rules', label: 'Effect', kind: 'multiline', showIf: (d) => isSpell(d) || isImpact(d) },
     { key: 'quote', label: 'Quote', kind: 'multiline', showIf: isSpell },
@@ -774,6 +774,9 @@ export const collectible: CardType<CollectibleData> = {
   screenFx: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V_SCREEN : null),
   loop: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
   motion: (d, t) => motionOf(modelOf(d.model), t),
+  // from rare up its layers part, and the face is drawn for how it leans
+  leans: (d) => (modelOf(d.model) === 'impact' ? { ...IMPACT_LEAN, face: rarityOf(d.rarity) >= 3 } : null),
+  burst: (d) => (modelOf(d.model) === 'impact' ? RARITIES[rarityOf(d.rarity) - 1].color : null),
   // an impact card has no words for its effect on it: the page says it
   caption: (d) => ({ kicker: d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || (modelOf(d.model) === 'impact' && d.rules) || d.name }),
   async prepare(d): Promise<[Picture | null, Picture | null]> {
