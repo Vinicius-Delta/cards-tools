@@ -2,7 +2,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
 import { modelOf } from '../cards/collectible/colors';
-import { CollectibleContext, KindPicker, LayoutPicker } from './CollectibleFields';
+import { CollectibleContext, KindPicker, LayoutPicker, RarityPicker } from './CollectibleFields';
 import { VIDEO_LEAD } from '../engine/timeline';
 import type { DeckSpec, Format } from '../engine/types';
 import { isVideoName } from '../project/media';
@@ -189,6 +189,7 @@ export function CardContent({
           <h4>{type.label}</h4>
           {card.type === 'collectible' ? <KindPicker project={project} card={card} onPick={(model) => set('model', model)} /> : null}
           {card.type === 'collectible' && modelOf(data.model) === 'spell' ? <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} /> : null}
+          {card.type === 'collectible' && modelOf(data.model) === 'impact' ? <RarityPicker project={project} card={card} onPick={(rarity) => set('rarity', rarity)} /> : null}
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
             <CollectibleContext.Provider value={{ model: modelOf(data.model), theme: project.theme.palettes[card.palette] ?? null, type: String(data.type ?? '') }}>
               <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />

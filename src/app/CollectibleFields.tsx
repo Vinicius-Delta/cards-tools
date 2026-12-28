@@ -4,6 +4,7 @@
  */
 import { createContext, useContext, useEffect, useState } from 'react';
 import { BORDERS, LAYOUTS, layoutOf, MODELS, modelOf, OFFERED, OWN_BORDER, TEMPLATES, TYPES, type Layout, type Model } from '../cards/collectible/colors';
+import { RARITIES, rarityOf } from '../cards/collectible/impact';
 import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
@@ -112,4 +113,8 @@ export function KindPicker({ project, card, onPick }: { project: Project; card: 
 
 export function LayoutPicker({ project, card, onPick }: { project: Project; card: ProjectCard; onPick: (l: Layout) => void }): React.JSX.Element {
   return <CardPicker label="Layout" field="layout" value={layoutOf(card.data.layout)} options={LAYOUTS} project={project} card={card} onPick={onPick} />;
+}
+
+export function RarityPicker({ project, card, onPick }: { project: Project; card: ProjectCard; onPick: (rarity: string) => void }): React.JSX.Element {
+  return <CardPicker label="Rarity" field="rarity" value={String(rarityOf(card.data.rarity))} options={RARITIES} project={project} card={card} onPick={onPick} />;
 }
