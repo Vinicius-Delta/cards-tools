@@ -1,3 +1,4 @@
+import type { Note } from '../engine/notes';
 import type { Typeface } from '../engine/fonts';
 import type { Caption, FaceTheme } from '../engine/types';
 
@@ -110,7 +111,8 @@ export interface ScreenSprites {
  */
 export type Field = FieldLayout &
   (
-    | { key: string; label: string; kind: 'text' | 'multiline'; placeholder?: string }
+    /** `limit`: the most characters a text takes. */
+    | { key: string; label: string; kind: 'text' | 'multiline'; placeholder?: string; limit?: number }
     /** A checkbox; `on`: a new one starts ticked. */
     | { key: string; label: string; kind: 'check'; on?: boolean }
     /** `theme`: one of the theme's five colors, or a hex ('' picks by itself). */
@@ -201,6 +203,8 @@ export interface CardType<D> {
   loop?(data: D): { seconds: number; from: number; to: number; still: number } | null;
   /** On the editor's screen the card leans with the pointer in this way, and its face is told how. */
   leans?(data: D): LeanFeel | null;
+  /** Words outside the card about points of it, drawn over the picture once the card has landed. */
+  notes?(data: D): Note[];
   /** The card bursts as it arrives, in this color: a glow behind it and shards around it. */
   burst?(data: D): string | null;
   /** On the editor's screen the card leans with the pointer, and this effect lies over it. */

@@ -125,6 +125,8 @@ export interface Timeline {
   landing: number[];
   /** Time at which each card's hold ends (the next transition, or the pull-back, starts). */
   holdEnd: number[];
+  /** How much of card c's words are in the picture at `t`, 0 to 1. */
+  captionAlpha(c: number, t: number): number;
   /** Moments at which each part of the video is complete and at rest, for still pictures of it. */
   rest: { opening: number | null; cards: number[]; closing: number | null };
   /** Per card: when its video has the screen; null for a card without one. */
@@ -617,5 +619,5 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   };
   const loop = looping ? { start: played, end: duration, reset } : null;
   const coverEnd = opening && !stacked ? introEnd - 0.1 + COVER_OUT : 0;
-  return { duration, revealAt, landing, holdEnd, rest, videos, parts, coverEnd, coverFade: COVER_OUT, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
+  return { duration, revealAt, landing, holdEnd, rest, videos, parts, captionAlpha, coverEnd, coverFade: COVER_OUT, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
 }

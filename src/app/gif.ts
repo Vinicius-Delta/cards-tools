@@ -3,7 +3,8 @@
  * see-through background. Loops forever; at most `GIF_LIMIT` seconds.
  */
 import * as THREE from 'three';
-import { CARD_ROOM, DeckScene } from '../engine/deck';
+import { rendererFor } from '../cards';
+import { CARD_ROOM, DeckScene, NOTE_HEAD } from '../engine/deck';
 import { CARD_SHAPES } from '../engine/layout';
 import type { DeckSpec } from '../engine/types';
 import type { ExportResult } from '../renderer/api';
@@ -30,10 +31,15 @@ export function sequenceSpec(spec: DeckSpec, picks: number[]): DeckSpec {
   };
 }
 
+function hasNotes(spec: DeckSpec, index: number): boolean {
+  const card = spec.cards[index];
+  return !!card && !!rendererFor(card).notes?.(card.data).length;
+}
+
 export function gifSize(plan: GifPlan): { width: number; height: number } {
   const format = plan.spec.format ?? '9:16';
   const shape = CARD_SHAPES[format];
-  const [w, h] = plan.kind === 'card' ? [shape.w + 2 * CARD_ROOM, shape.h + 2 * CARD_ROOM] : format === '16:9' ? [16, 9] : format === '4:5' ? [4, 5] : [9, 16];
+  const [w, h] = plan.kind === 'card' ? [shape.w + 2 * CARD_ROOM, shape.h + 2 * CARD_ROOM + (hasNotes(plan.spec, plan.index) ? NOTE_HEAD : 0)] : format === '16:9' ? [16, 9] : format === '4:5' ? [4, 5] : [9, 16];
   const even = (n: number): number => Math.round(n / 2) * 2;
   return w >= h ? { width: LONG_SIDE, height: even((LONG_SIDE * h) / w) } : { width: even((LONG_SIDE * w) / h), height: LONG_SIDE };
 }

@@ -83,6 +83,7 @@ export function Fields({
         <FieldEditor field={f} value={data[f.key]} path={f.key} bare={bare} onChange={(v, k) => onChange(f.key, v, k)} />
       )}
       {meters?.[f.key] ? <Meter length={[...String(data[f.key] ?? '')].length} {...meters[f.key]} /> : null}
+      {f.kind === 'text' && f.limit !== undefined ? <Meter length={[...String(data[f.key] ?? '')].length} limit={f.limit} cut={false} silent /> : null}
       {hint(f) ? <small className="hint">{hint(f)}</small> : null}
     </div>
   );
@@ -295,7 +296,7 @@ function Input({ field, value, onChange, label }: { field: Field; value: unknown
   return field.kind === 'multiline' ? (
     <textarea rows={2} className="para" aria-label={label} value={str(value)} onChange={(e) => onChange(e.target.value)} />
   ) : (
-    <LineInput label={label} placeholder={placeholder} value={str(value)} onChange={onChange} />
+    <LineInput label={label} placeholder={placeholder} value={str(value)} onChange={field.kind === 'text' && field.limit !== undefined ? (v) => onChange([...v].slice(0, field.limit).join('')) : onChange} />
   );
 }
 

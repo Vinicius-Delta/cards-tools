@@ -3,6 +3,7 @@ import { typeface, type Typeface } from './fonts';
 import { easeOutCubic } from './ease';
 import { CARD_SHAPES } from './layout';
 import { drawQr, qrModules } from './qr';
+import { drawNotes, type PlacedNote } from './notes';
 import type { ShellState } from './timeline';
 import type { FaceTheme, ChromeSpot, ShellColors } from './types';
 
@@ -667,14 +668,28 @@ export class Overlay {
     return out;
   }
 
-  draw(s: ShellState): void {
+  draw(s: ShellState, notes: PlacedNote[] = []): void {
     const usual = this.colors;
     this.colors = this.colorsFor(s);
     try {
       this.paint(s);
+      this.note(notes);
     } finally {
       this.colors = usual;
     }
+  }
+
+  /** The notes alone, round a card that is by itself on nothing, rimmed to read over any page. */
+  drawAlone(notes: PlacedNote[], rim: string): void {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.note(notes, rim);
+    this.texture.needsUpdate = true;
+  }
+
+  private note(notes: PlacedNote[], rim?: string): void {
+    if (!notes.length) return;
+    drawNotes(this.ctx, notes, this.canvas.width, this.canvas.height, { ink: this.colors.strong, font: (px) => this.type.body(600, px), rim }, rim !== undefined);
+    this.texture.needsUpdate = true;
   }
 
   private paint(s: ShellState): void {

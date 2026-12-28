@@ -123,7 +123,7 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     const u = Math.min(page.clientWidth / 1920, page.clientHeight / 1080);
     const tall = page.clientHeight > page.clientWidth;
     page.style.setProperty('--u', `${tall ? Math.min(page.clientWidth / 1080, page.clientHeight / 1920) * 1.5 : u}px`);
-    const size = p.kind === 'card' ? deck.cardFrame : { w: FORMAT_SIZE[format].width, h: FORMAT_SIZE[format].height };
+    const size = p.kind === 'card' ? deck.cardFrame(p.index) : { w: FORMAT_SIZE[format].width, h: FORMAT_SIZE[format].height };
     const maxW = stage.clientWidth;
     const maxH = stage.clientHeight;
     const k = Math.min(maxW / size.w, maxH / size.h);
@@ -135,10 +135,10 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     renderer.setSize(w, h, false);
     if (p.kind !== 'card') deck.setSize(renderer.domElement.width, renderer.domElement.height);
     if (p.kind === 'card') {
-      const frame = deck.cardFrame;
-      video.style.inset = `${(frame.room / frame.h) * 100}% ${(frame.room / frame.w) * 100}%`;
+      const frame = deck.cardFrame(p.index);
+      video.style.inset = `${((frame.room + frame.head) / frame.h) * 100}% ${(frame.room / frame.w) * 100}% ${(frame.room / frame.h) * 100}%`;
       video.style.width = `${(1 - (2 * frame.room) / frame.w) * 100}%`;
-      video.style.height = `${(1 - (2 * frame.room) / frame.h) * 100}%`;
+      video.style.height = `${(1 - (2 * frame.room + frame.head) / frame.h) * 100}%`;
     }
     shown = '';
   };

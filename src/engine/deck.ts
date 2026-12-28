@@ -18,6 +18,7 @@ import { clamp01 } from './ease';
 import { drawBack, faceSize, makeFaceCanvas, toTexture } from './faces';
 import { CARD_RADIUS, CARD_SHAPES, FOV, computeLayout, groundZ } from './layout';
 import { fontStack, typeface, type Typeface } from './fonts';
+import { drawNotes, NOTE_DRAWN, type Note, type PlacedNote } from './notes';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, type Timeline } from './timeline';
 import type { Pose } from './pose';
@@ -27,6 +28,8 @@ import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
 const DEFAULT_BG = '#e7e4df';
 /** Room left around a card drawn by itself, for a sticker curling off it (world units). */
 export const CARD_ROOM = 0.12;
+/** The room a lone card with notes has over it on top of that, in world units. */
+export const NOTE_HEAD = 0.3;
 /** A card stays long enough to show one loop of its animated picture, up to this many seconds. */
 const LONGEST_LOOP = 8;
 
@@ -146,6 +149,9 @@ export class DeckScene {
   /** Cards that lean in a way of their own, and those that burst as they arrive. */
   private readonly feels = new Map<Face, LeanFeel>();
   private readonly bursts = new Map<number, Burst>();
+  /** What the cards that have notes ask to have said, and the layer for a card by itself. */
+  private readonly notes = new Map<number, Note[]>();
+  private loose: Overlay | null = null;
   private readonly overlay = new Overlay();
   private readonly cinema = new Cinema();
   private readonly ground: THREE.Mesh;
@@ -283,6 +289,8 @@ export class DeckScene {
       if (fx) this.fx.set(face, attachFx(card.face, fx));
       const feel = face.type.leans?.(face.data);
       if (feel) this.feels.set(face, feel);
+      const notes = face.type.notes?.(face.data);
+      if (notes?.length) this.notes.set(i, notes);
       const color = face.type.burst?.(face.data);
       if (color) {
         const burst = createBurst(color, body ? body.w : world.w, body ? body.x : 0, body ? body.y : 0, luminance(bg) >= 0.45);
@@ -477,6 +485,7 @@ export class DeckScene {
     this.cover?.dispose();
     this.tinted?.tex.dispose();
     this.overlay.dispose();
+    this.loose?.dispose();
     this.cinema.dispose();
   }
 
@@ -751,7 +760,18 @@ export class DeckScene {
     ctx.fillStyle = this.spec.background && /^#[0-9a-f]{6}$/i.test(this.spec.background) ? this.spec.background : DEFAULT_BG;
     ctx.fillRect(0, 0, width, height);
     if (wall) ctx.drawImage(wall, 0, 0, width, height);
-    contain(ctx, this.drawStill(i), this.faces[i].shape!.radius, 0.9, 'rgba(30,22,14,0.34)', this.faces[i].shape!.body);
+    const notes = this.notes.get(i) ?? [];
+    const face = this.drawStill(i);
+    // notes go over the card, which gives way to them
+    const k = notes.length ? 0.84 : 0.9;
+    const scale = Math.min(width / face.width, height / face.height) * k;
+    const drop = notes.length ? Math.round(height * 0.025) : 0;
+    ctx.save();
+    ctx.translate(0, drop);
+    contain(ctx, face, this.faces[i].shape!.radius, k, 'rgba(30,22,14,0.34)', this.faces[i].shape!.body);
+    ctx.restore();
+    const placed = notes.map((n) => ({ text: n.text, side: n.side, x: (width - face.width * scale) / 2 + n.x * scale, y: (height - face.height * scale) / 2 + drop + n.y * scale, r: n.r * scale, t: NOTE_DRAWN, alpha: 1 }));
+    drawNotes(ctx, placed, width, height, { ink: this.overlay.colors.strong, font: (px) => this.type.body(600, px) }, true);
     return canvas;
   }
 
@@ -866,6 +886,7 @@ export class DeckScene {
         return [f.version, this.peelAt(i, t), live && [this.liveTime(i, t), live], held && [held.rx, held.ry, held.scale]];
       }),
       this.timeline.shell(t),
+      [...this.notes].map(([i, notes]) => [notes.map((n) => Math.min(NOTE_DRAWN, Math.max(0, this.localTime(i, t) - n.at))), this.timeline.captionAlpha(i, t)]),
       this.blurAt(t),
       this.cover && this.timeline.shell(t).cover > 0 ? this.cover.frameKey(this.timeline.shell(t).coverAt) : null,
       screening ? t : null,
@@ -954,9 +975,10 @@ export class DeckScene {
   }
 
   /** The shape of the picture `renderCard` draws (world units): the card and a little room around it. */
-  get cardFrame(): { w: number; h: number; room: number } {
+  cardFrame(i: number): { w: number; h: number; room: number; head: number } {
     const shape = CARD_SHAPES[this.spec.format ?? '9:16'];
-    return { w: shape.w + 2 * CARD_ROOM, h: shape.h + 2 * CARD_ROOM, room: CARD_ROOM };
+    const head = this.notes.has(i) ? NOTE_HEAD : 0;
+    return { w: shape.w + 2 * CARD_ROOM, h: shape.h + 2 * CARD_ROOM + head, room: CARD_ROOM, head };
   }
 
   /** What `renderCard` would draw: equal strings mean equal pictures. */
@@ -964,7 +986,8 @@ export class DeckScene {
     this.drawFace(i, lt);
     const sp = this.faces[i].type.sticker;
     const motion = this.faces[i].type.motion?.(this.faces[i].data, lt);
-    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''} ${motion ? JSON.stringify(motion) : ''}`;
+    const notes = this.notes.get(i)?.map((n) => Math.min(NOTE_DRAWN, Math.max(0, lt - n.at))) ?? '';
+    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''} ${motion ? JSON.stringify(motion) : ''} ${notes}`;
   }
 
   /**
@@ -989,13 +1012,22 @@ export class DeckScene {
     card.group.rotation.set(m?.rx ?? 0, m ? m.ry + Math.PI * m.turn : 0, 0);
     card.group.scale.setScalar(m?.s ?? 1);
     this.burstAt(i, lt, m?.s ?? 1);
-    const frame = this.cardFrame;
+    const frame = this.cardFrame(i);
     this.camera.aspect = frame.w / frame.h;
-    // the face sits a little in front of the card's middle
-    this.camera.position.set(0, 0, frame.h / 2 / Math.tan((FOV * Math.PI) / 360) + 0.05);
+    // the face sits a little in front of the card's middle; the card stands low where notes go over it
+    this.camera.position.set(0, frame.head / 2, frame.h / 2 / Math.tan((FOV * Math.PI) / 360) + 0.05);
     this.camera.updateProjectionMatrix();
     renderer.setClearAlpha(0);
     renderer.render(this.scene, this.camera);
+    if (this.notes.has(i)) {
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const loose = (this.loose ??= new Overlay());
+      loose.colors = this.overlay.colors;
+      loose.type = this.type;
+      loose.resize(size.x, size.y);
+      loose.drawAlone(this.placeNotes(i, lt, 1, size.x, size.y), `#${(this.under as THREE.Color).getHexString?.() ?? 'ffffff'}`);
+      loose.render(renderer);
+    }
     renderer.setClearAlpha(alpha);
     this.scene.background = background;
     this.ground.visible = true;
@@ -1104,8 +1136,8 @@ export class DeckScene {
   compareOnCard(i: number, x: number, y: number, held = false): number | null {
     const size = this.faceSizeOf(i);
     const shape = this.worldOf(i);
-    const frame = this.cardFrame;
-    const found = this.across(i, ((x * frame.w - frame.room) / shape.w) * size.w, ((y * frame.h - frame.room) / shape.h) * size.h);
+    const frame = this.cardFrame(i);
+    const found = this.across(i, ((x * frame.w - frame.room) / shape.w) * size.w, ((y * frame.h - frame.room - frame.head) / shape.h) * size.h);
     return found && (held || found.inside) ? found.split : null;
   }
 
@@ -1198,6 +1230,33 @@ export class DeckScene {
     burst.set(lt);
   }
 
+  /** Card i's notes at its local time `lt`, where its points are in a picture of `w` by `h`. */
+  private placeNotes(i: number, lt: number, alpha: number, w: number, h: number): PlacedNote[] {
+    const notes = this.notes.get(i);
+    const card = this.cards[i];
+    if (!notes || alpha <= 0.001 || !card.group.visible || notes.every((n) => lt <= n.at)) return [];
+    const size = this.faceSizeOf(i);
+    const world = this.worldOf(i);
+    card.group.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld();
+    const seen = (x: number, y: number): { x: number; y: number } => {
+      const p = new THREE.Vector3((x / size.w - 0.5) * world.w, (0.5 - y / size.h) * world.h, 0);
+      card.face.localToWorld(p).project(this.camera);
+      return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
+    };
+    return notes.map((n) => {
+      const at = seen(n.x, n.y);
+      const rim = seen(n.x + n.r, n.y);
+      // held still once drawn, so that a still picture stays one
+      return { text: n.text, side: n.side, x: Math.round(at.x), y: Math.round(at.y), r: Math.round(Math.hypot(rim.x - at.x, rim.y - at.y)), t: Math.round(Math.min(NOTE_DRAWN, Math.max(0, lt - n.at)) * 1000) / 1000, alpha: Math.round(alpha * 100) / 100 };
+    });
+  }
+
+  /** Every card's notes at `t`, once the cards are placed. */
+  private notesAt(t: number): PlacedNote[] {
+    return [...this.notes.keys()].flatMap((i) => this.placeNotes(i, this.localTime(i, t), this.timeline.captionAlpha(i, t), this.width, this.height));
+  }
+
   render(renderer: THREE.WebGLRenderer, t: number): void {
     const poses = this.place(t);
     // the soft shadow only changes when a card (or a sticker lifting off one) moves
@@ -1205,9 +1264,10 @@ export class DeckScene {
     renderer.shadowMap.needsUpdate = shadow !== this.lastShadow;
     this.lastShadow = shadow;
     const shell = this.timeline.shell(t);
-    const words = JSON.stringify(shell);
+    const notes = this.notesAt(t);
+    const words = JSON.stringify([shell, notes]);
     if (words !== this.lastShell) {
-      this.overlay.draw(shell);
+      this.overlay.draw(shell, notes);
       this.lastShell = words;
     }
     if (this.wall) {
@@ -1256,7 +1316,7 @@ export class DeckScene {
       const usual = this.overlay.colors;
       this.overlay.colors = colors;
       // placed over the wallpaper itself, so no end's color is on it
-      this.overlay.draw({ ...this.timeline.shell(t), tint: { intro: 0, outro: 0 } });
+      this.overlay.draw({ ...this.timeline.shell(t), tint: { intro: 0, outro: 0 } }, this.notesAt(t));
       const out = copy(this.overlay.picture);
       this.overlay.colors = usual;
       this.lastShell = '';

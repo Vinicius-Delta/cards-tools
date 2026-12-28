@@ -340,7 +340,10 @@ function parseOutro(v: unknown, base: Project['outro']): Project['outro'] {
 function coerce(f: Field, v: unknown, def: unknown): unknown {
   switch (f.kind) {
     case 'text':
-    case 'multiline':
+    case 'multiline': {
+      const text = typeof v === 'string' ? v : typeof def === 'string' ? def : '';
+      return f.limit === undefined ? text : [...text].slice(0, f.limit).join('');
+    }
     case 'image':
     case 'color':
       return typeof v === 'string' ? v : typeof def === 'string' ? def : '';

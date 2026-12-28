@@ -9,6 +9,7 @@
  * What holds still is painted once and kept; only what moves is drawn on every frame.
  */
 import { HIT, popAt } from '../../engine/burst';
+import { NOTE_LIMIT, type Note } from '../../engine/notes';
 import { drawFramed, framingOf } from '../framing';
 import { rng } from '../kit';
 import { Animation, frameOf, type Picture } from '../picture';
@@ -67,10 +68,22 @@ export function impactMotion(t: number): { turn: number; rx: number; ry: number;
   return { ...still, s: t > IMPACT_SECONDS - 0.4 ? 1 + (popAt(t) - 1) * clamp((IMPACT_SECONDS - t) / 0.4) : popAt(t), rx: -0.059 * shake, ry: 0.095 * shake };
 }
 
+/** The two numbers' optional notes, at their badges' places on the face. */
+export function impactNotes(d: Pick<ImpactData, 'cost' | 'power' | 'costNote' | 'powerNote'>): Note[] {
+  return ([['cost', 'costNote', 196, 164, -1], ['power', 'powerNote', 1004, 180, 1]] as const).flatMap(([number, note, x, r, side]) => {
+    const text = [...String(d[note] ?? '').replace(/\s+/g, ' ').trim()].slice(0, NOTE_LIMIT).join('');
+    // the right one starts a moment after the left one
+    return text && symbol(d[number]) !== null ? [{ text, x: inner(x, 600), y: inner(270, 840), r: r * SET, side, at: IMPACT_SECONDS + (side > 0 ? 0.2 : 0) }] : [];
+  });
+}
+
 export interface ImpactData {
   name: string;
   cost: number;
   power: number;
+  /** Optional words about each number, outside the card. */
+  costNote?: string;
+  powerNote?: string;
   rarity: string;
   nameFont: string;
   nameLook: string;
