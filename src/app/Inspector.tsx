@@ -3,7 +3,6 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, 
 import { rendererFor, templateBlocks } from '../cards';
 import { modelOf } from '../cards/collectible/colors';
 import { CollectibleContext, KindPicker, LayoutPicker } from './CollectibleFields';
-import { FoilTune } from './FoilTune';
 import { VIDEO_LEAD } from '../engine/timeline';
 import type { DeckSpec, Format } from '../engine/types';
 import { isVideoName } from '../project/media';
@@ -189,29 +188,7 @@ export function CardContent({
         <section className="block">
           <h4>{type.label}</h4>
           {card.type === 'collectible' ? <KindPicker project={project} card={card} onPick={(model) => set('model', model)} /> : null}
-          {card.type === 'collectible' && modelOf(data.model) === 'spell' ? (
-            <>
-              <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} />
-              <div className="row checkrow">
-                <span>Foil</span>
-                <label className="check">
-                  <input type="checkbox" aria-label="Foil" data-field="foil" checked={data.foil === true} onChange={(e) => set('foil', e.target.checked)} />
-                </label>
-              </div>
-              {data.foil === true ? (
-                <>
-                  <label className="row">
-                    <span>Foil style</span>
-                    <select data-field="foilStyle" value={data.foilStyle === 'v' ? 'v' : 'laminate'} onChange={(e) => set('foilStyle', e.target.value)}>
-                      <option value="laminate">Laminate</option>
-                      <option value="v">V</option>
-                    </select>
-                  </label>
-                  {data.foilStyle !== 'v' ? <FoilTune key={card.id} value={data.foilTune} onChange={(v, key) => set('foilTune', v, key)} /> : null}
-                </>
-              ) : null}
-            </>
-          ) : null}
+          {card.type === 'collectible' && modelOf(data.model) === 'spell' ? <LayoutPicker project={project} card={card} onPick={(layout) => set('layout', layout)} /> : null}
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
             <CollectibleContext.Provider value={{ model: modelOf(data.model), theme: project.theme.palettes[card.palette] ?? null, type: String(data.type ?? '') }}>
               <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />

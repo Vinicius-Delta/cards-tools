@@ -432,7 +432,7 @@ button.kindpick img, button.kindpick .blank { width: 33px; height: 44px; object-
 .pop.themes.kinds img, .pop.themes.kinds .blank { display: block; width: 72px; height: 101px; margin: 0 auto; object-fit: contain; }
 /* a spell's layouts: each picture of the card stands on a pale tile, so its black border shows */
 button.kindpick[data-field='layout'] img, button.kindpick[data-field='layout'] .blank { box-sizing: border-box; padding: 2px; border-radius: 4px; background: #ece9e3; }
-.pop.themes.kinds.layouts { grid-template-columns: repeat(3, 70px); }
+.pop.themes.kinds.layouts { grid-template-columns: repeat(4, 78px); }
 .pop.themes.kinds.layouts img, .pop.themes.kinds.layouts .blank { box-sizing: border-box; width: 58px; height: 77px; padding: 3px; border-radius: 7px; background: #ece9e3; }
 .row.swatchrow { align-items: start; }
 .swatchrow > span { padding-top: 5px; }
@@ -758,14 +758,6 @@ button.icon[aria-pressed='true'] { background: var(--accent); border-color: var(
 .wallpaper .amount span { color: var(--muted); }
 .wallpaper .amount input { flex: 1; min-width: 0; }
 .wallpaper .amount small { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
-
-/* temporary: the foil's knobs (FoilTune.tsx) */
-.foiltune .knob { display: grid; grid-template-columns: 102px 1fr 36px; gap: 6px; align-items: center; margin: 6px 0; }
-.foiltune .knob span { color: var(--muted); }
-.foiltune .knob input { width: 100%; min-width: 0; }
-.foiltune .knob small { text-align: right; font-variant-numeric: tabular-nums; }
-.foiltune summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
-.foiltune .knobactions { display: flex; gap: 8px; margin: 8px 0 4px; }
 
 /* the theme selector: your own themes above the presets */
 .themepick .themename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

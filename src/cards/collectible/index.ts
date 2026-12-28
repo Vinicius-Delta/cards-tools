@@ -12,8 +12,6 @@ import type { CardType, Field, FaceContext } from '../types';
 import { alpha, baseColor, BORDER_IDS, borderColor, COLOR_IDS, isDark, layoutOf, LAYOUTS, mix, modelOf, MODELS, TEMPLATES, TYPES, type Layout, type Model } from './colors';
 import { artFrame, cast, contour, field, holo, kept, prism, recess } from './finish';
 import { creatureFont, duelFont, footFont, spellFont, textFont } from './fonts';
-import { foilBand, foilStill, glints, gloss, loopAt, phaseAt, tone, type FoilArea, type FoilPart } from './foil';
-import { stillKey, tuneOf, type Tune } from './foil-tune';
 import { FOIL_V, FOIL_V_SCREEN, foilV } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { drawImpact, IMPACT_BODY, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
@@ -34,13 +32,8 @@ export interface CollectibleData {
   kicker: string;
   line: string;
   model: string;
-  /** A spell's layout: regular, extended or borderless. */
+  /** A spell's layout: regular, extended, borderless or borderless-foil. */
   layout: string;
-  foil: boolean;
-  /** Which foil: the laminate with its passing band, or the V style (foil-v.ts). */
-  foilStyle: string;
-  /** Temporary: the laminate's knobs (foil-tune.ts). */
-  foilTune?: unknown;
   image: string;
   imageFrame?: unknown;
   name: string;
@@ -425,47 +418,7 @@ const SPELL_EXTENDED = { x: 48, y: 132, w: 1104, h: 880 };
 const SPELL_FULL = { x: 0, y: 0, w: W, h: H };
 const PALE = '#f7f4ff';
 
-const NAME_BAR = { x: 78, y: 78, w: 1044, h: 108, r: 30 };
-const TYPE_BAR = { x: 78, y: 944, w: 1044, h: 96, r: 30 };
-const TEXT_BOX = { x: 100, y: 1056, w: 1000, h: 486 };
-const FIELD = { x: 48, y: 48, w: 1104, h: 1516, r: 20 };
-
-/**
- * How strong the foil is on each part of a layout, later parts taking the place of earlier ones. The
- * art is gentle, its one picture having no cut-out subject to lay back over; the dark glass lets
- * through about a third; the black border takes none.
- */
-const SPELL_FOIL: Record<Layout, FoilPart[]> = {
-  regular: [
-    { ...FIELD, k: 0.6 },
-    { x: SPELL_ART.x - 12, y: SPELL_ART.y - 12, w: SPELL_ART.w + 24, h: SPELL_ART.h + 24, k: 0 },
-    { ...SPELL_ART, k: 0.5 },
-    { ...NAME_BAR, k: 0.35 },
-    { ...TYPE_BAR, k: 0.35 },
-    { ...TEXT_BOX, k: 0.22 },
-  ],
-  extended: [
-    { ...FIELD, k: 0.6 },
-    { x: 48, y: 40, w: 1104, h: 92, k: 0 },
-    { ...SPELL_EXTENDED, k: 0.5 },
-    { x: 48, y: 900, w: 1104, h: 112, fade: [900, 1012, 0.55] },
-    { ...NAME_BAR, k: 0.35 },
-    { ...TYPE_BAR, k: 0.17 },
-    { ...TEXT_BOX, k: 0.22 },
-  ],
-  borderless: [
-    { ...SPELL_FULL, k: 0.5 },
-    { x: 0, y: 1420, w: W, h: H - 1420, fade: [1420, H, 0.82] },
-    { ...NAME_BAR, k: 0.17 },
-    { ...TYPE_BAR, k: 0.17 },
-    { ...TEXT_BOX, k: 0.14 },
-  ],
-};
-const isV = (d: CollectibleData): boolean => !!d.foil && d.foilStyle === 'v';
-const isLaminate = (d: CollectibleData): boolean => !!d.foil && d.foilStyle !== 'v';
-
-/** `read`: the layer is painted once and kept. */
-const bake = (g: CanvasRenderingContext2D, layout: Layout, areas: FoilArea[], tune: Tune, read = true): void => foilStill(g, layout, SPELL_FOIL[layout], areas, tune, read);
+const isFoil = (d: CollectibleData): boolean => layoutOf(d.layout) === 'borderless-foil';
 
 /** A name or type bar in light printed stock. */
 function spellBar(g: CanvasRenderingContext2D, base: string, y: number, h: number): void {
@@ -485,7 +438,7 @@ function spellBar(g: CanvasRenderingContext2D, base: string, y: number, h: numbe
  * border, the field in the card's color, the text box and, where the art keeps to its window, the
  * two bars. Its grain and shadows are slow to draw, so it is drawn once and kept.
  */
-function spellGround(g: CanvasRenderingContext2D, base: string, border: string, dim: number, bars: boolean, foiled: Tune | null): void {
+function spellGround(g: CanvasRenderingContext2D, base: string, border: string, dim: number, bars: boolean): void {
   fill(g, 0, 0, W, H, border);
   fill(g, 48, 48, 1104, 1516, down(g, 48, 1564, [mix(base, '#ffffff', 0.12), mix(base, '#1c1630', 0.38 * dim), mix(base, '#1c1630', 0.55 * dim)]), 20);
   stock(g, 48, 48, 1104, 1516, 23, 'rgba(12,8,30,0.22)', 'rgba(220,210,255,0.14)', 190);
@@ -510,16 +463,14 @@ function spellGround(g: CanvasRenderingContext2D, base: string, border: string, 
   g.quadraticCurveTo(572, 1272, 600, 1090);
   g.fill();
   g.restore();
-  if (foiled) bake(g, bars ? 'regular' : 'extended', [SPELL_FULL], foiled);
 }
 
 /** What lies over the extended art and holds still: black above it, shade at its foot, the name bar. */
-function spellExtendedTop(g: CanvasRenderingContext2D, base: string, border: string, foiled: Tune | null): void {
+function spellExtendedTop(g: CanvasRenderingContext2D, base: string, border: string): void {
   fill(g, 48, 40, 1104, 92, border);
   g.fillStyle = down(g, 900, 1012, ['rgba(17,16,20,0)', 'rgba(17,16,20,0.55)']);
   g.fillRect(48, 900, 1104, 112);
   spellBar(g, base, 78, 108);
-  if (foiled) bake(g, 'extended', [NAME_BAR], foiled);
 }
 
 /** How much smaller than the card the blurred picture behind the glass is drawn. */
@@ -566,66 +517,33 @@ function spellGlass(g: CanvasRenderingContext2D, c: Ground, box: { x: number; y:
     g.stroke();
   }
   pane(78, 944, 1044, 96, 30, barTint, barLine, 4);
-  if (isLaminate(c.d)) bake(g, bleed ? 'borderless' : 'extended', bleed ? [NAME_BAR, TYPE_BAR, TEXT_BOX] : [TYPE_BAR], tuneOf(c.d.foilTune), !(c.prep instanceof Animation));
 }
 
 function spell(c: Ground): void {
   const { g, fc, d, t, base, border, prep } = c;
   const layout = layoutOf(d.layout);
-  const bleed = layout === 'borderless';
+  const bleed = layout === 'borderless' || layout === 'borderless-foil';
   const wide = layout === 'extended';
   const onEdge = '#f3f0ea';
   // the theme's color sinks into shade; a template stays pale
   const dim = TEMPLATES.spell.some((x) => x.id === d.color) ? 0.16 : 1;
   const A = bleed ? SPELL_FULL : wide ? SPELL_EXTENDED : SPELL_ART;
-  const tune = tuneOf(d.foilTune);
-  const laminate = isLaminate(d);
-  const foil = laminate ? tune : null;
-  const tuned = laminate ? stillKey(tune) : '';
-  if (!bleed) {
-    g.drawImage(
-      kept(`spell ${base} ${border} ${dim} ${!wide} ${laminate} ${tuned}`, W, H, (q) => spellGround(q, base, border, dim, !wide, foil)),
-      0,
-      0,
-    );
-  }
-
+  if (!bleed) g.drawImage(kept(`spell ${base} ${border} ${dim} ${!wide}`, W, H, (q) => spellGround(q, base, border, dim, !wide)), 0, 0);
   const still = `${prep ? d.image : ''} ${JSON.stringify(framingOf(d.imageFrame))}`;
-  if (!laminate) art(c, A);
-  else if (prep instanceof Animation) {
-    art(c, A);
-    bake(g, layout, [A], tune, false);
-  } else {
-    // the art under its foil, drawn once: blending them is too slow for every frame
-    fc.onPicture?.(A);
-    const shiny = kept(`spell art ${layout} ${base} ${still} ${tuned}`, W, H, (q) => {
-      art({ ...c, g: q, fc: { ...fc, onPicture: undefined } }, A);
-      bake(q, layout, [A], tune);
-      tone(q, A, tune);
-    });
-    g.drawImage(shiny, A.x, A.y, A.w, A.h, A.x, A.y, A.w, A.h);
-  }
+  art(c, A);
   if (layout === 'regular') {
     g.strokeStyle = '#141116';
     g.lineWidth = 8;
     g.strokeRect(A.x - 4, A.y - 4, A.w + 8, A.h + 8);
     bevel(g, A.x - 12, A.y - 12, A.w + 24, A.h + 24, 2, 5);
   } else {
-    if (wide) g.drawImage(kept(`spell top ${base} ${border} ${laminate} ${tuned}`, W, H, (q) => spellExtendedTop(q, base, border, foil)), 0, 0);
+    if (wide) g.drawImage(kept(`spell top ${base} ${border}`, W, H, (q) => spellExtendedTop(q, base, border)), 0, 0);
     // a moving picture moves behind the glass too; a still one is blurred once
     if (prep instanceof Animation) spellGlass(g, c, A, bleed);
     else {
-      const key = `spell glass ${layout} ${base} ${still} ${laminate} ${tuned}`;
+      const key = `spell glass ${bleed ? 'borderless' : layout} ${base} ${still}`;
       g.drawImage(kept(key, W, H, (q) => spellGlass(q, c, A, bleed)), 0, 0);
     }
-  }
-
-  // the foil's band and gloss, under the words; a picture of the card, with no clock, shows it at rest
-  if (laminate) {
-    const tau = phaseAt(tune, fc.clock);
-    foilBand(g, layout, SPELL_FOIL[layout], tau, tune);
-    glints(g, bleed ? { ...A, h: 1000 } : A, tau, tune);
-    gloss(g, tune);
   }
 
   title(g, d.name, 112, 158, 76, 820, alegreya, bleed ? PALE : INK);
@@ -672,7 +590,7 @@ function spell(c: Ground): void {
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
   lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
   // the V foil lies over the whole card, so it comes last
-  if (isV(d) && !fc.screen) foilV(g, fc.clock ?? FOIL_V.still);
+  if (isFoil(d) && !fc.screen) foilV(g, fc.clock ?? FOIL_V.still);
 }
 
 // ---- duel -----------------------------------------------------------------------------------------
@@ -769,9 +687,7 @@ export const collectible: CardType<CollectibleData> = {
     // picked with pictures, above the form
     { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell or impact; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure.', showIf: () => false },
     // picked with pictures, under the kind
-    { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best.', showIf: () => false },
-    { key: 'foil', label: 'Foil', kind: 'check', hint: 'Spell only, with any layout: a holographic foil, in the style foilStyle names, moving in a 5 second loop.', showIf: () => false },
-    { key: 'foilStyle', label: 'Foil style', kind: 'select', options: ['laminate', 'v'], optionLabels: ['Laminate', 'V'], hint: 'Spell only, with foil on. laminate: the foil stays on the card and a band of light crosses it. v: a few thin rainbow lines glide across the whole card, with sparkle and glare; in the editor the card also leans with the pointer.', showIf: () => false },
+    { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best. borderless-foil: borderless with a holographic foil over the whole card (rainbow lines, sparkles, glare) that moves in a 5 second loop; in the editor the card also leans with the pointer.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
     { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
@@ -818,8 +734,6 @@ export const collectible: CardType<CollectibleData> = {
     line: '',
     model: 'spell',
     layout: 'regular',
-    foil: false,
-    foilStyle: 'laminate',
     image: '',
     name: 'Render Fox',
     color: 'auto',
@@ -854,8 +768,8 @@ export const collectible: CardType<CollectibleData> = {
     nameOutline: '#fff1dc',
   },
   duration: (d) => DURATION[modelOf(d.model)],
-  screenFx: (d) => (modelOf(d.model) === 'spell' && isV(d) ? FOIL_V_SCREEN : null),
-  loop: (d) => (modelOf(d.model) === 'spell' && d.foil ? (d.foilStyle === 'v' ? FOIL_V : loopAt(tuneOf(d.foilTune))) : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
+  screenFx: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V_SCREEN : null),
+  loop: (d) => (modelOf(d.model) === 'spell' && isFoil(d) ? FOIL_V : modelOf(d.model) === 'impact' && rarityOf(d.rarity) >= 4 ? IMPACT_LOOP : null),
   motion: (d, t) => motionOf(modelOf(d.model), t),
   // an impact card has no words for its effect on it: the page says it
   caption: (d) => ({ kicker: d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || (modelOf(d.model) === 'impact' && d.rules) || d.name }),

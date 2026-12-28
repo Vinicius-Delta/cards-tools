@@ -394,6 +394,12 @@ function commonTransition(cards: unknown[]): TransitionKind {
   return flips * 2 > cards.length - 1 ? 'flip' : 'swipe';
 }
 
+/** The spell's foil was a switch over any layout; now it is a layout of its own, over the borderless card. */
+function migrateFoil(raw: Record<string, unknown>): Record<string, unknown> {
+  const { foil, foilStyle: _style, foilTune: _tune, ...rest } = raw;
+  return foil === true && rest.layout === 'borderless' ? { ...rest, layout: 'borderless-foil' } : rest;
+}
+
 /** Middle colors the app used to put on a cover by itself. */
 const FILLED_ACCENTS = ['#7a5c8e', '#d8668a'];
 
@@ -420,6 +426,7 @@ export function parseProject(json: unknown): Project {
     let raw = migrateChart(isObj(c.data) ? c.data : {});
     // a cover from before the theme choice: a hex someone set stays, the ones the app filled in do not
     if (c.type === 'cover' && !('middle' in raw) && isHex(raw.accent) && !FILLED_ACCENTS.includes(raw.accent.toLowerCase())) raw = { ...raw, middle: raw.accent };
+    if (c.type === 'collectible') raw = migrateFoil(raw);
     const data = sanitizeData(rendererFor({ type: c.type, blocks }), raw);
     // content of blocks the card does not have now is kept too, and checked the same way
     for (const f of ALL_BLOCK_FIELDS) if (f.key in raw) data[f.key] = coerce(f, raw[f.key], data[f.key]);

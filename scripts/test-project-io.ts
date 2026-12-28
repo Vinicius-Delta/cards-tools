@@ -447,6 +447,18 @@ const site = { ...shots, data: { ...shots.data, source: 'site', page: 'assets/si
 assert.deepEqual([...usedAssets({ ...blankProject(), cards: [site] })].sort(), ['assets/a.png', 'assets/site-phone-1.jpg', 'assets/site-phone-head-2.png']);
 assert.ok(retype(site, 'statement').hidden.includes('Website recording'));
 
+// ---- the spell's foil is a layout -----------------------------------------------------------
+const savedSpell = (data: object) => parseProject({ version: 2, cards: [{ type: 'collectible', data: { model: 'spell', ...data } }] }).cards[0].data;
+for (const style of ['v', 'laminate', undefined]) {
+  const now = savedSpell({ layout: 'borderless', foil: true, foilStyle: style, foilTune: { speed: 50 } });
+  assert.deepEqual([now.layout, 'foil' in now, 'foilStyle' in now, 'foilTune' in now], ['borderless-foil', false, false, false]);
+}
+assert.equal(savedSpell({ layout: 'borderless', foil: false }).layout, 'borderless');
+assert.equal(savedSpell({ layout: 'regular', foil: true }).layout, 'regular');
+assert.equal(savedSpell({ layout: 'extended', foil: true }).layout, 'extended');
+assert.equal(savedSpell({ layout: 'borderless-foil' }).layout, 'borderless-foil');
+assert.equal(savedSpell({ model: 'creature', finish: 'foil' }).finish, 'foil');
+
 // ---- trimming a video ----------------------------------------------------------------------
 assert.deepEqual([parseTime('1:05.5'), parseTime(' 65,5 '), parseTime('12'), parseTime('a'), parseTime('')], [65.5, 65.5, 12, null, null]);
 assert.deepEqual([tenthsText(12), tenthsText(134.04), tenthsText(59.96)], ['0:12.0', '2:14.0', '1:00.0']);
