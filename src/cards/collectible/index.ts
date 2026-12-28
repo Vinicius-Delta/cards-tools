@@ -701,7 +701,7 @@ export const collectible: CardType<CollectibleData> = {
     // picked with pictures, under the kind
     { key: 'rarity', label: 'Rarity', kind: 'select', options: RARITIES.map((r) => r.id), optionLabels: RARITIES.map((r) => r.label), hint: 'Impact only. Each keeps what the one before gained: the figure leaves the frame, depth, moving art, a shining name, a running border and, at the top, an iridescent frame with confetti.', showIf: () => false },
     { key: 'image', label: 'Art', kind: 'image', section: 'Image' },
-    { key: 'backdropBlur', label: 'Background blur', kind: 'number', min: 0, max: 100, step: 5, slider: true, unit: '%', showIf: (d) => isImpact(d) && rarityOf(d.rarity) >= 3 && !/\.gif$/i.test(String(d.image)), hint: 'For the art behind the figure, on rare and up with a still picture. 0% leaves it sharp; 40% is the usual.' },
+    { key: 'backdropBlur', label: 'Background blur', kind: 'number', min: 0, max: 100, step: 5, slider: true, unit: '%', showIf: (d) => isImpact(d) && rarityOf(d.rarity) >= 3 && !/\.gif$/i.test(String(d.image)), hint: 'For the art behind the figure, on rare and up with a still picture. 0%, the usual, leaves it sharp.' },
     { key: 'cutout', label: 'Cut-out', kind: 'image', section: 'Cut-out', showIf: (d) => isCreature(d) || isImpact(d), hint: 'Optional: the subject alone, a transparent PNG. It steps over the frame: on a creature it takes the same size as the art; on an impact card it is the figure.' },
     { key: 'name', label: 'Name', kind: 'text', section: 'Card' },
     { key: 'color', label: 'Card color', kind: 'select', options: COLOR_IDS, swatches: 'card', showIf: (d) => !isImpact(d) },

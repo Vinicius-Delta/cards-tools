@@ -178,8 +178,8 @@ const SPARKS = (() => {
 /** The tilt a card with depth is seen at, at rest. */
 const TILT = { x: 0.22, y: -0.1 };
 
-/** The usual blur of the art behind the figure, out of 100; each 5 is a pixel of the card's canvas. */
-export const BACKDROP_BLUR = 40;
+/** The blur of the art behind the figure when none is set, out of 100; each 5 is a pixel of the card's canvas. */
+export const BACKDROP_BLUR = 0;
 const blurOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : BACKDROP_BLUR);
 
 /** The art in the window (a burst of dusk where there is none), out of focus from rare up. */
