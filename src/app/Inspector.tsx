@@ -4,6 +4,7 @@ import { rendererFor, templateBlocks } from '../cards';
 import { modelOf } from '../cards/collectible/colors';
 import { CollectibleContext, KindPicker, LayoutPicker, RarityPicker } from './CollectibleFields';
 import { VIDEO_LEAD } from '../engine/timeline';
+import type { Field } from '../cards/types';
 import type { DeckSpec, Format } from '../engine/types';
 import { isVideoName } from '../project/media';
 import { applyColors, shownCards, type Project, type ProjectCard } from '../project/schema';
@@ -38,6 +39,16 @@ const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
 
 /** Fields every card type has for the caption under the video. */
 const CAPTION_KEYS = ['kicker', 'line'];
+
+/**
+ * An impact card's fields: the word above its effect text is one of them, beside the effect, instead
+ * of the caption's kicker.
+ */
+function withLabel(fields: Field[]): Field[] {
+  const kicker = fields.find((f) => f.key === 'kicker')!;
+  const label: Field = { ...kicker, key: 'kicker', label: 'Label', kind: 'text', placeholder: 'Impact', showIf: (d) => d.showLabel !== false };
+  return fields.filter((f) => !CAPTION_KEYS.includes(f.key)).flatMap((f) => (f.key === 'showLabel' ? [{ ...f, hint: undefined }, label] : [f]));
+}
 
 export function Tabs({ tab, onTab, off }: { tab: Tab; onTab: (t: Tab) => void; /** A tab that cannot be picked for now. */ off?: Tab }): React.JSX.Element {
   const bar = useRef<HTMLDivElement>(null);
@@ -133,6 +144,7 @@ export function CardContent({
   const type = rendererFor(card);
   const mut = editCard(edit, card.id);
   const data = { ...(type.defaults as Record<string, unknown>), ...card.data };
+  const impact = card.type === 'collectible' && modelOf(data.model) === 'impact';
   const set = (key: string, v: unknown, k?: string): void => mut((c) => (c.data[key] = v), k);
   const shown = shownCards(project);
   const place = shown.findIndex((c) => c.id === card.id);
@@ -192,7 +204,7 @@ export function CardContent({
           {card.type === 'collectible' && modelOf(data.model) === 'impact' ? <RarityPicker project={project} card={card} onPick={(rarity) => set('rarity', rarity)} /> : null}
           <CardColorContext.Provider value={{ colors: project.theme.colors, card: Math.max(0, Object.keys(project.theme.palettes).indexOf(card.palette)) }}>
             <CollectibleContext.Provider value={{ model: modelOf(data.model), theme: project.theme.palettes[card.palette] ?? null, type: String(data.type ?? '') }}>
-              <Fields fields={type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />
+              <Fields fields={impact ? withLabel(type.fields) : type.fields.filter((f) => !CAPTION_KEYS.includes(f.key))} data={data} onChange={set} meters={meters} />
             </CollectibleContext.Provider>
           </CardColorContext.Provider>
           <small className="hint">{type.label} has a fixed layout, without blocks.</small>
@@ -230,7 +242,7 @@ export function CardContent({
         />
       )}
       <Section title="Caption">
-        <Fields fields={type.fields.filter((f) => CAPTION_KEYS.includes(f.key))} data={data} onChange={set} />
+        <Fields fields={type.fields.filter((f) => CAPTION_KEYS.includes(f.key) && !(impact && f.key === 'kicker'))} data={data} onChange={set} />
       </Section>
       <Section title="Timing">
         <label className="row">

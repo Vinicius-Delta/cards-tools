@@ -68,6 +68,8 @@ export interface CollectibleData {
   power: number;
   costNote: string;
   powerNote: string;
+  /** An impact card's word above its effect text; off leaves the text alone. */
+  showLabel: boolean;
   rarity: string;
   nameFont: string;
   nameLook: string;
@@ -717,6 +719,8 @@ export const collectible: CardType<CollectibleData> = {
     { key: 'costNote', label: 'Cost caption', kind: 'text', limit: NOTE_LIMIT, placeholder: 'none', showIf: isImpact },
     { key: 'powerNote', label: 'Power caption', kind: 'text', limit: NOTE_LIMIT, placeholder: 'none', showIf: isImpact },
     { key: 'typeLine', label: 'Type line', kind: 'text', showIf: isSpell },
+    // on an impact card the editor has the word above the effect (kicker) right under this box
+    { key: 'showLabel', label: 'Show label', kind: 'check', on: true, showIf: isImpact, hint: 'Impact only: the word above the effect text. It is data.kicker, or "Impact" when that is empty; false hides it.' },
     { key: 'rules', label: 'Effect', kind: 'multiline', showIf: (d) => isSpell(d) || isImpact(d) },
     { key: 'quote', label: 'Quote', kind: 'multiline', showIf: isSpell },
 
@@ -777,6 +781,7 @@ export const collectible: CardType<CollectibleData> = {
     nameOutline: '#fff1dc',
     costNote: '',
     powerNote: '',
+    showLabel: true,
   },
   duration: (d) => DURATION[modelOf(d.model)],
   notes: (d) => (modelOf(d.model) === 'impact' ? impactNotes(d) : []),
@@ -787,7 +792,7 @@ export const collectible: CardType<CollectibleData> = {
   leans: (d) => (modelOf(d.model) === 'impact' ? { ...IMPACT_LEAN, face: rarityOf(d.rarity) >= 3 } : null),
   burst: (d) => (modelOf(d.model) === 'impact' ? RARITIES[rarityOf(d.rarity) - 1].color : null),
   // an impact card has no words for its effect on it: the page says it
-  caption: (d) => ({ kicker: d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || (modelOf(d.model) === 'impact' && d.rules) || d.name }),
+  caption: (d) => ({ kicker: modelOf(d.model) === 'impact' && d.showLabel === false ? '' : d.kicker || MODELS.find((m) => m.id === modelOf(d.model))!.label, line: d.line || (modelOf(d.model) === 'impact' && d.rules) || d.name }),
   async prepare(d): Promise<[Picture | null, Picture | null]> {
     const load = async (url: string): Promise<Picture | null> => (url ? loadPicture(url).catch(() => null) : null);
     return Promise.all([load(d.image), ['creature', 'impact'].includes(modelOf(d.model)) ? load(d.cutout) : null]);
