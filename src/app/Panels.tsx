@@ -7,6 +7,7 @@ import { CLOSING_MENU, menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { FieldContext } from './Fields';
 import { useFlip, useReorderDrag } from './motion';
 import { EyeIcon } from './icons';
+import { holds, type Held } from './selection';
 import { useDeckThumbs } from './thumbs';
 
 export type Selection = { kind: 'intro' } | { kind: 'outro' } | { kind: 'card'; id: string };
@@ -26,7 +27,9 @@ export function cardSummary(c: ProjectCard): string {
 export function DeckList({
   project,
   selection,
+  picked,
   onSelect,
+  onClear,
   edit,
   addCard,
   onFromText,
@@ -38,7 +41,12 @@ export function DeckList({
 }: {
   project: Project;
   selection: Selection;
-  onSelect: (s: Selection) => void;
+  /** The cards selected together; empty while it is only one. */
+  picked: string[];
+  /** A click, with the keys held during it. */
+  onSelect: (s: Selection, held?: Held) => void;
+  /** Back to one card. */
+  onClear: () => void;
   edit: Edit;
   addCard: (typeId: string, palette: string) => void;
   onFromText: () => void;
@@ -75,24 +83,36 @@ export function DeckList({
   const addAt = selected >= 0 ? selected + 1 : selection.kind === 'intro' ? 0 : project.cards.length;
   const cards = useRef<HTMLDivElement>(null);
   const flip = useFlip(cards, project.cards.map((c) => c.id).join(), true);
-  const startDrag = useReorderDrag(cards, flip, 'y', (id, to) =>
-    edit((d) => {
-      const from = d.cards.findIndex((c) => c.id === id);
-      if (from < 0) return;
-      const [moved] = d.cards.splice(from, 1);
-      d.cards.splice(to, 0, moved);
-    }),
-  );
+  const group = (id: string): string[] => (picked.includes(id) ? picked : [id]);
+  const startDrag = useReorderDrag(cards, flip, 'y', (id, to) => moveCards(project, edit, group(id), to), { group });
   return (
     <div className="decklist">
-      <div className="section">Cards ({project.cards.length})</div>
-      <div ref={cards} className={`cards ${project.format === '16:9' ? 'wide' : ''}`}>
+      {picked.length ? (
+        <div className="section some">
+          <span>
+            {picked.length} of {project.cards.length} selected
+          </span>
+          <button type="button" onClick={onClear}>
+            Clear
+          </button>
+        </div>
+      ) : (
+        <div className="section">Cards ({project.cards.length})</div>
+      )}
+      <div
+        ref={cards}
+        className={`cards ${project.format === '16:9' ? 'wide' : ''}`}
+        // Shift+click must not mark the words on screen
+        onMouseDown={(e) => {
+          if (holds(e)) e.preventDefault();
+        }}
+      >
         <BookendItem
           label="Opening"
           text={project.intro.headline}
           picture={thumbs.opening}
           hidden={!!project.intro.hidden}
-          active={selection.kind === 'intro'}
+          active={selection.kind === 'intro' && !picked.length}
           onClick={() => onSelect({ kind: 'intro' })}
           onContextMenu={(e) => {
             onSelect({ kind: 'intro' });
@@ -104,7 +124,8 @@ export function DeckList({
         {project.cards.map((c, i) => {
           // the same number the card shows in the video; a hidden card has none
           const place = c.hidden ? null : project.cards.slice(0, i + 1).filter((x) => !x.hidden).length;
-          const active = selection.kind === 'card' && selection.id === c.id;
+          const current = selection.kind === 'card' && selection.id === c.id;
+          const active = picked.length ? picked.includes(c.id) : current;
           return (
             <div
               key={c.id}
@@ -115,12 +136,14 @@ export function DeckList({
               onPointerDown={locked ? undefined : startDrag}
             >
               <button
-                ref={active ? activeRow : undefined}
+                ref={current ? activeRow : undefined}
                 className={`carditem ${active ? 'active' : ''}`}
                 title="Right-click for actions"
-                onClick={() => onSelect({ kind: 'card', id: c.id })}
+                aria-current={active || undefined}
+                onClick={(e) => onSelect({ kind: 'card', id: c.id }, e)}
                 onContextMenu={(e) => {
-                  onSelect({ kind: 'card', id: c.id });
+                  // on one of the selected cards, the menu is for all of them
+                  if (!picked.includes(c.id)) onSelect({ kind: 'card', id: c.id });
                   onMenu(menuAt(e, c.id));
                 }}
               >
@@ -152,7 +175,7 @@ export function DeckList({
           text={project.outro.headline}
           picture={thumbs.closing}
           hidden={!!project.outro.hidden}
-          active={selection.kind === 'outro'}
+          active={selection.kind === 'outro' && !picked.length}
           onClick={() => onSelect({ kind: 'outro' })}
           onContextMenu={(e) => {
             onSelect({ kind: 'outro' });
@@ -167,6 +190,20 @@ export function DeckList({
       </div>
     </div>
   );
+}
+
+/** Takes the cards of `ids`, in the order they have, and puts them together at `to` among the rest. */
+export function moveCards(project: Project, edit: Edit, ids: string[], to: number): void {
+  const order = (cards: ProjectCard[]): ProjectCard[] => {
+    const rest = cards.filter((c) => !ids.includes(c.id));
+    rest.splice(to, 0, ...cards.filter((c) => ids.includes(c.id)));
+    return rest;
+  };
+  // let go where they were: no step to undo
+  if (order(project.cards).every((c, i) => c === project.cards[i])) return;
+  edit((d) => {
+    d.cards = order(d.cards);
+  });
 }
 
 /** Whether this part is in the video. Always visible, so what is left out can be seen at a glance. */

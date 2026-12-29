@@ -59,6 +59,8 @@ export function useFlip(box: React.RefObject<HTMLElement | null>, order: string,
     const items = [...(box.current?.querySelectorAll<HTMLElement>('[data-flip]') ?? [])];
     const spots: Spots = new Map(items.map((el) => [el.dataset.flip!, { x: el.offsetLeft, y: el.offsetTop }]));
     const before = last.current;
+    // mid-drag the items are moved aside: those are not places to travel from
+    if (before?.order === order && box.current?.classList.contains('dragging')) return;
     last.current = { order, spots };
     if (!before || before.order === order) return;
     const held = given.current;
@@ -101,25 +103,38 @@ function scroller(el: HTMLElement): HTMLElement | null {
  * Drag to reorder: the picked item lifts and follows the pointer, the others move aside, and the
  * order changes when it is let go. Spread the returned handler on each item marked `data-drag`.
  * `axis: 'y'` keeps a list's item in its column.
+ *
+ * Several move at once when `group` names them: the others fold into the one held, which carries
+ * their count, and a dashed gap shows where they would land. `to` then counts among the cards that
+ * stay, so that all of them go in together at that place.
  */
-export function useReorderDrag(box: React.RefObject<HTMLElement | null>, flip: Flip, axis: 'y' | 'both', move: (id: string, to: number) => void): (e: React.PointerEvent<HTMLElement>) => void {
+export function useReorderDrag(
+  box: React.RefObject<HTMLElement | null>,
+  flip: Flip,
+  axis: 'y' | 'both',
+  move: (id: string, to: number) => void,
+  { group, onDrag }: { group?: (id: string) => string[]; /** A group is on its way: how many, and the card they would follow. */ onDrag?: (state: { count: number; after: string | null } | null) => void } = {},
+): (e: React.PointerEvent<HTMLElement>) => void {
   const latest = useRef(move);
   latest.current = move;
+  const told = useRef(onDrag);
+  told.current = onDrag;
   return (e) => {
     const el = e.currentTarget;
-    if (e.button !== 0 || (e.target as HTMLElement).closest('.eye')) return;
+    // with a key held the click picks cards, and nothing is dragged
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as HTMLElement).closest('.eye')) return;
     const id = el.dataset.drag!;
     const pointer = e.pointerId;
     const x0 = e.clientX;
     const y0 = e.clientY;
     let x = x0;
     let y = y0;
-    let drag: { items: HTMLElement[]; rects: DOMRect[]; from: number; to: number; scroll: HTMLElement | null; top: number; frame: number } | null = null;
+    let drag: { items: HTMLElement[]; rects: DOMRect[]; from: number; to: number; scroll: HTMLElement | null; top: number; frame: number; bx: number; by: number; others: HTMLElement[]; gap: HTMLElement | null; home: DOMRect; said: number } | null = null;
 
     const follow = (): void => {
       const d = drag!;
-      const dx = axis === 'y' ? 0 : x - x0;
-      const dy = y - y0 + (d.scroll ? d.scroll.scrollTop - d.top : 0);
+      const dx = axis === 'y' ? 0 : x - x0 + d.bx;
+      const dy = y - y0 + d.by + (d.scroll ? d.scroll.scrollTop - d.top : 0);
       const mine = d.rects[d.from];
       let near = Infinity;
       d.rects.forEach((r, i) => {
@@ -135,6 +150,13 @@ export function useReorderDrag(box: React.RefObject<HTMLElement | null>, flip: F
         const j = d.to > d.from && i > d.from && i <= d.to ? i - 1 : d.to < d.from && i >= d.to && i < d.from ? i + 1 : i;
         item.style.transform = j === i ? '' : `translate(${d.rects[j].x - d.rects[i].x}px, ${d.rects[j].y - d.rects[i].y}px)`;
       });
+      if (!d.gap) return;
+      const slot = d.rects[d.to];
+      d.gap.style.transform = `translate(${slot.x - d.home.x}px, ${slot.y - d.home.y}px)`;
+      if (d.said === d.to) return;
+      d.said = d.to;
+      const rest = d.items.filter((i) => i !== el);
+      told.current?.({ count: d.others.length + 1, after: rest[d.to - 1]?.dataset.drag ?? null });
     };
     // near the top or bottom edge, the list scrolls on
     const edge = (): void => {
@@ -151,9 +173,29 @@ export function useReorderDrag(box: React.RefObject<HTMLElement | null>, flip: F
       d.frame = requestAnimationFrame(edge);
     };
     const start = (): void => {
-      const items = [...(box.current?.querySelectorAll<HTMLElement>('[data-drag]') ?? [])];
+      const all = [...(box.current?.querySelectorAll<HTMLElement>('[data-drag]') ?? [])];
+      const ids = group?.(id) ?? [id];
+      const others = all.filter((i) => i !== el && ids.includes(i.dataset.drag!));
+      const held = el.getBoundingClientRect();
+      for (const other of others) other.style.display = 'none';
+      const items = all.filter((i) => !others.includes(i));
       const scroll = scroller(el);
-      drag = { items, rects: items.map((i) => i.getBoundingClientRect()), from: items.indexOf(el), to: items.indexOf(el), scroll, top: scroll?.scrollTop ?? 0, frame: 0 };
+      const rects = items.map((i) => i.getBoundingClientRect());
+      const mine = rects[items.indexOf(el)];
+      let gap: HTMLElement | null = null;
+      if (others.length) {
+        el.classList.add('stacked');
+        el.dataset.count = String(others.length + 1);
+        // the size of the card's picture: in the grid its name is below it
+        const face = el.parentElement?.tagName === 'UL' ? el.querySelector('button') : null;
+        gap = document.createElement('div');
+        gap.className = 'dropgap';
+        gap.style.width = `${el.offsetWidth}px`;
+        gap.style.height = `${(face ?? el).offsetHeight}px`;
+        box.current!.appendChild(gap);
+      }
+      // the list may have closed up around it: it stays under the pointer all the same
+      drag = { items, rects, from: items.indexOf(el), to: items.indexOf(el), scroll, top: scroll?.scrollTop ?? 0, frame: 0, bx: held.x - mine.x, by: held.y - mine.y, others, gap, home: box.current!.getBoundingClientRect(), said: -1 };
       box.current?.classList.add('dragging');
       el.classList.add('lifted');
       drag.frame = requestAnimationFrame(edge);
@@ -183,7 +225,7 @@ export function useReorderDrag(box: React.RefObject<HTMLElement | null>, flip: F
       setTimeout(() => window.removeEventListener('click', swallow, true));
       const home = box.current!.getBoundingClientRect();
       const inside = x > home.left - 40 && x < home.right + 40 && y > home.top - 40 && y < home.bottom + 40;
-      const moves = drop && inside && d.to !== d.from && el.isConnected;
+      const moves = drop && inside && (d.to !== d.from || d.others.length > 0) && el.isConnected;
       // where everything is drawn right now, from the middle of each so that the lift does not count
       const spots = new Map(
         d.items.map((item) => {
@@ -191,7 +233,15 @@ export function useReorderDrag(box: React.RefObject<HTMLElement | null>, flip: F
           return [item.dataset.flip!, { x: r.x + r.width / 2 - item.offsetWidth / 2 - home.x, y: r.y + r.height / 2 - item.offsetHeight / 2 - home.y }];
         }),
       );
-      el.classList.remove('lifted');
+      el.classList.remove('lifted', 'stacked');
+      delete el.dataset.count;
+      d.gap?.remove();
+      for (const other of d.others) {
+        // they come out from under the one that was held
+        spots.set(other.dataset.flip!, spots.get(el.dataset.flip!)!);
+        other.style.display = '';
+      }
+      if (d.others.length) told.current?.(null);
       if (moves) {
         box.current!.classList.remove('dragging');
         for (const item of d.items) item.style.transform = '';

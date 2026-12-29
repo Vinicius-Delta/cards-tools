@@ -27,6 +27,8 @@ import { exportGif, type GifPlan } from './gif';
 import { ASSET_REF } from '../player/data';
 import { cardSummary, DeckList, type Selection } from './Panels';
 import { CardMenu, type MenuAt } from './CardMenu';
+import { MultiPanel, type GroupActions } from './MultiPanel';
+import { holds, pickCards, type Held } from './selection';
 import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
 import { useHistory } from './history';
@@ -56,6 +58,9 @@ const CLOSING = '@closing';
 const OPENING_AT = 1.45;
 /** How long the note about a deleted card stays. */
 const TOAST_MS = 5000;
+/** Where keys are for typing, not for the cards. */
+const TEXT_BOXES = 'textarea, input:not([type=range], [type=checkbox], [type=radio]), [contenteditable]';
+const NONE: string[] = [];
 
 export function App(): React.JSX.Element {
   const hist = useHistory<Project>(() => structuredClone(DEMO_PROJECT));
@@ -70,7 +75,7 @@ export function App(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number; what: 'MP4' | 'GIF' | 'PNGs' | 'web page'; left?: number; slow?: string } | null>(null);
   /** The card just deleted, offered back for a few seconds. */
-  const [deleted, setDeleted] = useState<{ card: ProjectCard; at: number; cut?: boolean } | null>(null);
+  const [deleted, setDeleted] = useState<{ gone: { card: ProjectCard; at: number }[]; cut?: boolean } | null>(null);
   useEffect(() => {
     if (!deleted) return;
     const timer = window.setTimeout(() => setDeleted(null), TOAST_MS);
@@ -225,9 +230,16 @@ export function App(): React.JSX.Element {
     [hist.edit],
   );
 
+  /** The cards selected together. One or none means there is only `selection`. */
+  const [picks, setPicks] = useState<string[]>([]);
+  /** The card a Shift+click starts from. */
+  const anchor = useRef<string | null>(null);
+
   const select = useCallback(
     (s: Selection) => {
       setSelection(s);
+      setPicks([]);
+      anchor.current = s.kind === 'card' ? s.id : null;
       setStill(true);
       // picking something in the list means working on it
       setTab((t) => (t === 'export' ? 'content' : t));
@@ -257,15 +269,35 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chromeEditing, preview]);
 
-  /** Puts `card` in the deck, after `afterId` or by the selection, and picks it. */
-  const insertCard = (card: ProjectCard, afterId?: string): void => {
-    edit((d) => {
-      const after = afterId ?? (selection.kind === 'card' ? selection.id : null);
-      const i = d.cards.findIndex((c) => c.id === after);
-      d.cards.splice(i >= 0 ? i + 1 : selection.kind === 'intro' ? 0 : d.cards.length, 0, card);
-    });
-    select({ kind: 'card', id: card.id });
+  /** The selected cards in deck order, when there are several. */
+  const some = project.cards.filter((c) => picks.includes(c.id)).map((c) => c.id);
+  const picked = some.length > 1 ? some : NONE;
+
+  /** Selects the cards of `ids` together, and shows the first of them. */
+  const selectAll = (ids: string[], current = ids[0]): void => {
+    select({ kind: 'card', id: current });
+    if (ids.length > 1) setPicks(ids);
   };
+
+  /** A click in the list or the grid, with the keys held during it. */
+  const choose = (s: Selection, held?: Held): void => {
+    if (s.kind !== 'card' || !held || !holds(held)) return select(s);
+    const selected = selection.kind === 'card' && project.cards.some((c) => c.id === selection.id) ? [selection.id] : [];
+    const next = pickCards(project.cards.map((c) => c.id), picked.length ? picked : selected, anchor.current, s.id, held);
+    selectAll(next.picked, next.current);
+    anchor.current = next.anchor;
+  };
+
+  /** Puts the cards in the deck, after `afterId` or by the selection, and selects them. */
+  const insertCards = (added: ProjectCard[], afterId?: string): void => {
+    edit((d) => {
+      const after = afterId ?? picked[picked.length - 1] ?? (selection.kind === 'card' ? selection.id : null);
+      const i = d.cards.findIndex((c) => c.id === after);
+      d.cards.splice(i >= 0 ? i + 1 : selection.kind === 'intro' ? 0 : d.cards.length, 0, ...added);
+    });
+    selectAll(added.map((c) => c.id));
+  };
+  const insertCard = (card: ProjectCard, afterId?: string): void => insertCards([card], afterId);
   const addCard = (typeId: string, palette: string): void => insertCard({ ...newCard(project, typeId), palette });
 
   // ---- cards from a text -------------------------------------------------------------------------
@@ -294,8 +326,8 @@ export function App(): React.JSX.Element {
     select({ kind: 'card', id: cards[0].id });
   };
 
-  /** The card cut or copied, and what was put on the system clipboard with it. */
-  const [clip, setClip] = useState<{ card: ProjectCard; marker: string } | null>(null);
+  /** The cards cut or copied, and what was put on the system clipboard with them. */
+  const [clip, setClip] = useState<{ cards: ProjectCard[]; marker: string } | null>(null);
   const clipRef = useRef(clip);
   clipRef.current = clip;
   const pasteRef = useRef<() => void>(() => undefined);
@@ -304,11 +336,12 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     const fn = (e: ClipboardEvent): void => {
       // a paste into a text box is that box's, and nothing opens over another dialog or popover
-      if (e.target instanceof HTMLElement && e.target.closest('textarea, input:not([type=range], [type=checkbox], [type=radio]), [contenteditable]')) return;
+      if (e.target instanceof HTMLElement && e.target.closest(TEXT_BOXES)) return;
       if (lockedRef.current || document.querySelector('.modal, .pop, .gallery, .cardmenu, .agentspanel')) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
       // a copied card leaves its name on the clipboard: anything else copied since is text for new cards
-      if (clipRef.current && (!text.trim() || text === clipRef.current.marker)) {
+      // Windows gives the lines back with its own line ends
+      if (clipRef.current && (!text.trim() || text.replace(/\r\n/g, '\n') === clipRef.current.marker)) {
         e.preventDefault();
         pasteRef.current();
         return;
@@ -360,28 +393,37 @@ export function App(): React.JSX.Element {
   const shown: Selection = selection.kind === 'card' && selectedIndex < 0 ? { kind: 'intro' } : selection;
 
   const cardById = (id: string): ProjectCard | undefined => projectRef.current.cards.find((c) => c.id === id);
-  const duplicateCard = (id: string): void => {
-    const card = cardById(id);
-    if (card) insertCard({ ...structuredClone(card), id: uid() }, id);
+  /** The cards of `ids` as they stand, in deck order. */
+  const cardsOf = (ids: string[]): ProjectCard[] => projectRef.current.cards.filter((c) => ids.includes(c.id));
+  const copiesOf = (cards: ProjectCard[]): ProjectCard[] => cards.map((c) => ({ ...structuredClone(c), id: uid() }));
+  const duplicateCards = (ids: string[]): void => {
+    const cards = cardsOf(ids);
+    if (cards.length) insertCards(copiesOf(cards), cards[cards.length - 1].id);
   };
-  const copyCard = (id: string): void => {
-    const card = cardById(id);
-    if (!card) return;
-    const marker = cardSummary(card);
-    const taken = { card: structuredClone(card), marker };
+  const copyCards = (ids: string[]): void => {
+    const cards = cardsOf(ids);
+    if (!cards.length) return;
+    const marker = cards.map(cardSummary).join('\n');
+    const taken = { cards: structuredClone(cards), marker };
     setClip(taken);
     clipRef.current = taken;
     navigator.clipboard?.writeText(marker).catch(() => undefined);
   };
   /** After `afterId`, or by the selection. */
   const pasteCard = (afterId?: string): void => {
-    if (clipRef.current) insertCard({ ...structuredClone(clipRef.current.card), id: uid() }, afterId);
+    if (clipRef.current) insertCards(copiesOf(clipRef.current.cards), afterId);
   };
   pasteRef.current = () => pasteCard();
-  const toggleHidden = (id: string): void =>
+  /** Hides them all, or shows them all when none is in the video. */
+  const toggleHidden = (ids: string[]): void =>
     edit((d) => {
-      const c = d.cards.find((x) => x.id === id);
-      if (c) c.hidden = c.hidden ? undefined : true;
+      const cards = d.cards.filter((c) => ids.includes(c.id));
+      const hide = cards.some((c) => !c.hidden) ? true : undefined;
+      for (const c of cards) c.hidden = hide;
+    });
+  const paintCards = (ids: string[], palette: string): void =>
+    edit((d) => {
+      for (const c of d.cards) if (ids.includes(c.id)) c.palette = palette;
     });
 
   const applyRetype = (cardId: string, typeId: string): void => {
@@ -399,44 +441,57 @@ export function App(): React.JSX.Element {
     else applyRetype(c.id, typeId);
   };
 
-  /** The card playing its way out of the list: it is deleted when it has gone. */
-  const leaving = useRef<string | null>(null);
-  const deleteCard = async (id: string, cut = false): Promise<void> => {
-    const c = cardById(id);
-    if (!c || leaving.current) return;
-    leaving.current = c.id;
-    await leaveList(c.id);
-    leaving.current = null;
-    // other edits may have happened meanwhile: it is this card that goes, from where it is now
+  /** Cards are playing their way out of the list: they are deleted when they have gone. */
+  const leaving = useRef(false);
+  const deleteCards = async (ids: string[], cut = false): Promise<void> => {
+    const going = cardsOf(ids).map((c) => c.id);
+    if (!going.length || leaving.current) return;
+    leaving.current = true;
+    await Promise.all(going.map(leaveList));
+    leaving.current = false;
+    // other edits may have happened meanwhile: it is these cards that go, from where they are now
     const cards = projectRef.current.cards;
-    const at = cards.findIndex((x) => x.id === c.id);
-    if (at < 0) return;
-    const neighbour = cards[at + 1] ?? cards[at - 1];
+    const gone = cards.map((card, at) => ({ card, at })).filter((x) => going.includes(x.card.id));
+    if (!gone.length) return;
+    const rest = cards.filter((c) => !going.includes(c.id));
+    // the card that moves up into the first gap, or the last one left
+    const neighbour = rest[gone[0].at] ?? rest[rest.length - 1];
     edit((d) => {
-      const i = d.cards.findIndex((x) => x.id === c.id);
-      if (i >= 0) d.cards.splice(i, 1);
+      d.cards = d.cards.filter((c) => !going.includes(c.id));
     });
-    if (focusCard.current === c.id) focusCard.current = neighbour?.id ?? null;
-    setSelection((s) => (s.kind === 'card' && s.id === c.id ? (neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' }) : s));
-    setDeleted({ card: cards[at], at, cut });
+    if (going.includes(focusCard.current ?? '')) focusCard.current = neighbour?.id ?? null;
+    setSelection((s) => (s.kind === 'card' && going.includes(s.id) ? (neighbour ? { kind: 'card', id: neighbour.id } : { kind: 'intro' }) : s));
+    setPicks([]);
+    setDeleted({ gone, cut });
   };
 
-  const cutCard = (id: string): void => {
-    copyCard(id);
-    void deleteCard(id, true);
+  const cutCards = (ids: string[]): void => {
+    copyCards(ids);
+    void deleteCards(ids, true);
   };
 
-  /** Puts the deleted card back where it was, whatever was edited meanwhile. */
-  const restoreCard = (): void => {
+  /** Puts the deleted cards back where they were, whatever was edited meanwhile. */
+  const restoreCards = (): void => {
     if (!deleted) return;
-    const { card, at } = deleted;
+    const { gone } = deleted;
     setDeleted(null);
-    // Ctrl+Z may have brought it back already
-    if (projectRef.current.cards.some((c) => c.id === card.id)) return;
+    // Ctrl+Z may have brought them back already
+    const missing = gone.filter((x) => !projectRef.current.cards.some((c) => c.id === x.card.id));
+    if (!missing.length) return;
     edit((d) => {
-      d.cards.splice(at, 0, card);
+      // from the first on, so that each lands in its old place
+      for (const { card, at } of missing) d.cards.splice(at, 0, card);
     });
-    select({ kind: 'card', id: card.id });
+    selectAll(missing.map((x) => x.card.id));
+  };
+
+  const groupActions: GroupActions = {
+    duplicate: duplicateCards,
+    copy: copyCards,
+    cut: cutCards,
+    toggleHidden,
+    paint: paintCards,
+    remove: (ids) => void deleteCards(ids),
   };
 
   const moveCard = (delta: number): void => {
@@ -490,6 +545,7 @@ export function App(): React.JSX.Element {
   const loadProject = (p: Project, at: string | null): void => {
     focusCard.current = null;
     setDeleted(null);
+    setPicks([]);
     // its pictures are the old project's
     setClip(null);
     setMenu(null);
@@ -784,26 +840,26 @@ export function App(): React.JSX.Element {
   }, []);
 
   // ---- keyboard -------------------------------------------------------------------------------
-  /** Runs the shortcut for the picked card, if `e` is one; paste comes in as a paste event. */
-  const cardShortcut = (e: KeyboardEvent, id: string): boolean => {
+  /** Runs the shortcut for the selected cards, if `e` is one; paste comes in as a paste event. */
+  const cardShortcut = (e: KeyboardEvent, ids: string[]): boolean => {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (e.shiftKey || e.altKey || e.repeat) return false;
     if (mod && k === 'd') {
-      duplicateCard(id);
+      duplicateCards(ids);
       return true;
     }
     // cut, copy and delete only when the keys are on the deck: elsewhere they are that panel's
-    const onDeck = e.target === document.body || (e.target instanceof Element && !!e.target.closest('.cards, .deckgrid, .center'));
+    const onDeck = e.target === document.body || (e.target instanceof Element && !!e.target.closest('.cards, .deckgrid, .center, .multipanel'));
     if (!onDeck) return false;
     if (mod && (k === 'c' || k === 'x')) {
       // text selected on the page is what gets copied
       if (window.getSelection()?.toString()) return false;
-      (k === 'c' ? copyCard : cutCard)(id);
+      (k === 'c' ? copyCards : cutCards)(ids);
       return true;
     }
     if (!mod && (e.key === 'Delete' || (navigator.platform.startsWith('Mac') && e.key === 'Backspace'))) {
-      void deleteCard(id);
+      void deleteCards(ids);
       return true;
     }
     return false;
@@ -838,6 +894,9 @@ export function App(): React.JSX.Element {
       return;
     }
     const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
+    // nothing open over the deck, which has its own keys
+    const onTop = !onExportScreen && !document.querySelector('.modal, .pop, .gallery, .cardmenu, .agentspanel');
+    const inText = e.target instanceof HTMLElement && !!e.target.closest(TEXT_BOXES);
     if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       void saveProject(e.shiftKey);
@@ -851,8 +910,14 @@ export function App(): React.JSX.Element {
     } else if (mod && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       hist.redo();
-    } else if (!typing && !onExportScreen && selectedIndex >= 0 && !locked && !document.querySelector('.modal, .pop, .gallery, .cardmenu, .agentspanel') && cardShortcut(e, project.cards[selectedIndex].id)) {
+    } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a' && !inText && onTop) {
       e.preventDefault();
+      const ids = project.cards.map((c) => c.id);
+      if (ids.length) selectAll(ids, selectedCard?.id);
+    } else if (!typing && onTop && !locked && (picked.length || selectedIndex >= 0) && cardShortcut(e, picked.length ? picked : [project.cards[selectedIndex].id])) {
+      e.preventDefault();
+    } else if (e.key === 'Escape' && picked.length && !inText && onTop) {
+      setPicks([]);
     } else if (e.key === 'Escape' && gridOn && !typing) {
       setGrid(false);
     } else if (!typing && !onButton && !mod && e.key === ' ' && !ownView) {
@@ -946,7 +1011,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onFromPptx={() => setDoc({ kind: 'pptx', file: null })} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
+          <DeckList project={project} selection={shown} picked={picked} onSelect={choose} onClear={() => setPicks([])} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onFromPptx={() => setDoc({ kind: 'pptx', file: null })} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
         </aside>
         <Sizer kind="left" hidden={onExportScreen || gridOn} />
 
@@ -977,8 +1042,10 @@ export function App(): React.JSX.Element {
               preview={preview}
               urlOf={fieldCtx.urlOf}
               selection={shown}
+              picked={picked}
               edit={edit}
-              onSelect={select}
+              onSelect={choose}
+              onClear={() => setPicks([])}
               onMenu={(at) => !locked && setMenu(at)}
               locked={locked}
               onOpen={(s) => {
@@ -1013,16 +1080,17 @@ export function App(): React.JSX.Element {
         <aside className="right" inert={!!exporting}>
           <Tabs tab={tab} onTab={setTab} off={locked ? 'export' : undefined} />
           <div className="panelbody" inert={locked}>
-          {tab === 'content' && shown.kind !== 'card' ? <EndContent project={project} edit={edit} end={shown.kind} /> : null}
-          {tab === 'content' && selectedCard ? (
+          {tab === 'content' && picked.length ? <MultiPanel project={project} ids={picked} inPlayer={gridOn ? null : (selectedCard?.id ?? null)} actions={groupActions} /> : null}
+          {tab === 'content' && !picked.length && shown.kind !== 'card' ? <EndContent project={project} edit={edit} end={shown.kind} /> : null}
+          {tab === 'content' && !picked.length && selectedCard ? (
             <CardContent
               key={selectedCard.id}
               project={project}
               card={selectedCard}
               index={selectedIndex}
               edit={edit}
-              onDuplicate={() => duplicateCard(selectedCard.id)}
-              onDelete={() => void deleteCard(selectedCard.id)}
+              onDuplicate={() => duplicateCards([selectedCard.id])}
+              onDelete={() => void deleteCards([selectedCard.id])}
               onMove={moveCard}
               preview={preview}
               onDive={playDive}
@@ -1044,15 +1112,8 @@ export function App(): React.JSX.Element {
             at={menu}
             edit={edit}
             canPaste={!!clip}
-            actions={{
-              add: (afterId) => insertCard(newCard(project, 'blank'), afterId),
-              duplicate: duplicateCard,
-              cut: cutCard,
-              copy: copyCard,
-              paste: pasteCard,
-              toggleHidden,
-              remove: (id) => void deleteCard(id),
-            }}
+            picked={picked}
+            actions={{ ...groupActions, add: (afterId) => insertCard(newCard(project, 'blank'), afterId), paste: pasteCard }}
             onRetype={changeType}
             onClose={() => setMenu(null)}
           />
@@ -1098,10 +1159,12 @@ export function App(): React.JSX.Element {
               </button>
             </div>
           ) : null}
-          {deleted && !project.cards.some((c) => c.id === deleted.card.id) ? (
+          {deleted && deleted.gone.some((x) => !project.cards.some((c) => c.id === x.card.id)) ? (
             <div className="toast" role="status">
-              <span>{deleted.cut ? 'Card cut' : 'Card deleted'}</span>
-              <button type="button" onClick={restoreCard}>
+              <span>
+                {deleted.gone.length > 1 ? `${deleted.gone.length} cards` : 'Card'} {deleted.cut ? 'cut' : 'deleted'}
+              </span>
+              <button type="button" onClick={restoreCards}>
                 Undo
               </button>
             </div>

@@ -1,11 +1,12 @@
 /** The whole deck at once: one picture per part, to find a card and to drag it to another place. */
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { shownCards, type Project } from '../project/schema';
 import { CLOSING_MENU, menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { useShots } from './ExportScreen';
 import { useFlip, useReorderDrag } from './motion';
-import { cardSummary, type Edit, type Selection } from './Panels';
+import { cardSummary, moveCards, type Edit, type Selection } from './Panels';
 import type { Preview } from './preview';
+import { holds, type Held } from './selection';
 import { useDeckThumbs } from './thumbs';
 
 type UrlOf = (asset: string) => string | undefined;
@@ -28,8 +29,10 @@ export function DeckGrid({
   preview,
   urlOf,
   selection,
+  picked,
   edit,
   onSelect,
+  onClear,
   onOpen,
   onMenu,
   locked,
@@ -38,8 +41,13 @@ export function DeckGrid({
   preview: Preview;
   urlOf: UrlOf;
   selection: Selection;
+  /** The cards selected together; empty while it is only one. */
+  picked: string[];
   edit: Edit;
-  onSelect: (s: Selection) => void;
+  /** A click, with the keys held during it. */
+  onSelect: (s: Selection, held?: Held) => void;
+  /** Back to one card. */
+  onClear: () => void;
   /** Leave the grid with this part on the player. */
   onOpen: (s: Selection) => void;
   onMenu: (at: MenuAt) => void;
@@ -67,7 +75,7 @@ export function DeckGrid({
     ...(project.outro.hidden ? [] : [{ key: '@closing', select: { kind: 'outro' } as Selection, number: '', name: 'Closing', seconds: length(parts?.closing), card: false }]),
   ];
   const count = shown.length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
-  const chosen = (t: Tile): boolean => (selection.kind === 'card' ? t.key === selection.id : selection.kind === 'intro' ? t.key === '@opening' : selection.kind === 'outro' && t.key === '@closing');
+  const chosen = (t: Tile): boolean => (picked.length ? picked.includes(t.key) : selection.kind === 'card' ? t.key === selection.id : selection.kind === 'intro' ? t.key === '@opening' : selection.kind === 'outro' && t.key === '@closing');
 
   const move = (id: string, target: string, after: boolean): void => {
     if (id === target) return;
@@ -81,14 +89,16 @@ export function DeckGrid({
 
   const list = useRef<HTMLUListElement>(null);
   const flip = useFlip(list, tiles.map((t) => t.key).join(), false);
-  const startDrag = useReorderDrag(list, flip, 'both', (id, to) =>
-    edit((d) => {
-      const from = d.cards.findIndex((c) => c.id === id);
-      if (from < 0) return;
-      const [moved] = d.cards.splice(from, 1);
-      d.cards.splice(to, 0, moved);
-    }),
-  );
+  /** Several cards being dragged, for the words above the grid. */
+  const [moving, setMoving] = useState<{ count: number; after: string | null } | null>(null);
+  const group = (id: string): string[] => (picked.includes(id) ? picked : [id]);
+  const startDrag = useReorderDrag(list, flip, 'both', (id, to) => moveCards(project, edit, group(id), to), { group, onDrag: setMoving });
+  /** "after card 5", by the number the card has where it stands now. */
+  const landing = (): string => {
+    if (!moving?.after) return 'at the start';
+    const n = tiles.find((t) => t.key === moving.after)?.number;
+    return n ? `after card ${n}` : 'after the hidden card';
+  };
   const buttons = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll('button') ?? [])];
   // a card moved by the keyboard keeps the focus
   const refocus = useRef<string | null>(null);
@@ -127,19 +137,46 @@ export function DeckGrid({
   return (
     <section className="deckgrid" aria-label="All cards">
       <header>
-        <b>
-          {count} {count === 1 ? 'part' : 'parts'} · {seconds(preview.duration)}
-        </b>
-        <span>Click to edit · Double-click to open in the player · Drag to reorder</span>
+        {moving ? (
+          <>
+            <b>Moving {moving.count} cards</b>
+            <span>Drop to place them {landing()} · Esc cancels</span>
+          </>
+        ) : picked.length ? (
+          <>
+            <div>
+              <b>
+                {picked.length} of {project.cards.length} cards selected
+              </b>
+              <button type="button" className="clear" onClick={onClear}>
+                Clear
+              </button>
+            </div>
+            <span>Click, Shift+click or Ctrl+click to select · Drag to reorder</span>
+          </>
+        ) : (
+          <>
+            <b>
+              {count} {count === 1 ? 'part' : 'parts'} · {seconds(preview.duration)}
+            </b>
+            <span>Click to edit · Double-click to open in the player · Drag to reorder</span>
+          </>
+        )}
       </header>
-      <ul ref={list} className={project.format === '16:9' ? 'wide' : 'tall'}>
+      <ul
+        ref={list}
+        className={project.format === '16:9' ? 'wide' : 'tall'}
+        onMouseDown={(e) => {
+          if (holds(e)) e.preventDefault();
+        }}
+      >
         {tiles.map((t, i) => {
           const picture = t.seconds === undefined && t.card ? faces.cards[t.key] : kept.current.get(t.key);
           const hidden = t.card && !t.number;
           return (
             <li
               key={t.key}
-              className={[chosen(t) ? 'on' : '', hidden ? 'off' : '', t.card ? 'movable' : ''].filter(Boolean).join(' ')}
+              className={[chosen(t) ? 'on' : '', chosen(t) && picked.length ? 'picked' : '', hidden ? 'off' : '', t.card ? 'movable' : ''].filter(Boolean).join(' ')}
               data-flip={t.key}
               data-drag={t.card ? t.key : undefined}
               onPointerDown={t.card && !locked ? startDrag : undefined}
@@ -149,10 +186,12 @@ export function DeckGrid({
                 data-key={t.key}
                 aria-pressed={chosen(t)}
                 aria-label={`${t.number ? `${t.number}. ` : ''}${t.name}${hidden ? ', hidden' : ''}`}
-                onClick={() => onSelect(t.select)}
-                onDoubleClick={() => onOpen(t.select)}
+                onClick={(e) => onSelect(t.select, e)}
+                onDoubleClick={(e) => {
+                  if (!holds(e)) onOpen(t.select);
+                }}
                 onContextMenu={(e) => {
-                  onSelect(t.select);
+                  if (!picked.includes(t.key)) onSelect(t.select);
                   onMenu(menuAt(e, t.card ? t.key : t.key === '@opening' ? OPENING_MENU : CLOSING_MENU));
                 }}
                 onKeyDown={(e) => keys(e, t, i)}

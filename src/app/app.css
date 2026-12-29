@@ -69,7 +69,7 @@ button.icon { display: grid; place-items: center; width: 32px; height: 28px; pad
   .topbar .history { border-left: 1px solid var(--line); padding-left: 14px; }
 }
 
-.left { grid-area: left; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
+.left { grid-area: left; background: var(--panel); border-right: 1px solid var(--line); overflow: hidden auto; }
 .right { grid-area: right; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
 .center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 14px; }
@@ -993,3 +993,33 @@ button.picker.typepick > span { display: flex; align-items: center; gap: 8px; }
 .fromslide { margin: -4px 0 12px; color: var(--muted); font-size: 12px; }
 .swapslide { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 14px; }
 .swapslide button { padding: 7px; }
+
+/* several cards selected together */
+.section.some { display: flex; justify-content: space-between; align-items: center; color: var(--accent); }
+.section.some button, .deckgrid header button.clear { border: 0; background: none; padding: 0; color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.section.some button:hover, .deckgrid header button.clear:hover { color: var(--text); }
+.deckgrid header button.clear { margin-left: 14px; font-size: 13px; }
+.deckgrid li.picked::after { content: ''; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #1b1308; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1308' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17.5 19 7'/%3E%3C/svg%3E") center / 14px no-repeat; pointer-events: none; }
+
+/* the Content panel for them */
+.multipanel h3 { margin: 0; font-size: 15px; }
+.multipanel h4 { margin: 0 0 10px; font-size: 13px; }
+.multipanel p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.multipanel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line); }
+.multipanel > .bigswatches + p { margin-top: 8px; }
+.groupactions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.groupactions button { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 11px; text-align: left; font-size: 13px; }
+.groupactions button svg { flex: none; width: 16px; height: 16px; }
+.groupactions button span { flex: 1; }
+.groupactions button kbd { color: var(--muted); font: inherit; font-size: 12px; }
+.groupactions button.danger { color: var(--danger); }
+
+/* dragging them: the one held carries the count, and a dashed gap shows where they land */
+.dropgap { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed var(--accent); border-radius: 8px; background: rgba(232, 163, 92, 0.08); pointer-events: none; }
+.dragging [data-drag].lifted.stacked::after { content: attr(data-count); position: absolute; top: -12px; right: -12px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--bg); background: var(--accent); color: #1b1308; font-size: 14px; font-weight: 700; }
+.dragging li.lifted.stacked { box-shadow: none; }
+/* the ones held are only pictures: their names would lie over the cards below */
+.dragging li.lifted.stacked .name { visibility: hidden; }
+.dragging li.lifted.stacked button { outline: 1.5px solid var(--accent); outline-offset: 0; box-shadow: 8px 8px 0 -1.5px #2c2d33, 8px 8px 0 0 var(--accent), 16px 16px 0 -1.5px #2c2d33, 16px 16px 0 0 var(--accent), 0 22px 40px 10px rgba(0, 0, 0, 0.55); }
+.dragging .cardrow.lifted.stacked { box-shadow: 6px 6px 0 -1px #2f3036, 6px 6px 0 0 var(--accent), 0 16px 34px 4px rgba(0, 0, 0, 0.55); }
+.dragging .cardrow.lifted.stacked::after { top: -10px; right: 2px; width: 24px; height: 24px; font-size: 12px; }

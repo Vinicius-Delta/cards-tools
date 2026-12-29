@@ -10,6 +10,7 @@ import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
 import { EndTemplates, type End } from './EndTemplates';
 import { ChevronIcon, CopyIcon, CutIcon, EyeIcon, PasteIcon, PlusIcon, TrashIcon } from './icons';
+import { cardNumber, sharedColor, type GroupActions } from './MultiPanel';
 import type { Edit } from './Panels';
 import { retypedFace, TemplateGrid, useTemplatePics } from './TemplateGrid';
 import { CardColors } from './ThemeColors';
@@ -37,15 +38,10 @@ export function menuAt(e: React.MouseEvent<HTMLElement>, cardId: string): MenuAt
 const MAC = navigator.platform.startsWith('Mac');
 const MOD = MAC ? '⌘' : 'Ctrl+';
 
-export interface CardActions {
+export interface CardActions extends GroupActions {
   /** A blank card after `afterId`. */
   add: (afterId: string) => void;
-  duplicate: (id: string) => void;
-  cut: (id: string) => void;
-  copy: (id: string) => void;
   paste: (afterId: string) => void;
-  toggleHidden: (id: string) => void;
-  remove: (id: string) => void;
 }
 
 interface Props {
@@ -54,6 +50,8 @@ interface Props {
   edit: Edit;
   canPaste: boolean;
   actions: CardActions;
+  /** The cards selected together, in deck order; empty while it is only one. */
+  picked: string[];
   onRetype: (cardId: string, typeId: string) => void;
   onClose: () => void;
 }
@@ -154,7 +152,15 @@ const COLUMNS = 5;
 /** Pixels across of their pictures: twice the size they show at, for dense screens. */
 const PIC = 240;
 
-function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }: Props & { card: ProjectCard }): React.JSX.Element {
+function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose }: Props & { card: ProjectCard }): React.JSX.Element {
+  /** Opened on one of several selected cards, the menu acts on all of them. */
+  const ids = picked.includes(card.id) ? picked : [card.id];
+  const many = ids.length > 1;
+  const cards = project.cards.filter((c) => ids.includes(c.id));
+  const last = ids[ids.length - 1];
+  const lastNumber = cardNumber(project, last);
+  const count = many ? ` ${cards.length} cards` : '';
+  const allHidden = cards.every((c) => c.hidden);
   const { root, box, fly, place, sub, setSub, flyPlace, trigger, leave, over } = useFlyoutMenu(at, onClose);
   const run = (action: () => void): void => {
     leave();
@@ -164,13 +170,13 @@ function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }:
   const shortcut = (e: React.KeyboardEvent): (() => void) | null => {
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase();
-      if (k === 'd') return () => actions.duplicate(card.id);
-      if (k === 'x') return () => actions.cut(card.id);
-      if (k === 'c') return () => actions.copy(card.id);
-      if (k === 'v' && canPaste) return () => actions.paste(card.id);
+      if (k === 'd') return () => actions.duplicate(ids);
+      if (k === 'x') return () => actions.cut(ids);
+      if (k === 'c') return () => actions.copy(ids);
+      if (k === 'v' && canPaste) return () => actions.paste(last);
       return null;
     }
-    return e.key === 'Delete' || (MAC && e.key === 'Backspace') ? () => actions.remove(card.id) : null;
+    return e.key === 'Delete' || (MAC && e.key === 'Backspace') ? () => actions.remove(ids) : null;
   };
 
   const keys = (e: React.KeyboardEvent): void => {
@@ -214,37 +220,32 @@ function Menu({ project, card, at, edit, canPaste, actions, onRetype, onClose }:
   return createPortal(
     <div ref={root} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       <div ref={box} className="cardmenu" role="menu" aria-label="Card actions" tabIndex={-1} style={place}>
-        {item(<PlusIcon />, 'New card', '', () => actions.add(card.id))}
-        {item(<CopyIcon />, 'Duplicate', `${MOD}D`, () => actions.duplicate(card.id))}
+        {many ? null : item(<PlusIcon />, 'New card', '', () => actions.add(card.id))}
+        {item(<CopyIcon />, `Duplicate${count}`, `${MOD}D`, () => actions.duplicate(ids))}
         <hr />
-        {item(<CutIcon />, 'Cut', `${MOD}X`, () => actions.cut(card.id))}
-        {item(<CopyIcon />, 'Copy', `${MOD}C`, () => actions.copy(card.id))}
-        {item(<PasteIcon />, 'Paste', `${MOD}V`, () => actions.paste(card.id), !canPaste)}
+        {item(<CutIcon />, `Cut${count}`, `${MOD}X`, () => actions.cut(ids))}
+        {item(<CopyIcon />, `Copy${count}`, `${MOD}C`, () => actions.copy(ids))}
+        {item(<PasteIcon />, !many ? 'Paste' : lastNumber ? `Paste after card ${lastNumber}` : 'Paste after them', `${MOD}V`, () => actions.paste(last), !canPaste)}
         <hr />
-        {item(<EyeIcon off={!card.hidden} />, card.hidden ? 'Show in video' : 'Hide from video', '', () => actions.toggleHidden(card.id))}
+        {item(<EyeIcon off={!allHidden} />, allHidden ? (many ? `Show ${cards.length} in video` : 'Show in video') : many ? `Hide ${cards.length} from video` : 'Hide from video', '', () => actions.toggleHidden(ids))}
         <hr />
         <div className="colors" onPointerEnter={over()}>
           <span className="noicon" />
           <span>Color</span>
-          <CardColors
-            project={project}
-            chosen={card.palette}
-            onPick={(name) =>
-              edit((d) => {
-                const c = d.cards.find((x) => x.id === card.id);
-                if (c) c.palette = name;
-              })
-            }
-          />
+          <CardColors project={project} chosen={sharedColor(cards)} onPick={(name) => actions.paint(ids, name)} />
         </div>
         <hr />
-        <button type="button" role="menuitem" className="item" data-sub aria-haspopup="dialog" aria-expanded={!!sub} onPointerEnter={over(true)} onClick={(e) => setSub({ focus: e.detail === 0 })}>
-          <span className="noicon" />
-          <span>Change template</span>
-          <ChevronIcon />
-        </button>
-        <hr />
-        {item(<TrashIcon />, 'Delete', MAC ? '⌫' : 'Del', () => actions.remove(card.id), false, 'danger')}
+        {many ? null : (
+          <>
+            <button type="button" role="menuitem" className="item" data-sub aria-haspopup="dialog" aria-expanded={!!sub} onPointerEnter={over(true)} onClick={(e) => setSub({ focus: e.detail === 0 })}>
+              <span className="noicon" />
+              <span>Change template</span>
+              <ChevronIcon />
+            </button>
+            <hr />
+          </>
+        )}
+        {item(<TrashIcon />, `Delete${count}`, MAC ? '⌫' : 'Del', () => actions.remove(ids), false, 'danger')}
       </div>
       {sub ? (
         <div ref={fly} className="cardflyout" role="dialog" aria-label="Change template" style={flyPlace} onPointerEnter={over(true)}>
