@@ -1,8 +1,9 @@
 /**
- * Slides of a PowerPoint file to cards. A slide becomes an editable card (its words and its
- * picture, in the app's own blocks) or a picture of the whole slide; charts, tables and diagrams
- * start as pictures, as a card cannot hold them. Nothing is rewritten. Reading the file and drawing
- * the slides happens elsewhere (src/slides); this only makes cards of what was read.
+ * Slides of a PowerPoint file, or pages of a PDF, to cards. A slide becomes an editable card (its
+ * words and its picture, in the app's own blocks) or a picture of the whole slide; charts, tables
+ * and diagrams start as pictures, as a card cannot hold them. Nothing is rewritten. Reading the file
+ * and drawing its slides happens elsewhere (src/slides, src/pdf); this only makes cards of what was
+ * read. A PDF page is handled as a slide throughout.
  */
 import { BLOCKS, isLarge, MAX_BLOCKS } from '../cards/blocks';
 import type { Format } from '../engine/types';
@@ -28,6 +29,10 @@ export interface SlideInfo {
   diagram: boolean;
   /** Video, sound or an embedded object. */
   embedded: boolean;
+  /** A PDF page that is a picture of a page: a scan, with or without text read over it. */
+  scan?: boolean;
+  /** A PDF page set in two columns. */
+  columns?: boolean;
 }
 
 export type SlideMode = 'card' | 'picture';
@@ -43,6 +48,7 @@ export interface SlidePlan {
 export function planSlide(s: SlideInfo): SlidePlan {
   const editable = !!(s.title || s.parts.length || s.pictures.length);
   const picture = (reason: string): SlidePlan => ({ mode: 'picture', reason, editable });
+  if (s.scan) return picture(s.title || s.parts.length ? 'Looks like a scan' : 'No text to read, like a scan');
   if (s.chart) return picture('Has a chart');
   if (s.table) return picture('Has a table');
   if (s.diagram) return picture('Mostly shapes and arrows');
@@ -55,6 +61,7 @@ export function planSlide(s: SlideInfo): SlidePlan {
     s.parts.some((p) => p.kind === 'list') ? 'a list' : '',
     s.pictures.length ? 'a picture' : '',
   ].filter(Boolean);
+  if (s.columns) return { mode: 'card', reason: s.pictures.length ? 'Two columns of text and a picture' : 'Two columns of text', editable };
   const all = [...(s.title ? ['title'] : []), ...words];
   const said = all.length < 2 ? (all[0] === 'title' ? 'Only a title' : (all[0] ?? '')) : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
   return { mode: 'card', reason: said.charAt(0).toUpperCase() + said.slice(1), editable };
@@ -115,13 +122,13 @@ export interface SlideChoice {
  * The cards of the chosen slides, in order. Each keeps the other way of showing its slide, so that
  * it can be switched later. `position` is where the first goes in the deck: it sets the colors.
  */
-export function slideCards(choices: SlideChoice[], o: { file: string; format: Format; palettes: string[]; position: number }): ProjectCard[] {
+export function slideCards(choices: SlideChoice[], o: { file: string; format: Format; palettes: string[]; position: number; kind?: 'pdf' }): ProjectCard[] {
   const out: ProjectCard[] = [];
   const color = (): string => o.palettes[(o.position + out.length) % o.palettes.length];
   for (const c of choices) {
     const s = c.slide;
     const words = planSlide(s).editable ? editable(s, o.format, c.image) : [];
-    const from = (mode: SlideMode, other?: Draft, note?: string): SlideSource => ({ file: o.file, n: s.n, mode, title: s.title, ...(other ? { other } : {}), ...(note ? { note } : {}) });
+    const from = (mode: SlideMode, other?: Draft, note?: string): SlideSource => ({ file: o.file, n: s.n, mode, title: s.title, ...(o.kind ? { kind: o.kind } : {}), ...(other ? { other } : {}), ...(note ? { note } : {}) });
     if (c.mode === 'picture' || !words.length) {
       // a slide whose words take several cards cannot be switched back and forth as one
       out.push({ id: uid(), ...pictured(s, c.picture), palette: color(), slide: from('picture', words.length === 1 ? words[0] : undefined, words.length === 1 ? leftOut(s) : undefined) });

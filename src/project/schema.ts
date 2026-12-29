@@ -29,13 +29,15 @@ export interface ProjectCard {
   hidden?: boolean;
   /** Left by a type change: the latest paragraph / list and which types already hold it. */
   carried?: Carried;
-  /** Set on a card made from a PowerPoint slide. */
+  /** Set on a card made from a PowerPoint slide or a PDF page. */
   slide?: SlideSource;
 }
 
-/** Where a card came from in a PowerPoint file, and the other way of showing that slide. */
+/** Where a card came from in a PowerPoint file or a PDF, and the other way of showing that slide. */
 export interface SlideSource {
   file: string;
+  /** `n` counts the pages of a PDF, not slides. */
+  kind?: 'pdf';
   n: number;
   /** An editable card, or a picture of the slide. */
   mode: 'card' | 'picture';
@@ -418,6 +420,7 @@ function parseSlideSource(v: unknown): SlideSource | undefined {
     file: v.file,
     n: v.n,
     mode: v.mode === 'picture' ? 'picture' : 'card',
+    ...(v.kind === 'pdf' ? { kind: 'pdf' as const } : {}),
     title: typeof v.title === 'string' ? v.title : '',
     ...(other ? { other } : {}),
     ...(typeof v.note === 'string' ? { note: v.note } : {}),

@@ -53,8 +53,8 @@ const pngsArg = argValue('pngs') ?? null;
 /** With `--pngs`: each picture as on screen, words around the card included. */
 const captionsArg = process.argv.includes('--captions');
 const projectArg = argValue('project') ?? null;
-/** `--pptx=<file> --into=<folder>`: what the slides of a PowerPoint file hold, and a picture of each. */
-const pptxArg = argValue('pptx') ?? null;
+/** `--import=<file> --into=<folder>`: what a PowerPoint file or a PDF holds, and a picture of each slide or page. */
+const importArg = argValue('import') ?? null;
 /** `--shot=<png>`: open the real window, wait for the first render, save a screenshot, quit. */
 const shotArg = argValue('shot') ?? null;
 const numList = (name: string): number[] =>
@@ -227,10 +227,10 @@ ipcMain.handle('project:open', async (_e, dir: string | null) => {
 
 ipcMain.handle('media:add', (_e, file: string) => addMedia(file));
 
-// ---- PowerPoint: one file open at a time, read and drawn by a hidden page -------------------------
+// ---- PowerPoint and PDF: one file open at a time, read and drawn by a hidden page -----------------
 let slideReader: SlideReader | null = null;
 
-ipcMain.handle('pptx:open', async (_e, bytes: Uint8Array) => {
+ipcMain.handle('import:open', async (_e, bytes: Uint8Array) => {
   slideReader?.close();
   const reader = (slideReader = new SlideReader(bytes));
   try {
@@ -240,17 +240,17 @@ ipcMain.handle('pptx:open', async (_e, bytes: Uint8Array) => {
     throw err;
   }
 });
-ipcMain.handle('pptx:picture', (_e, n: number) => {
+ipcMain.handle('import:picture', (_e, n: number) => {
   if (!slideReader) throw new Error('The file was closed');
   return slideReader.picture(n);
 });
-ipcMain.handle('pptx:close', () => {
+ipcMain.handle('import:close', () => {
   slideReader?.close();
   slideReader = null;
 });
 
 /** For the MCP server: `slides.json` and the pictures, written to `--into`. */
-async function readPptx(file: string, into: string): Promise<void> {
+async function readDocument(file: string, into: string): Promise<void> {
   const reader = new SlideReader(new Uint8Array(fs.readFileSync(path.resolve(root, file))));
   try {
     const dir = path.resolve(root, into);
@@ -267,7 +267,7 @@ async function readPptx(file: string, into: string): Promise<void> {
       });
       slides.push({ ...s, pictures, picture });
     }
-    fs.writeFileSync(path.join(dir, 'slides.json'), JSON.stringify({ slides }));
+    fs.writeFileSync(path.join(dir, 'slides.json'), JSON.stringify({ slides, total: deck.total }));
     console.log(`[export] ok ${JSON.stringify({ slides: slides.length })}`);
     app.exit(0);
   } catch (err) {
@@ -610,7 +610,7 @@ ipcMain.handle('app:quit', (_e, code: number, message: string) => {
 registerMediaScheme();
 void app.whenReady().then(() => {
   serveMedia();
-  if (pptxArg) void readPptx(pptxArg, argValue('into') ?? '');
+  if (importArg) void readDocument(importArg, argValue('into') ?? '');
   else createWindow();
 });
 app.on('window-all-closed', () => app.quit());

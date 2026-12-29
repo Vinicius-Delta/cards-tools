@@ -1,10 +1,23 @@
-/** The "New" menu and the gallery of templates. */
+/** The menus of the top bar, and the gallery of templates. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DECK_TEMPLATES, fromTemplate, type DeckTemplate } from '../project/deck-templates';
 import { cardFace, faceThumb } from './thumbs';
 
 export function NewMenu({ onBlank, onTemplates }: { onBlank: () => void; onTemplates: () => void }): React.JSX.Element {
+  return (
+    <TopMenu
+      label="New"
+      items={[
+        { name: 'New blank', about: 'A blank project with two sample cards', pick: onBlank },
+        { name: 'New from template…', about: 'Five ready-made outlines to fill in', pick: onTemplates },
+      ]}
+    />
+  );
+}
+
+/** A button of the top bar that opens a short menu under it. */
+export function TopMenu({ label, items: choices, disabled }: { label: string; items: { name: string; about: string; pick: () => void }[]; disabled?: boolean }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -29,13 +42,13 @@ export function NewMenu({ onBlank, onTemplates }: { onBlank: () => void; onTempl
   const at = button.current?.getBoundingClientRect();
   return (
     <>
-      <button ref={button} className="newbutton" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        New
+      <button ref={button} className="newbutton" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        {label}
         <svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true">
           <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.4" />
         </svg>
       </button>
-      {open && (
+      {open && !disabled && (
         <div
           ref={menu}
           className="addmenu newmenu"
@@ -55,12 +68,12 @@ export function NewMenu({ onBlank, onTemplates }: { onBlank: () => void; onTempl
             e.stopPropagation();
           }}
         >
-          <button type="button" role="menuitem" onClick={pick(onBlank)}>
-            New blank<small>A blank project with two sample cards</small>
-          </button>
-          <button type="button" role="menuitem" onClick={pick(onTemplates)}>
-            New from template…<small>Five ready-made outlines to fill in</small>
-          </button>
+          {choices.map((c) => (
+            <button key={c.name} type="button" role="menuitem" onClick={pick(c.pick)}>
+              {c.name}
+              <small>{c.about}</small>
+            </button>
+          ))}
         </div>
       )}
     </>

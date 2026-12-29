@@ -1,4 +1,8 @@
 import { build } from 'esbuild';
+import fs from 'node:fs';
+
+// what pdf.js reads while it draws: fonts, character maps and picture decoders
+for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) fs.cpSync(`node_modules/pdfjs-dist/${folder}`, `dist/pdfjs/${folder}`, { recursive: true });
 
 const common = {
   bundle: true,

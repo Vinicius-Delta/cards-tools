@@ -17,7 +17,9 @@ export function cardSummary(c: ProjectCard): string {
   const d = c.data;
   const pick = (k: string): string => (typeof d[k] === 'string' ? (d[k] as string) : '');
   if (c.blocks && !c.blocks.length) return 'Untitled card';
-  return pick('title') || pick('name') || c.slide?.title || cardTypeName(c);
+  // a picture of a slide or page with no title is named by where it came from
+  const from = c.slide && (c.slide.title || `${c.slide.kind === 'pdf' ? 'Page' : 'Slide'} ${c.slide.n}`);
+  return pick('title') || pick('name') || from || cardTypeName(c);
 }
 
 // ---- left: the cards ----------------------------------------------------------------

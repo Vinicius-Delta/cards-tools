@@ -10,8 +10,10 @@ declare global {
   interface Window {
     slidesFile: () => Promise<Uint8Array>;
     slides: {
-      open: () => Promise<{ width: number; height: number; slides: Awaited<ReturnType<typeof readSlides>> }>;
-      draw: (i: number) => Promise<void>;
+      /** `total`: how many the file has, when not all of them are read. */
+      open: () => Promise<{ width: number; height: number; total?: number; slides: Awaited<ReturnType<typeof readSlides>> }>;
+      /** The page of a PDF comes back as its PNG; a slide is left on screen to be photographed. */
+      draw: (i: number) => Promise<Uint8Array | void>;
     };
   }
 }

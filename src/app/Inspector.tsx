@@ -203,7 +203,7 @@ export function CardContent({
       </div>
       {card.slide ? (
         <p className="fromslide">
-          From slide {card.slide.n} of {card.slide.file}
+          From {card.slide.kind === 'pdf' ? 'page' : 'slide'} {card.slide.n} of {card.slide.file}
         </p>
       ) : null}
 
@@ -235,7 +235,7 @@ export function CardContent({
       {card.slide?.other ? (
         <div className="swapslide">
           <button type="button" onClick={() => mut(switchSlide)}>
-            {card.slide.mode === 'card' ? 'Use the slide picture instead' : 'Use as an editable card instead'}
+            {card.slide.mode === 'card' ? `Use the ${card.slide.kind === 'pdf' ? 'page' : 'slide'} picture instead` : 'Use as an editable card instead'}
           </button>
           {card.slide.mode === 'picture' && card.slide.note ? <small className="hint">{card.slide.note}</small> : null}
         </div>

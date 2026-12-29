@@ -6,7 +6,39 @@ import { FieldContext } from './Fields';
 import type { PasteMode } from './PasteText';
 import { faceThumb } from './thumbs';
 
-export const PPTX_NAME = /\.pptx$/i;
+export type DocumentKind = 'pptx' | 'pdf';
+
+/** The words of each kind of file. */
+const KINDS = {
+  pptx: {
+    title: 'From PowerPoint',
+    named: /\.pptx$/i,
+    accept: '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    wrong: 'That is not a .pptx file. An old .ppt can be saved as .pptx in PowerPoint.',
+    unit: 'slide',
+    picture: 'Slide picture',
+    starts: 'Charts and diagrams start as pictures.',
+    left: 'Animations, transitions, video and speaker notes are left out.',
+    drop: 'Drop your PowerPoint here',
+    hint: 'A .pptx file. Each slide becomes a card. The file stays on your computer.',
+  },
+  pdf: {
+    title: 'From PDF',
+    named: /\.pdf$/i,
+    accept: '.pdf,application/pdf',
+    wrong: 'That is not a .pdf file.',
+    unit: 'page',
+    picture: 'Page picture',
+    starts: 'Charts and tables start as pictures.',
+    left: 'A PDF has no slide structure, so check titles and order before you create.',
+    drop: 'Drop your PDF here',
+    hint: 'A .pdf file. Its pages become cards. The file stays on your computer.',
+  },
+};
+
+export const IMPORT_NAME = /\.(pptx|pdf)$/i;
+export const kindOf = (name: string): DocumentKind => (KINDS.pdf.named.test(name) ? 'pdf' : 'pptx');
+const cap = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 /** Past this a file is mostly video, which is left out anyway. */
 const MOST_BYTES = 300 * 1024 * 1024;
 
@@ -17,19 +49,22 @@ interface Drawn {
 
 const why = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : String(e));
 
-/** A .pptx file, slide by slide: what each would become, chosen before anything is created. */
-export function FromPowerPoint({
+/** A .pptx file or a PDF, slide by slide: what each would become, chosen before anything is created. */
+export function FromDocument({
+  kind,
   project,
   initial,
   onClose,
   onCreate,
 }: {
+  kind: DocumentKind;
   project: Project;
   /** A file that was dropped on the window. */
   initial: File | null;
   onClose: () => void;
   onCreate: (cards: ProjectCard[], mode: PasteMode) => void;
 }): React.JSX.Element {
+  const say = KINDS[kind];
   const [name, setName] = useState('');
   const [deck, setDeck] = useState<SlideDeck | null>(null);
   const [drawn, setDrawn] = useState<Record<number, Drawn>>({});
@@ -58,26 +93,26 @@ export function FromPowerPoint({
     setThumbs({});
     setError('');
     try {
-      if (!window.api) throw new Error('Reading PowerPoint files needs the desktop app');
-      if (!PPTX_NAME.test(file.name)) throw new Error('That is not a .pptx file. An old .ppt can be saved as .pptx in PowerPoint.');
+      if (!window.api) throw new Error('Reading files like this needs the desktop app');
+      if (!say.named.test(file.name)) throw new Error(say.wrong);
       if (file.size > MOST_BYTES) throw new Error('The file is over 300 MB');
-      const found = await window.api.openPptx(new Uint8Array(await file.arrayBuffer()));
+      const found = await window.api.openDocument(new Uint8Array(await file.arrayBuffer()));
       if (stale()) return;
       setDeck(found);
       setModes(Object.fromEntries(found.slides.map((s) => [s.n, planSlide(s).mode])));
       // hidden slides start unticked
       setOut(new Set(found.slides.filter((s) => s.hidden).map((s) => s.n)));
-      const stem = file.name.replace(PPTX_NAME, '');
+      const stem = file.name.replace(say.named, '');
       for (const s of found.slides) {
-        const png = await window.api.pptxPicture(s.n);
+        const png = await window.api.documentPicture(s.n);
         if (stale()) return;
-        const picture = await addImage.current(new File([png as BlobPart], `${stem}-slide-${s.n}.png`));
+        const picture = await addImage.current(new File([png as BlobPart], `${stem}-${say.unit}-${s.n}.png`));
         const own = s.pictures[0];
         const image = own && (await addImage.current(new File([own.bytes as BlobPart], own.name)));
         if (stale()) return;
         setDrawn((d) => ({ ...d, [s.n]: { picture, image } }));
       }
-      void window.api.closePptx();
+      void window.api.closeDocument();
     } catch (e) {
       if (!stale()) setError(why(e));
     }
@@ -93,7 +128,7 @@ export function FromPowerPoint({
   useEffect(
     () => () => {
       run.current++;
-      void window.api?.closePptx();
+      void window.api?.closeDocument();
     },
     [],
   );
@@ -106,7 +141,7 @@ export function FromPowerPoint({
   const ready = deck?.slides.filter((s) => drawn[s.n]) ?? [];
   const chosen = ready.filter((s) => !out.has(s.n));
   const choice = (n: number): SlideChoice => ({ slide: deck!.slides[n - 1], mode: modes[n] ?? 'card', ...drawn[n] });
-  const options = { file: name, format: project.format, palettes: Object.keys(project.theme.palettes) };
+  const options = { file: name, format: project.format, palettes: Object.keys(project.theme.palettes), ...(kind === 'pdf' ? { kind } : {}) };
   // every slide gets its preview, ticked or not: the colors and numbers follow the ticked ones
   const { cards, bySlide } = useMemo(() => {
     const cards: ProjectCard[] = [];
@@ -153,8 +188,9 @@ export function FromPowerPoint({
   }, [key, project, urlOf, base]);
 
   const reading = !!name && !error && (!deck || ready.length < deck.slides.length);
-  const pictures = chosen.filter((s) => modes[s.n] === 'picture').length;
-  const editables = chosen.length - pictures;
+  // counted by card: a long page makes several
+  const pictures = cards.filter((c) => c.slide?.mode === 'picture').length;
+  const editables = cards.length - pictures;
   const n = cards.length;
   const many = `${n} card${n === 1 ? '' : 's'}`;
   const count = (k: number, what: string): string => `${k} ${what}${k === 1 ? '' : 's'}`;
@@ -186,11 +222,11 @@ export function FromPowerPoint({
       >
         <header>
           <h3 id="pptx-title">
-            From PowerPoint
+            {say.title}
             {name ? (
               <small>
                 {name}
-                {deck ? ` · ${count(deck.slides.length, 'slide')}` : ''}
+                {deck ? ` · ${count(deck.slides.length, say.unit)}${deck.total ? ` of ${deck.total}: only the first are read` : ''}` : ''}
               </small>
             ) : null}
           </h3>
@@ -202,7 +238,7 @@ export function FromPowerPoint({
           <input
             ref={input}
             type="file"
-            accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            accept={say.accept}
             hidden
             onChange={(e) => {
               pick(e.target.files);
@@ -213,7 +249,7 @@ export function FromPowerPoint({
             <>
               <div className="images-top">
                 <span aria-live="polite">
-                  <b>{reading ? `Drawing slide ${ready.length + 1} of ${deck.slides.length}…` : `${count(editables, 'editable card')}, ${count(pictures, 'slide picture')}.`}</b> Change any slide before you create them. Charts and diagrams start as pictures.
+                  <b>{reading ? `Drawing ${say.unit} ${ready.length + 1} of ${deck.slides.length}…` : `${count(editables, 'editable card')}, ${count(pictures, say.picture.toLowerCase())}.`}</b> Change any {say.unit} before you create them. {say.starts}
                   {error ? <em role="alert"> {error}</em> : null}
                 </span>
                 <button onClick={() => input.current?.click()}>Change file</button>
@@ -224,12 +260,14 @@ export function FromPowerPoint({
                   const d = drawn[s.n];
                   const now = modes[s.n] ?? plan.mode;
                   const made = bySlide[s.n];
-                  const title = s.title || `Slide ${s.n}`;
+                  const title = s.title || `${cap(say.unit)} ${s.n}`;
                   return (
                     <li key={s.n} className={`${out.has(s.n) ? 'off' : ''} ${plan.mode === 'picture' ? 'flag' : ''}`}>
                       <figure>
-                        {d ? <img src={urlOf(d.picture)} alt={`Slide ${s.n}`} /> : <i />}
-                        <figcaption>Slide {s.n}</figcaption>
+                        {d ? <img src={urlOf(d.picture)} alt={`${cap(say.unit)} ${s.n}`} /> : <i />}
+                        <figcaption>
+                          {cap(say.unit)} {s.n}
+                        </figcaption>
                       </figure>
                       <span className="to" aria-hidden="true">
                         →
@@ -240,7 +278,7 @@ export function FromPowerPoint({
                           <b title={title}>{title}</b>
                           <input
                             type="checkbox"
-                            aria-label={`Include slide ${s.n}`}
+                            aria-label={`Include ${say.unit} ${s.n}`}
                             checked={!out.has(s.n)}
                             onChange={(e) =>
                               setOut((all) => {
@@ -256,12 +294,12 @@ export function FromPowerPoint({
                           {s.hidden ? 'Hidden in PowerPoint' : plan.reason}
                           {made && made.length > 1 ? ` · ${made.length} cards` : ''}
                         </span>
-                        <div className="seg" role="group" aria-label={`Slide ${s.n} becomes`}>
+                        <div className="seg" role="group" aria-label={`${cap(say.unit)} ${s.n} becomes`}>
                           <button type="button" aria-pressed={now === 'card'} disabled={!plan.editable} onClick={() => setModes((m) => ({ ...m, [s.n]: 'card' }))}>
                             Editable card
                           </button>
                           <button type="button" aria-pressed={now === 'picture'} onClick={() => setModes((m) => ({ ...m, [s.n]: 'picture' }))}>
-                            Slide picture
+                            {say.picture}
                           </button>
                         </div>
                       </div>
@@ -281,13 +319,13 @@ export function FromPowerPoint({
                   {error}
                 </p>
               ) : null}
-              <DropZoneFor onPick={() => input.current?.click()} onFile={(f) => void open(f)} />
+              <DropZoneFor title={say.drop} hint={say.hint} onPick={() => input.current?.click()} onFile={(f) => void open(f)} />
             </>
           )}
         </div>
         <footer>
           <small>
-            {mode === 'replace' && project.cards.length ? `Removes your ${project.cards.length} current cards. Undo brings them back.` : 'Animations, transitions, video and speaker notes are left out.'}
+            {mode === 'replace' && project.cards.length ? `Removes your ${project.cards.length} current cards. Undo brings them back.` : say.left}
           </small>
           <div className="seg" role="group" aria-label="Where the cards go">
             <button type="button" aria-pressed={mode === 'add'} onClick={() => setMode('add')}>
@@ -308,7 +346,7 @@ export function FromPowerPoint({
 }
 
 /** The invitation before there is a file. */
-function DropZoneFor({ onFile, onPick }: { onFile: (f: File) => void; onPick: () => void }): React.JSX.Element {
+function DropZoneFor({ title, hint, onFile, onPick }: { title: string; hint: string; onFile: (f: File) => void; onPick: () => void }): React.JSX.Element {
   return (
     <div
       className="dropzone"
@@ -320,8 +358,8 @@ function DropZoneFor({ onFile, onPick }: { onFile: (f: File) => void; onPick: ()
         if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
       }}
     >
-      <b>Drop your PowerPoint here</b>
-      <small>A .pptx file. Each slide becomes a card. The file stays on your computer.</small>
+      <b>{title}</b>
+      <small>{hint}</small>
       <button type="button" onClick={onPick}>
         Choose file…
       </button>

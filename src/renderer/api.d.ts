@@ -103,11 +103,11 @@ export interface CardsApi {
   pathForFile(file: File): string;
   /** Takes in a video from disk, converting it if the app cannot play it as it is. */
   addMedia(path: string): Promise<MediaInfo>;
-  /** Reads a PowerPoint file: what each slide holds. One file is open at a time. */
-  openPptx(bytes: Uint8Array): Promise<SlideDeck>;
-  /** Slide `n` of the open file as a PNG. */
-  pptxPicture(n: number): Promise<Uint8Array>;
-  closePptx(): Promise<void>;
+  /** Reads a PowerPoint file or a PDF: what each slide or page holds. One file is open at a time. */
+  openDocument(bytes: Uint8Array): Promise<SlideDeck>;
+  /** Slide or page `n` of the open file as a PNG. */
+  documentPicture(n: number): Promise<Uint8Array>;
+  closeDocument(): Promise<void>;
   /** Opens the "Record page" window; null if it was closed without a recording. */
   recordPage(address: string, device: SiteDevice): Promise<SiteCapture | null>;
   exportEnd(): Promise<ExportResult>;
