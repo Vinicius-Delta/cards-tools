@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DeckGrid } from './DeckGrid';
 import { FromImages } from './FromImages';
+import { FromPowerPoint, PPTX_NAME } from './FromPowerPoint';
 import { NewMenu, TemplateGallery } from './NewFromTemplate';
 import { fromTemplate } from '../project/deck-templates';
 import { PasteText, type PasteMode } from './PasteText';
@@ -272,10 +273,19 @@ export function App(): React.JSX.Element {
 
   const [fromImages, setFromImages] = useState(false);
 
-  /** Cards made several at once, from a text or from pictures. */
+  /** The open "From PowerPoint" dialog, with the file dropped on the window if that opened it. */
+  const [pptx, setPptx] = useState<{ file: File | null } | null>(null);
+  /** The last import, said with its Undo until something else changes the project. */
+  const [imported, setImported] = useState<{ n: number; at: Project | null } | null>(null);
+
+  /** Cards made several at once, from a text, pictures or slides. */
   const createMany = (cards: ProjectCard[], mode: PasteMode): void => {
     setPaste(null);
     setFromImages(false);
+    if (pptx) {
+      setPptx(null);
+      setImported({ n: cards.length, at: null });
+    }
     edit((d) => {
       if (mode === 'replace') d.cards = cards;
       else d.cards.push(...cards);
@@ -308,6 +318,40 @@ export function App(): React.JSX.Element {
     };
     window.addEventListener('paste', fn);
     return () => window.removeEventListener('paste', fn);
+  }, []);
+
+  useEffect(() => {
+    if (imported) setImported(imported.at === null ? { ...imported, at: project } : imported.at === project ? imported : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project]);
+
+  // a .pptx dropped anywhere opens its review
+  useEffect(() => {
+    const files = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('Files');
+    const busy = (): boolean => lockedRef.current || !!document.querySelector('.modal');
+    const over = (e: DragEvent): void => {
+      if (files(e) && !e.defaultPrevented && !busy()) e.preventDefault();
+    };
+    const drop = (e: DragEvent): void => {
+      const file = [...(e.dataTransfer?.files ?? [])].find((f) => PPTX_NAME.test(f.name));
+      if (!files(e) || busy()) return;
+      if (!file) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPptx({ file });
+    };
+    // other files dropped beside the fields that take them are ignored, not opened in place of the app
+    const rest = (e: DragEvent): void => {
+      if (files(e)) e.preventDefault();
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop, true);
+    window.addEventListener('drop', rest);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop, true);
+      window.removeEventListener('drop', rest);
+    };
   }, []);
 
   const selectedIndex = selection.kind === 'card' ? project.cards.findIndex((c) => c.id === selection.id) : -1;
@@ -668,6 +712,7 @@ export function App(): React.JSX.Element {
     setMenu(null);
     setPaste(null);
     setFromImages(false);
+    setPptx(null);
     setPending(null);
     setTab((t) => (t === 'export' ? 'content' : t));
   }, [locked]);
@@ -775,11 +820,12 @@ export function App(): React.JSX.Element {
       else if (e.ctrlKey || e.metaKey) e.preventDefault();
       return;
     }
-    if (paste !== null || fromImages) {
+    if (paste !== null || fromImages || pptx) {
       // modal too, but its text boxes keep the editing shortcuts
       if (e.key === 'Escape') {
         setPaste(null);
         setFromImages(false);
+        setPptx(null);
       }
       return;
     }
@@ -892,7 +938,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
-          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
+          <DeckList project={project} selection={shown} onSelect={select} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onFromPptx={() => setPptx({ file: null })} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
         </aside>
         <Sizer kind="left" hidden={onExportScreen || gridOn} />
 
@@ -1017,6 +1063,25 @@ export function App(): React.JSX.Element {
               </button>
             </div>
           ) : null}
+          {imported ? (
+            <div className="toast" role="status">
+              <span>
+                {imported.n} card{imported.n === 1 ? '' : 's'} added from PowerPoint
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setImported(null);
+                  hist.undo();
+                }}
+              >
+                Undo
+              </button>
+              <button type="button" className="close" aria-label="Close" title="Close" onClick={() => setImported(null)}>
+                ✕
+              </button>
+            </div>
+          ) : null}
           {library.deleted ? (
             <div className="toast" role="status">
               <span>Theme “{library.deleted.name}” deleted</span>
@@ -1036,6 +1101,7 @@ export function App(): React.JSX.Element {
         </div>
         {paste !== null ? <PasteText project={project} initial={paste} onClose={() => setPaste(null)} onCreate={createMany} /> : null}
         {fromImages ? <FromImages project={project} onClose={() => setFromImages(false)} onCreate={createMany} /> : null}
+        {pptx ? <FromPowerPoint project={project} initial={pptx.file} onClose={() => setPptx(null)} onCreate={createMany} /> : null}
         {templates ? (
           <TemplateGallery
             onCancel={() => setTemplates(false)}

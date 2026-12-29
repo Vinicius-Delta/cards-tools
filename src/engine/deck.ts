@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rendererFor, resolveData, resolveTimelineSpec } from '../cards';
+import { rendererFor, resolveData, resolveTimelineSpec, cardCaption } from '../cards';
 import { animationsIn, frameOf, loadPicture, type Animation } from '../cards/picture';
 import { framingOf } from '../cards/framing';
 import { loadVideo, Video } from '../cards/video';
@@ -115,7 +115,12 @@ export interface VideoSegment {
 }
 
 /** Whether any card says something beside it or under it. */
-const hasCaptions = (spec: DeckSpec): boolean => spec.cards.some((c) => !!(c.caption?.kicker?.trim() || c.caption?.line?.trim()));
+const hasCaptions = (spec: DeckSpec): boolean =>
+  spec.cards.some((c) => {
+    // what the card says by its own fields counts, not only words set over them
+    const caption = cardCaption(c);
+    return !!(caption.kicker?.trim() || caption.line?.trim());
+  });
 
 /** How close to the start, the middle or the end a held divider is drawn in, as a part of the width. */
 const MAGNET = 0.04;

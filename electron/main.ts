@@ -13,6 +13,7 @@ import { readThemes, writeThemes, type ThemeFiles } from './themes';
 import { AgentWatch } from './agent-watch';
 import { recordPage } from './capture';
 import { setGifLength } from './gif-timing';
+import { SlideReader } from './slides';
 import { fontFaces, pageHtml } from './page';
 import { CARD_FAMILIES } from '../src/cards/collectible/fonts';
 import type { PageData } from '../src/player/data';
@@ -52,6 +53,8 @@ const pngsArg = argValue('pngs') ?? null;
 /** With `--pngs`: each picture as on screen, words around the card included. */
 const captionsArg = process.argv.includes('--captions');
 const projectArg = argValue('project') ?? null;
+/** `--pptx=<file> --into=<folder>`: what the slides of a PowerPoint file hold, and a picture of each. */
+const pptxArg = argValue('pptx') ?? null;
 /** `--shot=<png>`: open the real window, wait for the first render, save a screenshot, quit. */
 const shotArg = argValue('shot') ?? null;
 const numList = (name: string): number[] =>
@@ -100,6 +103,11 @@ function createWindow(): void {
       message: 'This project has unsaved changes.',
     });
     if (choice === 0) e.preventDefault(); // ignore the page's objection and close
+  });
+  // the page that draws slides is not a window of its own to keep the app open for
+  win.on('closed', () => {
+    slideReader?.close();
+    slideReader = null;
   });
   if (shotArg) {
     const delay = Number(argValue('shot-delay') ?? 4000);
@@ -218,6 +226,55 @@ ipcMain.handle('project:open', async (_e, dir: string | null) => {
 });
 
 ipcMain.handle('media:add', (_e, file: string) => addMedia(file));
+
+// ---- PowerPoint: one file open at a time, read and drawn by a hidden page -------------------------
+let slideReader: SlideReader | null = null;
+
+ipcMain.handle('pptx:open', async (_e, bytes: Uint8Array) => {
+  slideReader?.close();
+  const reader = (slideReader = new SlideReader(bytes));
+  try {
+    return await reader.open(root);
+  } catch (err) {
+    reader.close();
+    throw err;
+  }
+});
+ipcMain.handle('pptx:picture', (_e, n: number) => {
+  if (!slideReader) throw new Error('The file was closed');
+  return slideReader.picture(n);
+});
+ipcMain.handle('pptx:close', () => {
+  slideReader?.close();
+  slideReader = null;
+});
+
+/** For the MCP server: `slides.json` and the pictures, written to `--into`. */
+async function readPptx(file: string, into: string): Promise<void> {
+  const reader = new SlideReader(new Uint8Array(fs.readFileSync(path.resolve(root, file))));
+  try {
+    const dir = path.resolve(root, into);
+    fs.mkdirSync(dir, { recursive: true });
+    const deck = await reader.open(root);
+    const slides = [];
+    for (const s of deck.slides) {
+      const picture = `slide-${s.n}.png`;
+      fs.writeFileSync(path.join(dir, picture), await reader.picture(s.n));
+      const pictures = s.pictures.map((p, i) => {
+        const name = `image-${s.n}-${i + 1}${path.extname(p.name).toLowerCase()}`;
+        fs.writeFileSync(path.join(dir, name), p.bytes);
+        return { name: p.name, file: name };
+      });
+      slides.push({ ...s, pictures, picture });
+    }
+    fs.writeFileSync(path.join(dir, 'slides.json'), JSON.stringify({ slides }));
+    console.log(`[export] ok ${JSON.stringify({ slides: slides.length })}`);
+    app.exit(0);
+  } catch (err) {
+    console.log(`[export] FAILED ${err instanceof Error ? err.message : String(err)}`);
+    app.exit(1);
+  }
+}
 
 ipcMain.handle('site:record', (e, address: string, device: string) => {
   const win = BrowserWindow.fromWebContents(e.sender);
@@ -553,7 +610,8 @@ ipcMain.handle('app:quit', (_e, code: number, message: string) => {
 registerMediaScheme();
 void app.whenReady().then(() => {
   serveMedia();
-  createWindow();
+  if (pptxArg) void readPptx(pptxArg, argValue('into') ?? '');
+  else createWindow();
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', (e) => {

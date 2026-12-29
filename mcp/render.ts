@@ -17,6 +17,8 @@ const WAIT_MS = Number(process.env.CARDS_RENDER_WAIT_MS) || 45_000;
 const MOST_MS = 30 * 60_000;
 /** Pictures take seconds. */
 const PICTURES_MS = 90_000;
+/** Every slide of a long PowerPoint file is drawn before the answer. */
+const SLIDES_MS = 10 * 60_000;
 
 /** A card by its number from 1, or one of the two ends of the video. */
 export type Part = number | 'opening' | 'closing';
@@ -140,6 +142,24 @@ export class Renderer {
       fs.rmSync(into, { recursive: true, force: true });
       throw err;
     }
+  }
+
+  /** A PowerPoint file as the app reads it: `slides.json` and a picture of each slide, written to `into`. */
+  slides(file: string, into: string): Promise<void> {
+    const next = this.pictures.catch(() => {}).then(async () => {
+      const child = run([`--pptx=${file}`, `--into=${into}`], path.join(this.data, 'preview'));
+      let said = '';
+      child.stdout!.on('data', (d: Buffer) => (said = (said + d.toString()).slice(-8000)));
+      const stuck = setTimeout(() => child.kill(), SLIDES_MS);
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.on('error', reject);
+        child.on('close', resolve);
+      }).finally(() => clearTimeout(stuck));
+      const { ok, failed } = answerIn(said);
+      if (!ok) throw new Refusal(`The slides could not be read: ${failed ?? `the app closed early (${code})`}`);
+    });
+    this.pictures = next;
+    return next;
   }
 
   /** Cards and ends of `project` as the app draws them, and what of each does not fit, in the order asked. */

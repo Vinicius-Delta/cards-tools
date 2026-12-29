@@ -18,12 +18,14 @@ export function AddCard({
   onAdd,
   onFromText,
   onFromImages,
+  onFromPptx,
 }: {
   project: Project;
   at: number;
   onAdd: (typeId: string, palette: string) => void;
   onFromText: () => void;
   onFromImages: () => void;
+  onFromPptx: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<{ left: number; bottom: number; focus: boolean } | null>(null);
@@ -89,6 +91,10 @@ export function AddCard({
             setMenu(null);
             onFromImages();
           }}
+          onFromPptx={() => {
+            setMenu(null);
+            onFromPptx();
+          }}
         />
       ) : null}
       {open ? <Gallery project={project} at={at} button={button} focus={byKeyboard.current} onAdd={onAdd} onClose={close} /> : null}
@@ -103,6 +109,7 @@ function AddMenu({
   onOne,
   onFromText,
   onFromImages,
+  onFromPptx,
 }: {
   place: { left: number; bottom: number; focus: boolean };
   arrow: React.RefObject<HTMLButtonElement | null>;
@@ -110,6 +117,7 @@ function AddMenu({
   onOne: (byKeyboard: boolean) => void;
   onFromText: () => void;
   onFromImages: () => void;
+  onFromPptx: () => void;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -168,6 +176,10 @@ function AddMenu({
       <button type="button" role="menuitem" onClick={onFromImages}>
         From images…
         <small>One card per picture</small>
+      </button>
+      <button type="button" role="menuitem" onClick={onFromPptx}>
+        From PowerPoint…
+        <small>One card per slide</small>
       </button>
     </div>
   );

@@ -254,6 +254,7 @@ export function cardView(p: Project, card: ProjectCard, position: number): Data 
     ...(card.blocks ? { blocks: card.blocks } : {}),
     color: LETTERS[Object.keys(p.theme.palettes).indexOf(card.palette)],
     ...(card.hidden ? { hidden: true } : {}),
+    ...(card.slide ? { slide: { file: card.slide.file, n: card.slide.n, shown: card.slide.mode === 'card' ? 'editable card' : 'slide picture' } } : {}),
     ...(card.hold !== undefined ? { hold: card.hold } : {}),
     data,
   };

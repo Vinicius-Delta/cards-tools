@@ -15,6 +15,7 @@ import { DEFAULT_FONTS, typeface } from '../src/engine/fonts';
 import { postCount } from '../src/app/names';
 import { retype } from '../src/project/retype';
 import { cardsFromText, draftCard } from '../src/project/from-text';
+import { planSlide, slideCards, switchSlide, type SlideInfo } from '../src/project/from-slides';
 import { contrast, mix } from '../src/project/color';
 import { changeLabel, chart, funnelRows, funnelShare, monotone, pointLabel, raceSeconds, stepsOf, toldPoints } from '../src/cards/blocks/chart';
 import { clockText, fitOf, parseTime, tenthsText, trimRange, trimRequest } from '../src/project/media';
@@ -561,6 +562,24 @@ assert.deepEqual([accents({ accent: '#d8668a' }), accents({ accent: '#336699' })
   assert.deepEqual([parseThemes(JSON.parse(read.json)), Object.keys(read.assets), [...read.assets['assets/dusk-1.jpg']]], [[theme], ['assets/dusk-1.jpg'], [1, 2, 3]]);
   assert.ok(!fs.existsSync(path.join(home, 'assets', 'old-2.jpg')));
   assert.throws(() => writeThemes(home, { json: '[]', assets: { '../out.jpg': new Uint8Array() } }));
+}
+
+// a PowerPoint slide: an editable card or a picture, either way round, and saved with the project
+{
+  const slide: SlideInfo = { n: 4, hidden: false, title: 'Weekly hikers', parts: [{ kind: 'list', style: 'plain', items: ['Up', 'Down', 'Flat'] }], pictures: [], otherPictures: 0, chart: true, table: false, diagram: false, embedded: false };
+  assert.deepEqual(planSlide(slide), { mode: 'picture', reason: 'Has a chart', editable: true });
+  const [card] = slideCards([{ slide, mode: 'picture', picture: 'assets/slide-4.png' }], { file: 'q3.pptx', format: '9:16', palettes: ['a', 'b'], position: 1 });
+  assert.deepEqual([card.type, card.palette, card.data.image, card.data.line, card.slide?.note], ['image', 'b', 'assets/slide-4.png', 'Weekly hikers', 'Keeps the text. The chart is left out.']);
+  const project = blankProject();
+  project.cards = [{ ...card, palette: Object.keys(project.theme.palettes)[0] }];
+  const back = parseProject(JSON.parse(JSON.stringify(project))).cards[0];
+  assert.deepEqual(back.slide, project.cards[0].slide);
+  switchSlide(back);
+  assert.deepEqual([back.type, back.slide?.mode, back.data.checks], ['checklist', 'card', ['Up', 'Down', 'Flat']]);
+  project.cards = [back];
+  assert.ok(usedAssets(project).has('assets/slide-4.png'), 'the other way keeps its picture');
+  switchSlide(back);
+  assert.equal(back.data.image, 'assets/slide-4.png');
 }
 
 console.log('project io + schema + retype + timeline + theme: ok');

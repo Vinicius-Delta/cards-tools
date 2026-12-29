@@ -1,3 +1,4 @@
+import type { SlideDeck } from '../../electron/slides';
 import type { MediaInfo } from '../project/media';
 import type { SiteCapture, SiteDevice } from '../project/site';
 
@@ -102,6 +103,11 @@ export interface CardsApi {
   pathForFile(file: File): string;
   /** Takes in a video from disk, converting it if the app cannot play it as it is. */
   addMedia(path: string): Promise<MediaInfo>;
+  /** Reads a PowerPoint file: what each slide holds. One file is open at a time. */
+  openPptx(bytes: Uint8Array): Promise<SlideDeck>;
+  /** Slide `n` of the open file as a PNG. */
+  pptxPicture(n: number): Promise<Uint8Array>;
+  closePptx(): Promise<void>;
   /** Opens the "Record page" window; null if it was closed without a recording. */
   recordPage(address: string, device: SiteDevice): Promise<SiteCapture | null>;
   exportEnd(): Promise<ExportResult>;

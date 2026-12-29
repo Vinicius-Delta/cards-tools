@@ -18,7 +18,7 @@ export interface DraftCard {
   part?: [number, number];
 }
 
-type Token =
+export type Token =
   | { kind: 'break' }
   | { kind: 'title'; text: string }
   | { kind: 'list'; style: ListStyle; start: number; items: string[] }
@@ -174,6 +174,11 @@ function chunks(body: string): string[] {
 }
 
 export function cardsFromText(source: string, format: Format = '9:16'): DraftCard[] {
+  return draftsOf(tokens(source), format);
+}
+
+/** The cards that titles, lists and paragraphs make, split so that each fits. */
+export function draftsOf(parts: Token[], format: Format): DraftCard[] {
   const cards: DraftCard[] = [];
   let cur: DraftCard | null = null;
   /** The last title, repeated on the cards its content runs over to. */
@@ -208,7 +213,7 @@ export function cardsFromText(source: string, format: Format = '9:16'): DraftCar
     });
   };
 
-  for (const t of tokens(source)) {
+  for (const t of parts) {
     switch (t.kind) {
       case 'break':
         cur = null;

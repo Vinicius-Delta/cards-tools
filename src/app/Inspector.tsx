@@ -15,6 +15,7 @@ import { OpeningPictures } from './OpeningPictures';
 import { ClosingFields, RecapFields } from './ClosingFields';
 import { EndPicker } from './EndTemplates';
 import { shownOpening } from '../engine/opening';
+import { switchSlide } from '../project/from-slides';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, frameKey, ImageEditor, type Target } from './ImageEditor';
 import { ImmersiveFields } from './ImmersiveFields';
@@ -200,6 +201,11 @@ export function CardContent({
           </button>
         </div>
       </div>
+      {card.slide ? (
+        <p className="fromslide">
+          From slide {card.slide.n} of {card.slide.file}
+        </p>
+      ) : null}
 
       <ImageEditContext.Provider value={openEditor}>
       {!templateBlocks(card.type) ? (
@@ -226,6 +232,14 @@ export function CardContent({
       )}
       {immersive ? <ImmersiveFields data={data as never} onChange={set} number={place + 1} total={shown.length} post={project.format === '4:5'} onDive={project.format === '4:5' || place < 0 ? undefined : onDive} /> : null}
       </ImageEditContext.Provider>
+      {card.slide?.other ? (
+        <div className="swapslide">
+          <button type="button" onClick={() => mut(switchSlide)}>
+            {card.slide.mode === 'card' ? 'Use the slide picture instead' : 'Use as an editable card instead'}
+          </button>
+          {card.slide.mode === 'picture' && card.slide.note ? <small className="hint">{card.slide.note}</small> : null}
+        </div>
+      ) : null}
       {editing?.card === card.id && targets.length > 0 && (
         <ImageEditor
           targets={targets}

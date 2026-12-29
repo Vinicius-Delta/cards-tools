@@ -53,6 +53,9 @@ listed, and the captions under cards are not drawn.
 
 ## Videos and export
 
+- `import_pptx` makes cards from a .pptx file: per slide an editable card or a picture of the slide
+  (charts, tables and drawings by themselves), with `mode` for all, `slides` for single ones and
+  `replace` to put them in place of the cards there are.
 - `add_video` puts an mp4, m4v, mov or webm (up to 500 MB) on a full-image card, converting one the
   app cannot play. `from` and `to` play only that part; `screen` is auto, fill or fit. Each later
   change of the project keeps a full copy of it in `agent-backups`, video included.

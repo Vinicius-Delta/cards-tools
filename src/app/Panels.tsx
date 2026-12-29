@@ -17,7 +17,7 @@ export function cardSummary(c: ProjectCard): string {
   const d = c.data;
   const pick = (k: string): string => (typeof d[k] === 'string' ? (d[k] as string) : '');
   if (c.blocks && !c.blocks.length) return 'Untitled card';
-  return pick('title') || pick('name') || cardTypeName(c);
+  return pick('title') || pick('name') || c.slide?.title || cardTypeName(c);
 }
 
 // ---- left: the cards ----------------------------------------------------------------
@@ -29,6 +29,7 @@ export function DeckList({
   addCard,
   onFromText,
   onFromImages,
+  onFromPptx,
   onMenu,
   locked,
   marked,
@@ -40,6 +41,7 @@ export function DeckList({
   addCard: (typeId: string, palette: string) => void;
   onFromText: () => void;
   onFromImages: () => void;
+  onFromPptx: () => void;
   onMenu: (at: MenuAt) => void;
   /** An agent is editing: cards can be picked and looked at, nothing else. */
   locked?: boolean;
@@ -159,7 +161,7 @@ export function DeckList({
         />
       </div>
       <div inert={locked} className="addwrap">
-        <AddCard project={project} at={addAt} onAdd={addCard} onFromText={onFromText} onFromImages={onFromImages} />
+        <AddCard project={project} at={addAt} onAdd={addCard} onFromText={onFromText} onFromImages={onFromImages} onFromPptx={onFromPptx} />
       </div>
     </div>
   );

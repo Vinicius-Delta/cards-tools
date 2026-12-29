@@ -29,6 +29,20 @@ export interface ProjectCard {
   hidden?: boolean;
   /** Left by a type change: the latest paragraph / list and which types already hold it. */
   carried?: Carried;
+  /** Set on a card made from a PowerPoint slide. */
+  slide?: SlideSource;
+}
+
+/** Where a card came from in a PowerPoint file, and the other way of showing that slide. */
+export interface SlideSource {
+  file: string;
+  n: number;
+  /** An editable card, or a picture of the slide. */
+  mode: 'card' | 'picture';
+  title: string;
+  other?: { type: string; blocks?: BlockKind[]; data: Record<string, unknown> };
+  /** What switching to the other way leaves out. */
+  note?: string;
 }
 
 export interface Carried {
@@ -207,7 +221,7 @@ export function usedAssets(p: Project): Set<string> {
       if (v.startsWith(ASSET_PREFIX)) used.add(v);
     } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
   };
-  for (const c of p.cards) walk(c.data);
+  for (const c of p.cards) walk([c.data, c.slide?.other?.data]);
   walk([p.intro.image, p.intro.before, p.intro.after]);
   walk(p.wallpaper?.image);
   return used;
@@ -385,6 +399,31 @@ function parseCarried(v: unknown): Carried | undefined {
   return out.body || out.list ? out : undefined;
 }
 
+/** One side of a card (what it is and holds), checked like the card itself. */
+function parseSide(c: Record<string, unknown>, raw: Record<string, unknown>): { type: string; blocks?: BlockKind[]; data: Record<string, unknown> } {
+  const type = c.type as string;
+  const own = templateBlocks(type);
+  const blocks = own && (parseBlocks(c.blocks) ?? own);
+  const data = sanitizeData(rendererFor({ type, blocks }), raw);
+  // content of blocks the card does not have now is kept too, and checked the same way
+  for (const f of ALL_BLOCK_FIELDS) if (f.key in raw) data[f.key] = coerce(f, raw[f.key], data[f.key]);
+  return { type, blocks, data };
+}
+
+function parseSlideSource(v: unknown): SlideSource | undefined {
+  if (!isObj(v) || typeof v.file !== 'string' || typeof v.n !== 'number') return undefined;
+  const o = v.other;
+  const other = isObj(o) && typeof o.type === 'string' && CARD_TYPES[o.type] && isObj(o.data) ? parseSide(o, o.data) : undefined;
+  return {
+    file: v.file,
+    n: v.n,
+    mode: v.mode === 'picture' ? 'picture' : 'card',
+    title: typeof v.title === 'string' ? v.title : '',
+    ...(other ? { other } : {}),
+    ...(typeof v.note === 'string' ? { note: v.note } : {}),
+  };
+}
+
 /** Card data checked against the type's fields (wrong types are replaced by the type's defaults). */
 export function sanitizeData(type: { fields: Field[]; defaults: unknown }, raw: Record<string, unknown>): Record<string, unknown> {
   const defaults = type.defaults as Record<string, unknown>;
@@ -426,15 +465,11 @@ export function parseProject(json: unknown): Project {
   const cards = cardsIn.map((c, i): ProjectCard => {
     if (!isObj(c) || typeof c.type !== 'string') throw new Error(`Card ${i + 1} has no type`);
     if (!CARD_TYPES[c.type]) throw new Error(`Card ${i + 1}: unknown card type "${c.type}"`);
-    const own = templateBlocks(c.type);
-    const blocks = own && (parseBlocks(c.blocks) ?? own);
     let raw = migrateChart(isObj(c.data) ? c.data : {});
     // a cover from before the theme choice: a hex someone set stays, the ones the app filled in do not
     if (c.type === 'cover' && !('middle' in raw) && isHex(raw.accent) && !FILLED_ACCENTS.includes(raw.accent.toLowerCase())) raw = { ...raw, middle: raw.accent };
     if (c.type === 'collectible') raw = migrateFoil(raw);
-    const data = sanitizeData(rendererFor({ type: c.type, blocks }), raw);
-    // content of blocks the card does not have now is kept too, and checked the same way
-    for (const f of ALL_BLOCK_FIELDS) if (f.key in raw) data[f.key] = coerce(f, raw[f.key], data[f.key]);
+    const { blocks, data } = parseSide(c, raw);
     return {
       id: typeof c.id === 'string' ? c.id : uid(),
       type: c.type,
@@ -448,6 +483,7 @@ export function parseProject(json: unknown): Project {
       // a hold set when cards rested for less by themselves is dropped: every card takes the new rest
       hold: json.cardRest === CARD_REST && typeof c.hold === 'number' && Number.isFinite(c.hold) && c.hold >= 0 ? c.hold : undefined,
       carried: parseCarried(c.carried),
+      slide: parseSlideSource(c.slide),
       hidden: c.hidden === true || undefined,
     };
   });
