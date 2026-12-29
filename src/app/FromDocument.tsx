@@ -81,6 +81,8 @@ export function FromDocument({
   const run = useRef(0);
   const addImage = useRef(ctx.addImage);
   addImage.current = ctx.addImage;
+  /** The page last clicked, where a Shift+click starts from. */
+  const anchor = useRef<number | null>(null);
 
   const open = async (file: File): Promise<void> => {
     const mine = ++run.current;
@@ -90,6 +92,7 @@ export function FromDocument({
     setDrawn({});
     setModes({});
     setOut(new Set());
+    anchor.current = null;
     setThumbs({});
     setError('');
     try {
@@ -132,6 +135,39 @@ export function FromDocument({
     },
     [],
   );
+
+  // Ctrl+A ticks every page. On the window: a click on a page leaves nothing in the dialog focused.
+  useEffect(() => {
+    const all = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a') return;
+      e.preventDefault();
+      setOut(new Set());
+    };
+    window.addEventListener('keydown', all);
+    return () => window.removeEventListener('keydown', all);
+  }, []);
+
+  /** Ctrl+click turns one page's tick over; Shift+click gives the pages up to it the tick of the last one clicked. */
+  const tick = (n: number, range: boolean): void => {
+    const numbers = deck!.slides.map((s) => s.n);
+    const from = anchor.current;
+    if (!range) anchor.current = n;
+    setOut((all) => {
+      const next = new Set(all);
+      if (!range) {
+        if (!next.delete(n)) next.add(n);
+        return next;
+      }
+      const start = from ?? numbers[0];
+      const leave = from !== null && all.has(start);
+      const [a, b] = [numbers.indexOf(start), numbers.indexOf(n)].sort((x, y) => x - y);
+      for (const m of numbers.slice(a, b + 1)) {
+        if (leave) next.add(m);
+        else next.delete(m);
+      }
+      return next;
+    });
+  };
 
   const input = useRef<HTMLInputElement>(null);
   const pick = (list: FileList | null): void => {
@@ -254,7 +290,13 @@ export function FromDocument({
                 </span>
                 <button onClick={() => input.current?.click()}>Change file</button>
               </div>
-              <ul className="slides">
+              <ul
+                className="slides"
+                // Shift+click must not mark the words on screen
+                onMouseDown={(e) => {
+                  if (e.shiftKey || e.ctrlKey || e.metaKey) e.preventDefault();
+                }}
+              >
                 {deck.slides.map((s) => {
                   const plan = planSlide(s);
                   const d = drawn[s.n];
@@ -262,7 +304,20 @@ export function FromDocument({
                   const made = bySlide[s.n];
                   const title = s.title || `${cap(say.unit)} ${s.n}`;
                   return (
-                    <li key={s.n} className={`${out.has(s.n) ? 'off' : ''} ${plan.mode === 'picture' ? 'flag' : ''}`}>
+                    <li
+                      key={s.n}
+                      className={`${out.has(s.n) ? 'off' : ''} ${plan.mode === 'picture' ? 'flag' : ''}`}
+                      onClick={(e) => {
+                        const on = e.target as HTMLElement;
+                        const held = e.shiftKey || e.ctrlKey || e.metaKey;
+                        if (!held) anchor.current = s.n;
+                        // the checkbox and the two buttons answer for themselves
+                        else if (!on.closest('input, .seg')) {
+                          e.preventDefault();
+                          tick(s.n, e.shiftKey);
+                        }
+                      }}
+                    >
                       <figure>
                         {d ? <img src={urlOf(d.picture)} alt={`${cap(say.unit)} ${s.n}`} /> : <i />}
                         <figcaption>
@@ -280,14 +335,16 @@ export function FromDocument({
                             type="checkbox"
                             aria-label={`Include ${say.unit} ${s.n}`}
                             checked={!out.has(s.n)}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const keys = e.nativeEvent as MouseEvent;
+                              if (keys.shiftKey || keys.ctrlKey || keys.metaKey) return tick(s.n, keys.shiftKey);
                               setOut((all) => {
                                 const next = new Set(all);
                                 if (e.target.checked) next.delete(s.n);
                                 else next.add(s.n);
                                 return next;
-                              })
-                            }
+                              });
+                            }}
                           />
                         </label>
                         <span className="chip">
