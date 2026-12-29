@@ -264,7 +264,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
   server.registerTool(
     'add_image',
     {
-      description: 'Copies a picture from this computer into the project and puts it on a card. field: "image" (default), "cutout" (the figure of a collectible, a transparent png), "front" (the front layer of an immersive collectible, a transparent png), "compareBefore", "compareAfter" or "images" (adds a device screenshot). With card "opening", field is "image" (the picture template), "before" or "after" (the compare template).',
+      description: 'Copies a picture from this computer into the project and puts it on a card. field: "image" (default), "cutout" (the figure of a collectible, a transparent png), "front" (the props of an immersive collectible, behind its figure, a transparent png), "compareBefore", "compareAfter" or "images" (adds a device screenshot). With card "opening", field is "image" (the picture template), "before" or "after" (the compare template).',
       inputSchema: z.object({ project: projectArg, revision: revisionArg, card: cardRef, file: z.string().describe('Full path of a png, jpg, webp, gif, svg or avif.'), field: z.string().optional() }),
     },
     ({ project, revision, card, file, field = 'image' }) =>

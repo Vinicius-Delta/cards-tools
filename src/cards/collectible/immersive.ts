@@ -1,5 +1,6 @@
 /**
- * The immersive card: the art fills it in up to three layers, everything else is laid over, and once
+ * The immersive card: the art fills it in up to three layers (back to front: the background, the
+ * props and the character), everything else is laid over, and once
  * it lands the camera goes into the picture. The card grows until it covers the screen, the layers
  * move each at its own speed, the frame and the words leave, and then all of it comes back.
  *
@@ -8,7 +9,7 @@
  */
 import { clamp01 } from '../../engine/ease';
 import { drawPlaceholder } from '../blocks/image';
-import { drawFramed, framingOf, type Box } from '../framing';
+import { drawFramed, framedRect, framingOf, type Box } from '../framing';
 import { fitText, rng, win } from '../kit';
 import { frameOf, type Picture, type Still } from '../picture';
 import type { FaceContext } from '../types';
@@ -51,8 +52,10 @@ export function costLabel(cost: string, type: string): string {
 export interface ImmersiveData {
   image: string;
   imageFrame?: unknown;
+  /** The character, in front of everything else. */
   cutout: string;
   cutoutFrame?: unknown;
+  /** The props, between the background and the character. */
   front: string;
   frontFrame?: unknown;
   name: string;
@@ -77,9 +80,8 @@ export interface ImmersiveData {
   artist: string;
 }
 
-/** The art's layers, back to front; a layer without a picture is null. */
+/** The art as loaded: background, character and props; a layer without a picture is null. */
 export type ImmersiveArt = [Picture | null, Picture | null, Picture | null];
-const FRAME_KEYS = ['imageFrame', 'cutoutFrame', 'frontFrame'] as const;
 
 /** Where the camera is: `push` 0 to 1 toward the screen, `depth` into the picture, `swayX`/`swayY` looking around. */
 export interface Camera {
@@ -101,36 +103,102 @@ export function diveCamera(t: number): Camera {
   };
 }
 
-/** How each of the three layers answers the camera when there is more than one: how much it grows and how far it slides. */
-const DEPTHS = [{ zoom: 0.1, pan: 0.4 }, { zoom: 0.22, pan: 1 }, { zoom: 0.6, pan: 2 }];
+/** How each layer answers the camera when there is more than one, back to front: how much it grows and how far it slides. */
+const DEPTHS = [{ zoom: 0.1, pan: 0.4 }, { zoom: 0.22, pan: 1 }, { zoom: 0.3, pan: 1.4 }];
 /** One picture alone only comes closer. */
 const ALONE = { zoom: 0.5, pan: 0 };
 const SWAY = { x: 0.03, y: -0.02 };
-/** On a screen wider than the card, where each layer is read: the ground low, the character high. */
-const WIDE_FOCUS = [0.75, 0.2, 0.5];
+/** On a screen wider than the card, where the background and the props are read: the ground low. */
+const WIDE_FOCUS = [0.75, 0.5];
+/** The props are held this much inside the frame. */
+const PROPS = 0.8;
+
+/** The part of a transparent picture that has something in it, as fractions of it. */
+const solids = new WeakMap<object, Box>();
+function solidPart(img: Still): Box {
+  let out = solids.get(img);
+  if (out) return out;
+  const w = 200;
+  const h = Math.max(1, Math.round((w * img.height) / img.width));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data;
+  let [x0, y0, x1, y1] = [w, h, 0, 0];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (px[(y * w + x) * 4 + 3] <= 24) continue;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x + 1);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y + 1);
+    }
+  }
+  out = x1 > x0 ? { x: x0 / w, y: y0 / h, w: (x1 - x0) / w, h: (y1 - y0) / h } : { x: 0, y: 0, w: 1, h: 1 };
+  solids.set(img, out);
+  return out;
+}
+
+/**
+ * Where the character goes in `box`: whole inside the part of the frame that words leave free, only
+ * ever smaller than it would be filling the card. Its own framing zooms and moves it from there.
+ */
+function characterRect(still: Still, shape: Box, box: Box, framing: unknown, wide: number): Box {
+  const set = framingOf(framing);
+  const full = framedRect(still.width, still.height, box, { ...set, fit: false, zoom: 1, x: 0.5, y: 0.5 });
+  const framed = framedRect(still.width, still.height, box, { ...set, fit: false });
+  const mix = (a: number, b: number): number => a + (b - a) * wide;
+  const safe = { x: box.x + box.w * mix(0.14, 0.2), y: box.y + box.h * mix(0.12, 0.1), w: box.w * mix(0.72, 0.6), h: box.h * mix(0.45, 0.75) };
+  const s = set.zoom * Math.min(full.w / still.width, safe.w / (shape.w * still.width), safe.h / (shape.h * still.height));
+  const w = still.width * s;
+  const h = still.height * s;
+  const movedX = framed.x + framed.w / 2 - (box.x + box.w / 2);
+  const movedY = framed.y + framed.h / 2 - (box.y + box.h / 2);
+  return { x: safe.x + safe.w / 2 - (shape.x + shape.w / 2) * w + movedX, y: safe.y + safe.h / 2 - (shape.y + shape.h / 2) * h + movedY, w, h };
+}
 
 /** The art in `box`, seen by `cam`. Past `box` nothing shows: the caller clips. */
 function paintArt(g: Ctx, box: Box, d: ImmersiveData, art: ImmersiveArt, cam: Camera, clock: number | undefined): void {
-  const stills = art.map((p) => (p ? frameOf(p, clock) : null));
-  const layers = stills.filter(Boolean).length;
+  const [ground, character, props] = art.map((p) => (p ? frameOf(p, clock) : null));
+  const layers = [ground, character, props].filter(Boolean).length;
   if (!layers) {
     drawPlaceholder(g, box.x, box.y, box.w, box.h, '#ffffff', '#3b2f6b');
     return;
   }
   // without a background the others stand on a night sky
-  if (!stills[0]) fill(g, box.x, box.y, box.w, box.h, down(g, box.y, box.y + box.h, ['#12132f', '#3b2f6b', '#8a5a8f']));
+  if (!ground) fill(g, box.x, box.y, box.w, box.h, down(g, box.y, box.y + box.h, ['#12132f', '#3b2f6b', '#8a5a8f']));
   // 0 in the card's own shape, 1 on a 16:9 screen
   const wide = clamp01((box.w / box.h - W / H) / (16 / 9 - W / H));
-  stills.forEach((still: Still | null, i) => {
-    if (!still) return;
+  const read = (framing: unknown, layer: number) => {
+    const set = framingOf(framing);
+    return { ...set, y: clamp01(set.y + (WIDE_FOCUS[layer] - 0.5) * wide) };
+  };
+  // back to front
+  const paint: (() => void)[] = [
+    () => ground && drawFramed(g, ground, box, read(d.imageFrame, 0)),
+    () => {
+      if (!props) return;
+      const r = framedRect(props.width, props.height, box, read(d.frontFrame, 1));
+      const [mx, my] = [box.x + box.w / 2, box.y + box.h / 2];
+      g.drawImage(props, mx + (r.x - mx) * PROPS, my + (r.y - my) * PROPS, r.w * PROPS, r.h * PROPS);
+    },
+    () => {
+      if (!character) return;
+      // measured on its first frame, so that a moving picture keeps one size
+      const r = characterRect(character, solidPart(frameOf(art[1]!, 0)), box, d.cutoutFrame, wide);
+      g.drawImage(character, r.x, r.y, r.w, r.h);
+    },
+  ];
+  paint.forEach((draw, i) => {
     const { zoom, pan } = layers > 1 ? DEPTHS[i] : ALONE;
     const k = 1 + zoom * cam.depth;
     g.save();
     g.translate(box.x + box.w / 2 - cam.swayX * SWAY.x * pan * box.w, box.y + box.h / 2 - cam.swayY * SWAY.y * pan * box.h);
     g.scale(k, k);
     g.translate(-(box.x + box.w / 2), -(box.y + box.h / 2));
-    const set = framingOf(d[FRAME_KEYS[i]]);
-    drawFramed(g, still, box, { ...set, y: clamp01(set.y + (WIDE_FOCUS[i] - 0.5) * wide) });
+    draw();
     g.restore();
   });
 }

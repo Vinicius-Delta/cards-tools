@@ -13,8 +13,8 @@ type Data = ImmersiveData & Record<string, unknown>;
 type Set = (key: string, value: unknown, coalesceKey?: string) => void;
 
 const LAYERS = [
-  { field: 'front', title: 'Front', about: 'Closest to the camera' },
-  { field: 'cutout', title: 'Character', about: 'Cut-out, transparent PNG' },
+  { field: 'cutout', title: 'Character', about: 'Closest to the camera, transparent PNG' },
+  { field: 'front', title: 'Props', about: 'Behind the character' },
   { field: 'image', title: 'Background', about: 'Bigger than the card' },
 ] as const;
 
@@ -191,7 +191,7 @@ export function ImmersiveFields({ data, onChange, number, total, post, onDive }:
             : filled > 1
               ? 'Each layer moves at its own speed.'
               : filled === 1
-                ? 'With one image the camera only zooms in. Add a character or front layer for depth.'
+                ? 'With one image the camera only zooms in. Add a character or props layer for depth.'
                 : 'Add an image for the camera to dive into.'}
         </small>
       </section>
