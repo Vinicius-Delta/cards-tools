@@ -50,8 +50,10 @@ export interface FaceContext {
 
 /** A card whose art takes the screen for a while after it lands. */
 export interface CardDive {
-  /** How long it lasts, from the moment the card lands; the card rests at least this long. */
+  /** How long it lasts, from the moment the card lands. */
   seconds: number;
+  /** How long the card is then held at rest before the video moves on. */
+  linger: number;
   /** How far the card has grown toward the whole screen `t` seconds in, 0 to 1. */
   push(t: number): number;
   /** Draws the card as it is `t` seconds in, filling `box` with corners of `radius`, on `fc.ctx`. */

@@ -631,7 +631,8 @@ export class DeckScene {
     spec.cards.forEach((c, i) => {
       c.duration = this.faces[i].duration;
       c.video = this.faces[i].video?.duration;
-      c.dive = this.faces[i].dive?.seconds;
+      const dive = this.faces[i].dive;
+      c.dive = dive ? dive.seconds + dive.linger : undefined;
     });
     this.timeline = buildTimeline(spec, computeLayout(this.width / this.height, this.spec.format ?? '9:16', hasCaptions(this.spec)));
     const { opening, closing } = this.timeline.rest;

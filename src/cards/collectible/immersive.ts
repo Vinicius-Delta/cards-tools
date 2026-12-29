@@ -28,6 +28,8 @@ const LIGHT = 0.18;
 
 /** The dive: its length, from the moment the card lands. */
 export const DIVE_SECONDS = 7.4;
+/** And how long the card, back at rest, is then held before the next one. */
+export const DIVE_LINGER = 2;
 
 export interface ImmersiveAttack {
   name: string;

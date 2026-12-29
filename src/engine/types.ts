@@ -177,7 +177,7 @@ export interface TimelineCard {
   caption: Caption;
   /** Seconds of the card's video, which takes the whole screen once the card has landed. */
   video?: number;
-  /** Seconds of the card's dive into its art, from when it lands: it rests at least this long. */
+  /** Seconds the card's dive and the hold after it take, from when it lands: it rests at least this long. */
   dive?: number;
   /** It rests in the middle of a wide frame: too narrow to be set to one side. */
   middle?: boolean;

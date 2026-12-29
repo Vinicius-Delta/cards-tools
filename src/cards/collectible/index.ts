@@ -16,7 +16,7 @@ import { FOIL_V, FOIL_V_SCREEN, foilMark, foilSweep } from './foil-v';
 import { cardFan, element, elementOf, energy, levelStar, seal, setMark, type IconKind, type SealKind } from './icons';
 import { NOTE_LIMIT } from '../../engine/notes';
 import { ENERGIES, ENERGY_IDS } from './energy';
-import { COSTS, DIVE_SECONDS, diveCamera, drawImmersive, paintImmersive, type ImmersiveArt, type ImmersiveData } from './immersive';
+import { COSTS, DIVE_LINGER, DIVE_SECONDS, diveCamera, drawImmersive, paintImmersive, type ImmersiveArt, type ImmersiveData } from './immersive';
 import { BACKDROP_BLUR, drawImpact, impactNotes, IMPACT_BODY, IMPACT_LEAN, IMPACT_LOOP, IMPACT_SECONDS, impactMotion, NAME_FONTS, RARITIES, rarityOf } from './impact';
 import { bevel, down, edge, fill, glare, inlay, INK, isLight, keylines, rounded, shape, stock, write } from './paint';
 
@@ -730,7 +730,7 @@ export const collectible: CardType<CollectibleData> = {
   body: (d) => (modelOf(d.model) === 'impact' ? IMPACT_BODY : undefined),
   fields: [
     // picked with pictures, above the form
-    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell, impact or immersive; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure; cost or power -1 leaves its badge off; costNote and powerNote are optional words (up to 16 characters) outside the card, with an arrow from that badge. immersive: the art fills the card in up to three layers, back to front: image the background, front the props, cutout the character, closest to the camera and fitted whole inside the frame (the last two transparent PNGs), and after it lands the camera dives into them for 7.4 seconds on the whole screen (no dive in 4:5); with one picture it only comes closer. It reads name, hp (-1 leaves it off), energy, quote, showAttack and attack, showStats with weakness, weaknessAmount and retreat, showRule with ruleTitle and ruleText, showStars and stars, showNumber (the number follows the deck), showCredit and artist. It has no sound.', showIf: () => false },
+    { key: 'model', label: 'Kind', kind: 'select', options: MODELS.map((m) => m.id), optionLabels: MODELS.map((m) => m.label), hint: 'Spell, impact or immersive; creature and duel cannot be picked for now, and cards already made as one keep their kind and their fields. spell reads cost, typeLine, rules and quote; its color also picks the element beside the cost: white light, blue flow, black eclipse, red ember, green sprout, and a cycle when it follows the theme. impact reads rarity, cost, power, rules (its effect, shown as the caption) and the name fields, with image as the backdrop and cutout as the figure; cost or power -1 leaves its badge off; costNote and powerNote are optional words (up to 16 characters) outside the card, with an arrow from that badge. immersive: the art fills the card in up to three layers, back to front: image the background, front the props, cutout the character, closest to the camera and fitted whole inside the frame (the last two transparent PNGs), and after it lands the camera dives into them for 7.4 seconds on the whole screen and the card is then held 2 more (no dive in 4:5); with one picture it only comes closer. It reads name, hp (-1 leaves it off), energy, quote, showAttack and attack, showStats with weakness, weaknessAmount and retreat, showRule with ruleTitle and ruleText, showStars and stars, showNumber (the number follows the deck), showCredit and artist. It has no sound.', showIf: () => false },
     // picked with pictures, under the kind
     { key: 'layout', label: 'Layout', kind: 'select', options: LAYOUTS.map((l) => l.id), optionLabels: LAYOUTS.map((l) => l.label), hint: 'Spell only. regular: the art in its frame. extended: the art runs to the black border. borderless: the art fills the card, with no border; an upright picture (5:7) suits it best. borderless-foil: borderless with a holographic foil over the whole card (rainbow lines, sparkles, glare) that moves in a 5 second loop; it arrives face down and turns over as the foil sweeps on; in the editor the card also leans with the pointer.', showIf: () => false },
     // picked with pictures, under the kind
@@ -877,6 +877,7 @@ export const collectible: CardType<CollectibleData> = {
     modelOf(d.model) === 'immersive'
       ? {
           seconds: DIVE_SECONDS,
+          linger: DIVE_LINGER,
           push: immersiveDive,
           paint: (fc, box, radius, prepared, t) => paintImmersive(fc.ctx, box, radius, d, prepared as ImmersiveArt, fc, diveCamera(t), t),
         }
