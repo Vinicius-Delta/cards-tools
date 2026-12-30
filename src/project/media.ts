@@ -33,6 +33,16 @@ export function clockText(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** A length as the export screen says it: in seconds up to 59, then in minutes, then in hours. */
+export function lengthText(seconds: number): string {
+  const s = Math.round(seconds);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  if (s <= 59) return `${seconds.toFixed(1)} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${two(s % 60)} s`;
+  const m = Math.round(s / 60);
+  return `${Math.floor(m / 60)} h ${two(m % 60)} min`;
+}
+
 /** The shortest a trimmed video can be, in seconds. */
 export const TRIM_MIN = 0.5;
 

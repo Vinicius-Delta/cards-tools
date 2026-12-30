@@ -4,20 +4,23 @@
  * few; PNG shows the pictures; HTML shows the page.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { rendererFor, resolveData } from '../cards';
 import { faceSize } from '../cards/kit';
+import { shapeOf } from '../cards/types';
 import * as THREE from 'three';
 import { DeckScene } from '../engine/deck';
 import { CLOSING_HOLD, loopLength, type Part } from '../engine/timeline';
 import { FORMAT_SIZE, type DeckSpec } from '../engine/types';
 import { mountPlayer, type Player } from '../player/player';
-import { isVideoName } from '../project/media';
+import { isVideoName, lengthText } from '../project/media';
 import { shownCards, toDeckSpec, type Project, type ProjectCard } from '../project/schema';
 import { GIF_LIMIT, GIF_MAX_CARDS, gifSize, sequenceSpec, type GifPlan } from './gif';
+import { useDrawing, useShots } from './drawings';
 import { examplesLeft, type Example } from './examples';
 import { FormatPicker } from './Inspector';
 import { cardSummary, type Edit } from './Panels';
 import { Preview, type PngKind } from './preview';
-import { pngNames, postCount } from './names';
+import { postCount } from './names';
 import { cardFace, faceThumb } from './thumbs';
 import { Sizer } from './Sizer';
 
@@ -43,7 +46,17 @@ export const FIRST_CHOICE: ExportChoice = { as: 'mp4', gifMode: 'one', one: null
 
 type UrlOf = (asset: string) => string | undefined;
 
-const seconds = (s: number): string => `${s.toFixed(1)} s`;
+const seconds = lengthText;
+
+/** The sizes of the "Card only" pictures: most kinds of card take the format's, some have their own. */
+function cardSizes(project: Project): string {
+  const face = faceSize(project.format);
+  const sizes = toDeckSpec(project, () => undefined).cards.map((c) => {
+    const size = shapeOf(rendererFor(c), resolveData(c)) ?? face;
+    return `${size.w} × ${size.h}`;
+  });
+  return [...new Set(sizes.length ? sizes : [`${face.w} × ${face.h}`])].join(' and ');
+}
 
 /** Positions (in the video) of the cards a GIF takes. */
 export function gifPicks(project: Project, choice: ExportChoice, selected: string | null, parts: Part[] | null): number[] {
@@ -97,8 +110,7 @@ export function ExportPanel({
   // 4:5 is a post: its pictures are one per card, the card filling each
   const post = project.format === '4:5';
   const files = post ? postCount(project) : choice.pngKind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
-  const face = faceSize(project.format);
-  const png = choice.pngKind === 'card' ? `${face.w} × ${face.h}` : `${width} × ${height}`;
+  const png = choice.pngKind === 'card' && !post ? cardSizes(project) : `${width} × ${height}`;
   const options: { as: ExportAs; name: string; note: string }[] = [
     { as: 'mp4', name: 'Video (MP4)', note: `${width} × ${height} · 30 fps${count ? ` · ${seconds(duration)}` : ''}` },
     { as: 'gif', name: 'GIF', note: `Loops · up to ${GIF_LIMIT} s` },
@@ -202,106 +214,6 @@ export function ExportPanel({
   );
 }
 
-// ---- pictures of the video, for the strips and the PNG grid ---------------------------------------
-interface Shot {
-  name: string;
-  url: string;
-  /** The part it shows: a card's id, '@opening' or '@closing' (frames only). */
-  key?: string;
-}
-
-const NONE: Shot[] = [];
-
-/** The pictures drawn so far, and how far the drawing is. */
-interface Drawing {
-  shots: Shot[];
-  /** How many there will be; 0 until that is known. */
-  total: number;
-  done: boolean;
-  /** Why they could not be drawn. */
-  error?: string;
-}
-
-const NOTHING: Drawing = { shots: NONE, total: 0, done: false };
-
-/** The video's pictures at rest (or the cards alone), drawn off screen a moment after edits stop. */
-export function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Shot[] {
-  return useDrawing(project, urlOf, kind, longSide).shots;
-}
-
-/**
- * As `useShots`, saying how far it is. The first pictures of a format and kind come one by one, as a
- * long deck takes a while; after an edit the old ones stay until the new ones are all there.
- */
-function useDrawing(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Drawing {
-  const [made, setMade] = useState<Drawing & { of: string }>({ ...NOTHING, of: '' });
-  const of = `${project.format} ${kind}`;
-  const latest = useRef(made);
-  latest.current = made;
-  const drawer = useRef<Preview | null>(null);
-  useEffect(() => {
-    const p = new Preview(document.createElement('canvas'), null);
-    drawer.current = p;
-    return () => {
-      drawer.current = null;
-      p.dispose();
-      p.renderer.forceContextLoss();
-    };
-  }, []);
-  useEffect(() => {
-    let live = true;
-    const show = (d: Drawing): void => setMade({ ...d, of });
-    const handle = window.setTimeout(() => {
-      const p = drawer.current;
-      if (!p || !shownCards(project).length) return show({ shots: NONE, total: 0, done: true });
-      const oneByOne = !(latest.current.of === of && latest.current.done);
-      const out: Shot[] = [];
-      let total = 0;
-      // the pictures come in the video's order
-      const keys = [project.intro.hidden ? null : '@opening', ...shownCards(project).map((c) => c.id), project.outro.hidden ? null : '@closing'].filter((k): k is string => k !== null);
-      void (async () => {
-        if (oneByOne) show({ shots: NONE, total: 0, done: false });
-        const full = FORMAT_SIZE[project.format];
-        const k = longSide / Math.max(full.width, full.height);
-        p.setFormat(project.format);
-        await p.setDeck(toDeckSpec(project, urlOf));
-        if (!live) return;
-        await p.exportPngs(
-          kind,
-          { width: Math.round(full.width * k), height: Math.round(full.height * k) },
-          async (name, bytes) => {
-            // an edit or another choice since: the rest is not wanted
-            if (!live) throw new Error('stale');
-            out.push({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' })), key: kind === 'frame' ? keys[out.length] : undefined });
-            if (oneByOne) show({ shots: out.slice(), total, done: false });
-          },
-          pngNames(project),
-          (_, count) => (total = count),
-        );
-        if (live) show({ shots: out, total: out.length, done: true });
-      })().catch((err: unknown) => {
-        if (!live) return;
-        console.error('The pictures could not be drawn', err);
-        show({ shots: out, total, done: true, error: err instanceof Error ? err.message : String(err) });
-      });
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(handle);
-    };
-  }, [project, urlOf, kind, longSide]);
-  // a picture is let go of once it is no longer among those shown
-  const held = useRef<Shot[]>(NONE);
-  useEffect(() => {
-    const now = new Set(made.shots.map((s) => s.url));
-    held.current.forEach((s) => now.has(s.url) || URL.revokeObjectURL(s.url));
-    held.current = made.shots;
-  }, [made]);
-  useEffect(() => () => held.current.forEach((s) => URL.revokeObjectURL(s.url)), []);
-  // pictures of the other format or kind are not shown as this one while the new ones are drawn
-  return made.of === of ? made : NOTHING;
-}
-
 // ---- MP4: how long each part is -------------------------------------------------------------------
 /** A length box: what is typed is taken on leaving it or on Enter. */
 function LengthInput({ label, value, disabled, onSet }: { label: string; value: number; disabled?: boolean; onSet: (v: number) => void }): React.JSX.Element {
@@ -400,7 +312,7 @@ export function DurationStrip({
   /** The person moved the video here. */
   onSeek: () => void;
 }): React.JSX.Element | null {
-  const shots = useShots(project, urlOf, 'frame', 360);
+  const shots = useShots(project, urlOf, 'frame', 640);
   const playingAt = useSyncExternalStore(preview.subscribe, () => {
     const p = preview.parts;
     if (!p) return '';

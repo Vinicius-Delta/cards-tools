@@ -476,6 +476,8 @@ export class Preview {
     write: (name: string, png: Uint8Array) => Promise<void>,
     names: PngNames,
     onProgress?: (done: number, total: number) => void,
+    /** How a canvas becomes a PNG; it must take its copy at once. */
+    encode: (canvas: HTMLCanvasElement) => Promise<Uint8Array> = pngOf,
   ): Promise<number> {
     const deck = this.deck;
     if (!deck) throw new Error('Nothing to export');
@@ -487,9 +489,12 @@ export class Preview {
       this.letGo();
       deck.live = false;
       deck.named = kind === 'card';
-      this.renderer.setPixelRatio(1);
-      this.renderer.setSize(width, height, false);
-      deck.setSize(width, height);
+      // a card by itself is drawn on its own canvas: the scene's size does not come into it
+      if (kind !== 'card') {
+        this.renderer.setPixelRatio(1);
+        this.renderer.setSize(width, height, false);
+        deck.setSize(width, height);
+      }
       const { opening, cards, closing } = deck.rest;
       const scene = (t: number) => (): HTMLCanvasElement => {
         this.renderAt(t);
@@ -536,9 +541,9 @@ export class Preview {
       let done = 0;
       onProgress?.(0, files.length);
       for (const [name, draw] of files) {
-        // toBlob takes its copy at once, so the canvas is free for the next picture
+        // the encoder takes its copy at once, so the canvas is free for the next picture
         if (opening !== null && name === `${names.opening}.png`) await deck.seekOpening(opening);
-        const png = pngOf(draw());
+        const png = encode(draw());
         png.catch(() => {}); // thrown where it is written
         written = written.then(async () => {
           await write(name, await png);

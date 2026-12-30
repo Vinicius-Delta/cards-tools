@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { shownCards, type Project } from '../project/schema';
 import { CLOSING_MENU, menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
-import { useShots } from './ExportScreen';
+import { useShots } from './drawings';
 import { useFlip, useReorderDrag } from './motion';
 import { cardSummary, moveCards, type Edit, type Selection } from './Panels';
 import type { Preview } from './preview';
