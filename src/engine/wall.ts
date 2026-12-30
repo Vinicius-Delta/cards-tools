@@ -18,9 +18,9 @@ export interface WallShape {
 }
 
 export function wallShape(aspect: number): WallShape {
-  if (aspect < 0.7) return { cols: 4, speed: 0.13, top: 0.24, bottom: 0.73 };
-  if (aspect < 1.2) return { cols: 5, speed: 0.15, top: 0.25, bottom: 0.7 };
-  return { cols: 7, speed: 0.185, top: 0.27, bottom: 0.68 };
+  if (aspect < 0.7) return { cols: 4, speed: 0.078, top: 0.24, bottom: 0.73 };
+  if (aspect < 1.2) return { cols: 5, speed: 0.09, top: 0.25, bottom: 0.7 };
+  return { cols: 7, speed: 0.111, top: 0.27, bottom: 0.68 };
 }
 
 /** A card as it is drawn on the wall. */

@@ -23,6 +23,8 @@ const GRID_STAGGER = 0.06;
 /** The wall of cards coming in, and leaving again on the way back to the start. */
 const WALL_IN = 0.7;
 const WALL_OUT = 0.45;
+/** With the usual hold after it, a wall's closing lasts 9 s, however many cards it has. */
+const WALL_LEAD = 9 - CLOSING_HOLD;
 const MIN_HOLD = 1.2;
 /** How long a card rests after landing when nothing else is asked, in seconds. */
 export const CARD_REST = 6;
@@ -451,7 +453,7 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   }
   /** When the closing has everything in place. */
   const gridDone =
-    tp + (ending === 'contact' ? 2 * TURN : ending === 'recap' ? POINT_AT + points.length * POINT_STEP + POINT_IN : GRID_STAGGER * (N - 1) + GRID_MOVE);
+    tp + (walled ? WALL_LEAD : ending === 'contact' ? 2 * TURN : ending === 'recap' ? POINT_AT + points.length * POINT_STEP + POINT_IN : GRID_STAGGER * (N - 1) + GRID_MOVE);
   const played = closing ? gridDone + spec.outro.hold : tp;
 
   // ---- back to the start ---------------------------------------------------------------------
