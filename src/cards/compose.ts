@@ -27,8 +27,9 @@ const LANDED = 10;
 const LARGE_MIN = 240;
 /** What a long headline keeps clear above the block under it. */
 const ABOVE_GAP = 48;
-/** The large blocks that are a picture: they stand that far under a headline at least. */
+/** The large blocks that are a picture, and how far under a headline they stand at least. */
 const PICTURES: BlockKind[] = ['image', 'compare', 'device'];
+const PICTURE_GAP = 72;
 
 let scratch: CanvasRenderingContext2D | null = null;
 /** A context that only measures: same fonts and text metrics, nothing shown. */
@@ -260,7 +261,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     if (large && kind === largeKind) {
       const preferred = large.top(d, landscape, under);
       // a picture keeps the same air under a headline of any number of lines
-      const air = PICTURES.includes(kind) && flow.after === 'title' ? (flow.baseline ?? 0) + ABOVE_GAP : 0;
+      const air = PICTURES.includes(kind) && flow.after === 'title' ? (flow.baseline ?? 0) + PICTURE_GAP : 0;
       if (!rest.length) {
         const top = Math.max(preferred, flow.after === null ? 0 : clearOf(flow), air);
         const bleed = kind === 'device';
