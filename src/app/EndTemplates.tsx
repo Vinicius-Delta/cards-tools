@@ -17,6 +17,10 @@ type UrlOf = (a: string) => string | undefined;
 
 /** Pixels across the short side of a picture: twice the size it shows at, for dense screens. */
 const SHORT = 240;
+/** The size of the faces in a picture, against their own: no card shows bigger than that in one. */
+const TEXELS = 0.25;
+/** The pictures last drawn of each end, shown again without drawing while nothing in them changed. */
+const kept: Partial<Record<End, { key: string; urlOf: UrlOf; pics: string[] }>> = {};
 
 let painter: THREE.WebGLRenderer | null = null;
 /** One renderer for every picture, so they are drawn one after the other. */
@@ -37,7 +41,7 @@ async function draw(spec: DeckSpec, end: End): Promise<string> {
   const k = SHORT / Math.min(full.width, full.height);
   const [w, h] = [Math.round(full.width * k), Math.round(full.height * k)];
   painter.setSize(w, h, false);
-  const deck = new DeckScene(spec, painter.capabilities.getMaxAnisotropy(), undefined, { still: true, offscreen: true });
+  const deck = new DeckScene(spec, painter.capabilities.getMaxAnisotropy(), undefined, { still: true, offscreen: true, texels: TEXELS });
   try {
     await deck.prepare();
     deck.setSize(w, h);
@@ -149,6 +153,11 @@ function usePictures(project: Project, end: End): string[] {
   const seen = end === 'outro' ? [cards, recapPoints(project)] : mosaicPick(toDeckSpec(project, urlOf).cards).map((i) => cards[i]);
   const key = JSON.stringify([project.format, project[end], project.header, project.theme, project.wallpaper, project.fonts, seen]);
   useEffect(() => {
+    const same = kept[end];
+    if (same && same.key === key && same.urlOf === urlOf) {
+      setPics(same.pics);
+      return;
+    }
     let live = true;
     const handle = window.setTimeout(() => {
       queue = queue.then(async () => {
@@ -164,7 +173,10 @@ function usePictures(project: Project, end: End): string[] {
           out[i] = await draw(specs[i](), end).catch(() => '');
           if (i === current && live) setPics((old) => Object.assign([...old], { [i]: out[i] }));
         }
-        if (live) setPics(out);
+        if (!live) return;
+        // one that failed is drawn again next time
+        if (out.every(Boolean)) kept[end] = { key, urlOf, pics: out };
+        setPics(out);
       });
     }, 150);
     return () => {

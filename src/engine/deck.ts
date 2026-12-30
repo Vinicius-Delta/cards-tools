@@ -83,6 +83,8 @@ interface Face {
   shape: ReturnType<typeof shapeOf>;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+  /** The face at the size a small picture uploads it at, if that is not its own. */
+  small: CanvasRenderingContext2D | null;
   tex: THREE.CanvasTexture;
   prepared: unknown;
   duration: number;
@@ -213,7 +215,7 @@ export class DeckScene {
     given: DeckSpec,
     maxAniso: number,
     previous?: DeckScene,
-    { still = false, offscreen = false }: { still?: boolean; offscreen?: boolean } = {},
+    { still = false, offscreen = false, texels = 1 }: { still?: boolean; offscreen?: boolean; texels?: number } = {},
   ) {
     const spec = (this.spec = { ...given, intro: shownOpening(given), outro: shownClosing(given) });
     this.still = still;
@@ -241,7 +243,15 @@ export class DeckScene {
       const data = resolveData(c);
       const shape = shapeOf(type, data);
       const { canvas, ctx } = makeFaceCanvas(spec.format, shape);
-      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null, zooms: [] };
+      const tex = toTexture(canvas, true, maxAniso);
+      // a deck drawn small uploads a copy of each face at that size, not the face itself
+      let small: CanvasRenderingContext2D | null = null;
+      if (texels < 1) {
+        small = makeFaceCanvas(spec.format, { w: Math.round(canvas.width * texels), h: Math.round(canvas.height * texels) }).ctx;
+        small.imageSmoothingQuality = 'high';
+        tex.image = small.canvas;
+      }
+      return { made, type, data, shape, canvas, ctx, small, tex, prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null, zooms: [] };
     });
 
     const backMade = JSON.stringify([spec.back, spec.format]);
@@ -743,6 +753,11 @@ export class DeckScene {
       const pixels = !first && (arriving || f.pixels) ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
       if (!pixels || !f.pixels || !samePixels(pixels, f.pixels)) {
         f.version++;
+        if (f.small) {
+          const { width, height } = f.small.canvas;
+          f.small.clearRect(0, 0, width, height);
+          f.small.drawImage(f.canvas, 0, 0, width, height);
+        }
         f.tex.needsUpdate = true;
       }
       f.pixels = arriving ? pixels : null;
