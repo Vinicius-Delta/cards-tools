@@ -8,6 +8,7 @@ import { DeckScene } from '../engine/deck';
 import { MOSAIC, mosaicPick } from '../engine/opening';
 import { CLOSING_TEMPLATES, FORMAT_SIZE, OPENING_TEMPLATES, type CardSpec, type ClosingTemplate, type DeckSpec, type FaceTheme, type OpeningTemplate, type RecapPoint } from '../engine/types';
 import { recapPoints, shownCards, toDeckSpec, type Project } from '../project/schema';
+import { whenBooted } from './boot';
 import { FieldContext } from './Fields';
 import { Popover, usePopover } from './Popover';
 
@@ -151,6 +152,7 @@ function usePictures(project: Project, end: End): string[] {
     let live = true;
     const handle = window.setTimeout(() => {
       queue = queue.then(async () => {
+        await whenBooted;
         const specs = end === 'intro' ? OPENING_TEMPLATES.map((t) => () => openingOnly(project, urlOf, t.id)) : CLOSING_TEMPLATES.map((t) => () => closingOnly(project, urlOf, t.id));
         // the look in use first, since the button shows it; the others as the window has time
         const list = end === 'intro' ? OPENING_TEMPLATES : CLOSING_TEMPLATES;

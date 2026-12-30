@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('api', {
   args: () => ipcRenderer.invoke('app:args'),
+  loading: (text: string, done: number) => ipcRenderer.invoke('app:loading', text, done),
+  ready: () => ipcRenderer.invoke('app:ready'),
+  about: () => ipcRenderer.invoke('app:about'),
   exportStart: (opts: unknown) => ipcRenderer.invoke('export:start', opts),
   exportFrame: (rgba: Uint8Array) => ipcRenderer.invoke('export:frame', rgba),
   exportRepeat: () => ipcRenderer.invoke('export:repeat'),

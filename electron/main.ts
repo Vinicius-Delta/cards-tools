@@ -14,6 +14,7 @@ import { AgentWatch } from './agent-watch';
 import { recordPage } from './capture';
 import { setGifLength } from './gif-timing';
 import { SlideReader } from './slides';
+import { showAbout, splashDone, splashStep, startSplash } from './splash';
 import { fontFaces, pageHtml } from './page';
 import { CARD_FAMILIES } from '../src/cards/collectible/fonts';
 import type { PageData } from '../src/player/data';
@@ -78,6 +79,9 @@ let saving = 0;
 let quitWanted = false;
 
 function createWindow(): void {
+  const unseen = !!(exportArg || stillsArg || previewArg || pngsArg || gifArg || htmlArg);
+  // a window someone waits for: the splash stands in for it until it has something to show
+  const splashed = !unseen && !shotArg;
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -86,7 +90,7 @@ function createWindow(): void {
     useContentSize: true,
     title: 'cards',
     autoHideMenuBar: true,
-    show: !exportArg && !stillsArg && !previewArg && !pngsArg && !gifArg && !htmlArg,
+    show: !unseen && !splashed,
     backgroundColor: '#1a1a1a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -122,6 +126,7 @@ function createWindow(): void {
       }, delay);
     });
   }
+  if (splashed) startSplash(win);
   void win.loadFile(path.join(root, 'dist', 'index.html'));
   // an export run without a window has nothing to show a turn in, and opens no project to edit
   if (!exportArg && !stillsArg && !previewArg && !pngsArg && !gifArg && !htmlArg && !shotArg) {
@@ -141,6 +146,13 @@ function createWindow(): void {
     });
   }
 }
+
+ipcMain.handle('app:loading', (_e, text: string, done: number) => splashStep(String(text), Number(done)));
+ipcMain.handle('app:ready', () => splashDone());
+ipcMain.handle('app:about', (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (win) showAbout(win);
+});
 
 ipcMain.handle('app:args', () => ({
   export: exportArg,

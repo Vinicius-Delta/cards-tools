@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { booted } from './boot';
 import { DeckGrid } from './DeckGrid';
 import { FromImages } from './FromImages';
 import { FromDocument, IMPORT_NAME, kindOf, type DocumentKind } from './FromDocument';
@@ -178,10 +179,31 @@ export function App(): React.JSX.Element {
   // Rebuild the 3D deck as the project changes, typing included: at once after a quiet moment, and
   // no more often than every REBUILD_MS while changes keep coming.
   const rebuilt = useRef(0);
+  // what the splash waits for: the last project read, then its cards drawn once
+  const boot = useRef<{ replaced: Project | null } | null>(null);
+  const drawn = useRef<Project | null>(null);
+  const ready = (): void => {
+    if (!hasApi) return;
+    // in the next frame the preview has drawn them: its loop asked for that frame first
+    let told = false;
+    const tell = (): void => {
+      if (told) return;
+      told = true;
+      // what waits for the boot starts once the window has had time to come up
+      void window.api.ready().finally(() => window.setTimeout(booted, 500));
+    };
+    requestAnimationFrame(tell);
+    window.setTimeout(tell, 1000);
+  };
+  const arrived = (of: Project): void => {
+    drawn.current = of;
+    if (boot.current && of !== boot.current.replaced) ready();
+  };
   useEffect(() => {
     if (!preview) return;
     if (shownCards(project).length === 0) {
       preview.clear();
+      arrived(project);
       return;
     }
     const handle = window.setTimeout(() => {
@@ -191,8 +213,12 @@ export function App(): React.JSX.Element {
         .then(() => {
           showFocusedCard(preview);
           setStatus((s) => (s?.kind === 'error' ? null : s));
+          arrived(project);
         })
-        .catch((err: unknown) => say(`Preview: ${why(err)}`, 'error'));
+        .catch((err: unknown) => {
+          arrived(project);
+          say(`Preview: ${why(err)}`, 'error');
+        });
     }, Math.max(0, rebuilt.current + REBUILD_MS - performance.now()));
     return () => window.clearTimeout(handle);
   }, [preview, project, assets, say, showFocusedCard, previewLoop]);
@@ -571,19 +597,22 @@ export function App(): React.JSX.Element {
   const [templates, setTemplates] = useState(false);
   const [grid, setGrid] = useState(false);
 
-  const openProject = async (at: string | null = null): Promise<void> => {
-    if (!hasApi || (at === null && !(await leave()))) return;
+  /** Whether a project was opened. */
+  const openProject = async (at: string | null = null): Promise<boolean> => {
+    if (!hasApi || (at === null && !(await leave()))) return false;
     try {
       const r = await window.api.openProject(at);
-      if (!r) return;
+      if (!r) return false;
       const p = parseProject(JSON.parse(r.json));
       assets.clear();
       for (const [name, bytes] of Object.entries(r.assets)) assets.load(name, bytes);
       assets.loadVideos(r.media);
       loadProject(p, r.dir);
       say(`Opened ${r.dir}`);
+      return true;
     } catch (err) {
       say(`Could not open project: ${why(err)}`, 'error');
+      return false;
     }
   };
 
@@ -813,9 +842,15 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (!hasApi) return;
     void (async () => {
+      const before = projectRef.current;
+      void window.api.loading('Opening your project…', 0.65);
       const args = await window.api.args();
       const d = args.project ?? (await window.api.lastProject());
-      if (d) await openProject(d);
+      const opened = d ? await openProject(d) : false;
+      void window.api.loading('Drawing cards…', 0.82);
+      // with another project in, the splash waits for its cards and not for the ones it replaced
+      boot.current = { replaced: opened ? before : null };
+      if (drawn.current && drawn.current !== boot.current.replaced) ready();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -964,7 +999,9 @@ export function App(): React.JSX.Element {
         <header className="topbar" inert={!!exporting}>
           <div className="lead">
             <div className="title" inert={locked}>
-              <b>cards</b>
+              <button type="button" className="aboutbtn" title="About cards" disabled={!hasApi} onClick={() => void window.api.about()}>
+                <b>cards</b>
+              </button>
               <span className="sep" aria-hidden="true">
                 ·
               </span>

@@ -95,6 +95,12 @@ export interface ExportResult {
 
 export interface CardsApi {
   args(): Promise<LaunchArgs>;
+  /** How far the app is in loading, for the splash. */
+  loading(text: string, done: number): Promise<void>;
+  /** The editor has its cards drawn: the splash goes and the window shows. */
+  ready(): Promise<void>;
+  /** The splash again, as an about box. */
+  about(): Promise<void>;
   exportStart(opts: ExportOptions & { videos: ExportVideo[]; seconds: number; sound?: ExportSound }): Promise<void>;
   exportFrame(rgba: Uint8Array): Promise<void>;
   /** Writes the previous frame once more. */
