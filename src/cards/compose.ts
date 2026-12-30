@@ -255,13 +255,15 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     const rest = inColumn.slice(i + 1).filter((k) => !isLarge(k));
     if (large && kind === largeKind) {
       const preferred = large.top(d, landscape, under);
+      // two pictures keep the same air under a headline of any number of lines
+      const air = kind === 'image' && d.image2 && flow.after === 'title' ? (flow.baseline ?? 0) + ABOVE_GAP : 0;
       if (!rest.length) {
-        const top = Math.max(preferred, flow.after === null ? 0 : clearOf(flow));
+        const top = Math.max(preferred, flow.after === null ? 0 : clearOf(flow), air);
         const bleed = kind === 'device';
         const h = Math.max(LARGE_MIN, (bleed ? fc.h : fc.h - 150) - top);
         box = { x: PAD, y: top, w: fc.w - PAD * 2, h, bleed };
       } else {
-        const top = flow.after === null ? 170 : clearOf(flow);
+        const top = flow.after === null ? 170 : Math.max(clearOf(flow), air);
         const h = Math.max(LARGE_MIN, column.bottom - heightOf(rest, kind) - top - 40);
         box = { x: PAD, y: top, w: fc.w - PAD * 2, h, bleed: false };
       }
