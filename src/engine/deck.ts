@@ -102,6 +102,8 @@ interface Face {
   drift: number;
   /** Set on a card with a before and after: where its frame is, and where the viewer holds the divider. */
   compare: { area: { x: number; y: number; w: number; h: number } | null; split: number | null } | null;
+  /** The pictures on the face as it was last drawn that can be looked at up close. */
+  zooms: { x: number; y: number; w: number; h: number; src: string }[];
 }
 
 /** A video's turn on the screen, for whoever writes the file. */
@@ -239,7 +241,7 @@ export class DeckScene {
       const data = resolveData(c);
       const shape = shapeOf(type, data);
       const { canvas, ctx } = makeFaceCanvas(spec.format, shape);
-      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null };
+      return { made, type, data, shape, canvas, ctx, tex: toTexture(canvas, true, maxAniso), prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null, zooms: [] };
     });
 
     const backMade = JSON.stringify([spec.back, spec.format]);
@@ -727,7 +729,11 @@ export class DeckScene {
       ctx.reset();
       const c = f.compare;
       const compare = c ? { split: c.split ?? undefined, onPicture: (area: { x: number; y: number; w: number; h: number }) => (c.area = area) } : null;
-      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean, dive }, solo ? { ...f.data, compareShow: solo } : f.data, f.prepared, at);
+      f.zooms = [];
+      const onZoom = (b: { x: number; y: number; w: number; h: number }, src: unknown): void => {
+        if (typeof src === 'string' && src && !isVideoName(src)) f.zooms.push({ x: b.x, y: b.y, w: b.w, h: b.h, src });
+      };
+      f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean, dive, onZoom }, solo ? { ...f.data, compareShow: solo } : f.data, f.prepared, at);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
@@ -1070,7 +1076,11 @@ export class DeckScene {
     const sp = this.faces[i].type.sticker;
     const motion = this.faces[i].type.motion?.(this.faces[i].data, lt);
     const notes = this.notes.get(i)?.map((n) => Math.min(NOTE_DRAWN, Math.max(0, lt - n.at))) ?? '';
-    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''} ${motion ? JSON.stringify(motion) : ''} ${notes}`;
+    // on screen, the pointer's lean and an effect that keeps moving make a new picture too
+    const held = this.live ? this.tilt.of(i) : null;
+    const lean = held ? [held.x, held.y, held.rx, held.ry, held.rz, held.scale].map((n) => n.toFixed(4)) : '';
+    const moving = this.live && this.fx.has(this.faces[i]) ? Math.floor(lt * 60) : '';
+    return `${i} ${this.faces[i].version} ${sp ? clamp01((lt - sp.start) / sp.duration) : ''} ${motion ? JSON.stringify(motion) : ''} ${notes} ${lean} ${moving}`;
   }
 
   /**
@@ -1094,6 +1104,17 @@ export class DeckScene {
     card.group.position.set(0, m?.dy ?? 0, 0);
     card.group.rotation.set(m?.rx ?? 0, m ? m.ry + Math.PI * m.turn : 0, 0);
     card.group.scale.setScalar(m?.s ?? 1);
+    if (this.live) {
+      // presented: the card leans with the pointer and carries its effect, as on the editor's screen
+      const lean = this.tilt.of(i);
+      if (lean) {
+        card.group.rotation.x += lean.rx;
+        card.group.rotation.y += lean.ry;
+        card.group.rotation.z += lean.rz;
+        card.group.scale.multiplyScalar(lean.scale);
+      }
+      this.lay(i, lt);
+    }
     this.burstAt(i, lt, m?.s ?? 1);
     const frame = this.cardFrame(i);
     this.camera.aspect = frame.w / frame.h;
@@ -1222,6 +1243,29 @@ export class DeckScene {
     const frame = this.cardFrame(i);
     const found = this.across(i, ((x * frame.w - frame.room) / shape.w) * size.w, ((y * frame.h - frame.room - frame.head) / shape.h) * size.h);
     return found && (held || found.inside) ? found.split : null;
+  }
+
+  /** A point of the picture `renderCard` draws, on card i's face: 0 to 1 across and down it. */
+  private onCardAt(i: number, x: number, y: number): { x: number; y: number } {
+    const shape = this.worldOf(i);
+    const frame = this.cardFrame(i);
+    return { x: (x * frame.w - frame.room) / shape.w, y: (y * frame.h - frame.room - frame.head) / shape.h };
+  }
+
+  /** The pointer over that picture, or gone: every card leans to it when presented. */
+  pointCard(i: number, at: { x: number; y: number } | null): void {
+    const p = at && this.onCardAt(i, at.x, at.y);
+    const edge = this.tilt.of(i) ? 0.05 : 0;
+    const over = p && p.x >= -edge && p.x <= 1 + edge && p.y >= -edge && p.y <= 1 + edge;
+    this.tilt.point(over ? { card: i, x: clamp01(p.x), y: clamp01(p.y), feel: this.feels.get(this.faces[i]) } : null);
+  }
+
+  /** The picture under a point of what `renderCard` draws, if one there can be looked at up close. */
+  zoomAt(i: number, x: number, y: number): string | null {
+    const p = this.onCardAt(i, x, y);
+    const size = this.faceSizeOf(i);
+    const [fx, fy] = [p.x * size.w, p.y * size.h];
+    return this.faces[i].zooms.find((z) => fx >= z.x && fx <= z.x + z.w && fy >= z.y && fy <= z.y + z.h)?.src ?? null;
   }
 
   /** Puts card i's divider where the viewer holds it. */

@@ -11,6 +11,13 @@ export interface ExportOptions {
   gif?: { alpha: boolean };
 }
 
+/** The deck to present: pictures named `asset:…` with their bytes, and the page to open on. */
+export interface PresentShow {
+  spec: import('../engine/types').DeckSpec;
+  images: Record<string, Uint8Array>;
+  start: number;
+}
+
 /** A web page of the deck: the deck with assets named `asset:…`, and what those names hold. */
 export interface PageRequest {
   title: string;
@@ -101,6 +108,13 @@ export interface CardsApi {
   ready(): Promise<void>;
   /** The splash again, as an about box. */
   about(): Promise<void>;
+  /** Opens the presentation on a whole screen. */
+  present(show: PresentShow): Promise<void>;
+  /** In the presentation's own window: what to show, and how many screens there are. */
+  presentData(): Promise<(PresentShow & { screens: number }) | null>;
+  presentExit(): Promise<void>;
+  /** Moves the presentation to the other screen. */
+  presentSwap(): Promise<void>;
   exportStart(opts: ExportOptions & { videos: ExportVideo[]; seconds: number; sound?: ExportSound }): Promise<void>;
   exportFrame(rgba: Uint8Array): Promise<void>;
   /** Writes the previous frame once more. */

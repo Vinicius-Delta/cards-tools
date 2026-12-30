@@ -13,7 +13,7 @@ import { DEMO_PROJECT } from '../demo/demo-deck';
 import type { Example } from './examples';
 import { cardName, deckFile, deckName, pngNames } from './names';
 import { AssetStore } from '../project/assets';
-import { clockText, isVideoName } from '../project/media';
+import { clockText, isVideoName, mediaUrl } from '../project/media';
 import { retype, type Retype } from '../project/retype';
 import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
@@ -749,6 +749,26 @@ export function App(): React.JSX.Element {
     }
   };
 
+  /** The deck on a whole screen, from the start or from the card selected. */
+  const present = (from: 'start' | 'selected'): void => {
+    const p = projectRef.current;
+    const cards = shownCards(p);
+    if (!hasApi || cards.length === 0) return;
+    // pictures go along as their bytes; videos are played from where they are
+    const spec = toDeckSpec(p, (a) => (!assets.has(a) ? undefined : isVideoName(a) ? mediaUrl(a) : ASSET_REF + a));
+    const lead = p.intro.hidden ? 0 : 1;
+    let start = 0;
+    if (from === 'selected' && selection.kind === 'outro') start = lead + cards.length;
+    else if (from === 'selected' && selection.kind === 'card') {
+      // a hidden card is not in it: the next one that is stands for it
+      const at = p.cards.findIndex((c) => c.id === selection.id);
+      const next = cards.findIndex((c) => p.cards.findIndex((x) => x.id === c.id) >= at);
+      start = lead + (next < 0 ? cards.length - 1 : next);
+    }
+    preview?.pause();
+    void window.api.present({ spec, images: assets.all(usedAssets(p)), start }).catch((err: unknown) => say(`Present: ${why(err)}`, 'error'));
+  };
+
   const exportPage = async (): Promise<void> => {
     if (!hasApi) return;
     const out = await window.api.pickExportPath(deckFile(project, 'html'));
@@ -928,6 +948,11 @@ export function App(): React.JSX.Element {
       e.preventDefault();
       return;
     }
+    if (e.key === 'F5' && !mod && !e.altKey) {
+      e.preventDefault();
+      present(e.shiftKey ? 'selected' : 'start');
+      return;
+    }
     const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
     // nothing open over the deck, which has its own keys
     const onTop = !onExportScreen && !document.querySelector('.modal, .pop, .gallery, .cardmenu, .agentspanel');
@@ -1041,6 +1066,10 @@ export function App(): React.JSX.Element {
               {status?.text ?? (dir ? dir : 'Unsaved project')}
             </div>
             <AgentsButton editing={locked} />
+            <button className="presentbtn" onClick={() => present('selected')} disabled={!hasApi || shownCards(project).length === 0} title="Present (F5 from the start, Shift+F5 from this card)">
+              <PlayIcon />
+              Present
+            </button>
             <button className="primary" onClick={() => setTab('export')} title="Export options" disabled={locked}>
               Export
             </button>

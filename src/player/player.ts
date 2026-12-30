@@ -16,7 +16,7 @@ import './player.css';
 /** How long the arrows stay after the mouse stops. */
 export const ARROWS_IDLE_MS = 2000;
 
-type Page = { kind: 'opening' } | { kind: 'card'; index: number } | { kind: 'closing' };
+export type Page = { kind: 'opening' } | { kind: 'card'; index: number } | { kind: 'closing' };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
@@ -49,10 +49,23 @@ async function wallOf(spec: DeckSpec): Promise<{ url: string; light: boolean } |
 export interface Player {
   go(page: number): void;
   destroy(): void;
+  /** The page shown, from 0. */
+  readonly at: number;
+  readonly pages: readonly Page[];
+  readonly root: HTMLElement;
+  readonly holder: HTMLElement;
+  readonly video: HTMLVideoElement;
+  readonly deck: DeckScene;
+  /** Card i drawn as a still picture, on a canvas of its own. */
+  still(i: number, width: number): HTMLCanvasElement;
 }
 
-/** Builds the page inside `root`. `keys` listens to the whole window, for a page of its own. */
-export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = true, start = 0 } = {}): Promise<Player> {
+/**
+ * Builds the page inside `root`. `keys` listens to the whole window, for a page of its own. `live`,
+ * for presenting, lets cards lean with the pointer and carry their effects. `onPage` hears of every
+ * page as it comes up.
+ */
+export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = true, start = 0, live = false, onPage = (_at: number): void => undefined } = {}): Promise<Player> {
   const format = spec.format ?? '9:16';
   const page = document.createElement('div');
   page.className = 'cards-player';
@@ -95,6 +108,7 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
   renderer.shadowMap.type = THREE.VSMShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const deck = new DeckScene(spec, renderer.capabilities.getMaxAnisotropy());
+  deck.live = live;
   try {
     await deck.prepare();
   } catch (err) {
@@ -170,6 +184,7 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     void holder.offsetWidth; // so that the entrance plays again
     holder.classList.add('cp-in');
     since = performance.now();
+    onPage(at);
   };
 
   const showVideo = (i: number): void => {
@@ -190,8 +205,11 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
     });
   };
 
+  let before = performance.now();
   const draw = (now: number): void => {
     raf = requestAnimationFrame(draw);
+    if (live) deck.stepTilt(Math.max(0, now - before) / 1000, true);
+    before = now;
     const p = pages[at];
     const lt = (now - since) / 1000;
     if (p.kind === 'card') {
@@ -276,6 +294,24 @@ export async function mountPlayer(root: HTMLElement, spec: DeckSpec, { keys = tr
 
   return {
     go,
+    get at() {
+      return at;
+    },
+    pages,
+    root: page,
+    holder,
+    video,
+    deck,
+    still: (i, width) => {
+      // the face as a video leaves it, at rest
+      const face = deck.drawStill(i);
+      const out = document.createElement('canvas');
+      out.width = width;
+      out.height = Math.round((width * face.height) / face.width);
+      out.getContext('2d')!.drawImage(face, 0, 0, out.width, out.height);
+      shown = '';
+      return out;
+    },
     destroy: () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(idle);

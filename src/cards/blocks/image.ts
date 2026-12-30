@@ -83,7 +83,10 @@ export const image: LargeBlock = {
       // the image editor asks where one of them is
       if (i === (two ? Number(d.imageShow ?? 0) : 0)) fc.onPicture?.(two ? at : box);
       const picture = pictures[i];
-      if (picture) drawFramed(ctx, frameOf(picture, fc.clock), at, framingOf(d[i ? 'image2Frame' : 'imageFrame']));
+      if (picture) {
+        drawFramed(ctx, frameOf(picture, fc.clock), at, framingOf(d[i ? 'image2Frame' : 'imageFrame']));
+        fc.onZoom?.(at, d[i ? 'image2' : 'image']);
+      }
       else drawPlaceholder(ctx, at.x, at.y, at.w, at.h, theme.ink, theme.top);
       ctx.restore();
     }

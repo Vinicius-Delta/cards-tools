@@ -35,6 +35,8 @@ export interface FaceContext {
   split?: number;
   /** Where on the card the picture sits reports here: for the image editor and for dragging. */
   onPicture?: (box: { x: number; y: number; w: number; h: number }) => void;
+  /** A picture that can be looked at up close, and the file it comes from: for presenting. */
+  onZoom?: (box: { x: number; y: number; w: number; h: number }, src: unknown) => void;
   /** 0-based position in the deck and deck size (for default "n/N" labels). */
   index: number;
   total: number;

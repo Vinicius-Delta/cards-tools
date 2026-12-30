@@ -15,6 +15,7 @@ import { recordPage } from './capture';
 import { setGifLength } from './gif-timing';
 import { SlideReader } from './slides';
 import { showAbout, splashDone, splashStep, startSplash } from './splash';
+import { registerPresentation } from './present';
 import { fontFaces, pageHtml } from './page';
 import { CARD_FAMILIES } from '../src/cards/collectible/fonts';
 import type { PageData } from '../src/player/data';
@@ -620,6 +621,7 @@ ipcMain.handle('app:quit', (_e, code: number, message: string) => {
 });
 
 registerMediaScheme();
+registerPresentation();
 void app.whenReady().then(() => {
   serveMedia();
   if (importArg) void readDocument(importArg, argValue('into') ?? '');

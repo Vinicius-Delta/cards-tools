@@ -187,6 +187,7 @@ export const fullImage: CardType<FullImageData> = {
     if (prep instanceof Video) drawCover(ctx, prep.poster, 0, 0, w, h, 0.5);
     else if (picture) drawFramed(ctx, picture, box, framingOf(d.imageFrame));
     else drawPlaceholder(ctx, 0, 0, w, h, '#ffffff', '#3d3e4a');
+    if (picture && !(prep instanceof Video)) fc.onZoom?.(box, d.image);
     ctx.restore();
 
     shade(ctx, { x: 0, y: 0, w, h }, h);

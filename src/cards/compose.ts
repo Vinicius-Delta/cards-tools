@@ -112,8 +112,9 @@ if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loading
 /** The card a placement draws on, reporting where its picture is on the real one. */
 function onCard(fc: FaceContext, at: Placement): FaceContext {
   const { k, x, y } = at;
-  const report = fc.onPicture;
-  return { ...fc, ...at.card, onPicture: report && ((b) => report({ x: x + b.x * k, y: y + b.y * k, w: b.w * k, h: b.h * k })) };
+  const { onPicture, onZoom } = fc;
+  const real = (b: { x: number; y: number; w: number; h: number }) => ({ x: x + b.x * k, y: y + b.y * k, w: b.w * k, h: b.h * k });
+  return { ...fc, ...at.card, onPicture: onPicture && ((b) => onPicture(real(b))), onZoom: onZoom && ((b, src) => onZoom(real(b), src)) };
 }
 
 /** The top, bottom and sides of what `draw` puts on a card of size `card` shown `k` times as big. */
@@ -127,7 +128,7 @@ function inked(fc: FaceContext, card: Placement['card'], k: number, draw: (small
   ink.scale(scale, scale);
   ink.textBaseline = 'alphabetic';
   ink.textAlign = 'left';
-  draw({ ...fc, ...card, ctx: ink, report: undefined, onPicture: undefined, split: undefined });
+  draw({ ...fc, ...card, ctx: ink, report: undefined, onPicture: undefined, onZoom: undefined, split: undefined });
   const px = ink.getImageData(0, 0, w, h).data;
   let left = w;
   let right = -1;

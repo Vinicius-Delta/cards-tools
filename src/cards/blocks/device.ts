@@ -115,6 +115,13 @@ export const device: LargeBlock = {
     if (d.device === 'browser') drawBrowser(fc, d.url, paint);
     else drawPhone(fc, paint);
     ctx.restore();
+    // the screen as it stands now: the recording, or the screenshot that is showing
+    const screen = screenSize(d.device);
+    const inset = d.device === 'browser' ? { x: 0, y: BROWSER.bar } : { x: PHONE.bezel, y: PHONE.bezel };
+    const left = box.x + (box.w - frame.w * s) / 2 + inset.x * s;
+    const shown: unknown[] = d.images.filter(Boolean);
+    const src = Array.isArray(prepared) ? shown[Math.min(prepared.length - 1, Math.floor(Math.max(0, t - IMAGE_START) / IMAGE_HOLD))] : d.page;
+    fc.onZoom?.({ x: left, y: box.y + inset.y * s, w: screen.w * s, h: Math.min(screen.h * s, fc.h - box.y - inset.y * s) }, src);
   },
 };
 
