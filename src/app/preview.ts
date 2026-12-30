@@ -486,6 +486,7 @@ export class Preview {
     try {
       this.letGo();
       deck.live = false;
+      deck.named = kind === 'card';
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
       deck.setSize(width, height);
@@ -550,6 +551,7 @@ export class Preview {
       await written;
       return files.length;
     } finally {
+      deck.named = false;
       this.busy = false;
       release();
       this.layout();

@@ -183,7 +183,6 @@ export function chromeCut(project: Project, key: ChromeKey, text: string): 'card
   scratch ??= document.createElement('canvas').getContext('2d')!;
   const ctx = scratch;
   const type = typeface(project.fonts);
-  const { brand, footer } = project.header;
   const room = faceSize(project.format).w - PAD * 2;
   // as the card sets them (cards/kit.ts). A name that passes here is short for the video's header too.
   if (key === 'brand') {
@@ -192,10 +191,10 @@ export function chromeCut(project: Project, key: ChromeKey, text: string): 'card
   }
   if (key === 'footer') {
     ctx.font = type.body(500, FOOTER_SIZE);
-    return ctx.measureText([brand, text.trim()].filter(Boolean).join(' · ')).width > room ? 'card' : null;
+    return ctx.measureText(text.trim()).width > room ? 'card' : null;
   }
   // the header as a whole is counted on the part after the name, which is the one added to it
-  return headerOver(project, brand, text) ? 'video' : null;
+  return headerOver(project, project.header.brand, text) ? 'video' : null;
 }
 
 /** The length that is safe to type in a header or footer field, measured like the other counters. */

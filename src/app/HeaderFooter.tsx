@@ -9,9 +9,9 @@ import { chromeCut, chromeLimit, type ChromeKey } from './limits';
 import type { Edit } from './Panels';
 
 const FIELDS: { key: ChromeKey; label: string; spoken: string; placeholder?: string; cut: string }[] = [
-  { key: 'brand', label: 'Name', spoken: 'Header name', cut: 'Too long: the card cuts the name' },
+  { key: 'brand', label: 'Name', spoken: 'Header name', cut: 'Too long: Card only pictures cut the name' },
   { key: 'suffix', label: 'Suffix', spoken: 'Header suffix', cut: 'Too long for the video header' },
-  { key: 'footer', label: 'Footer', spoken: 'Card footer', placeholder: 'Brand only', cut: 'Too long: the card cuts the end' },
+  { key: 'footer', label: 'Footer', spoken: 'Card footer', placeholder: 'No footer', cut: 'Too long: the card cuts the end' },
 ];
 
 export function HeaderFooter({

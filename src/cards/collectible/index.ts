@@ -616,7 +616,7 @@ function spell(c: Ground): void {
   }
 
   write(g, `${fc.index + 1}/${fc.total}`, 80, 1608, footFont(700, 30), onEdge);
-  lines(g, fc.brand, { x: 80, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge });
+  lines(g, fc.named ? fc.brand : '', { x: 80, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge });
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1120, y: 1608, maxW: 480, maxLines: 1, size: 30, minSize: 22, font: foot(600, true), color: onEdge, align: 'right' });
   lines(g, fc.footer, { x: 1120, y: 1646, maxW: 480, maxLines: 1, size: 28, minSize: 22, font: foot(500), color: onEdge, align: 'right' });
   // the V foil lies over the whole card, so it comes last: it sweeps on as the card turns over
@@ -687,7 +687,7 @@ function duel(c: Ground): void {
   const count = easeOutCubic(win(t, 1.2, 1));
   write(g, `ATK/${Math.round(num(d.atk, 0, 9999) * count)}   DEF/${Math.round(num(d.def, 0, 9999) * count)}`, 1098, 1566, duelFont(700, 52), INK, 'right');
   // the foot sits on the card's color
-  lines(g, `${fc.index + 1}/${fc.total}  ${fc.brand}`, { x: 80, y: 1624, maxW: 640, maxLines: 1, size: 30, minSize: 20, font: crimson(), color: ink });
+  lines(g, `${fc.index + 1}/${fc.total}${fc.named ? `  ${fc.brand}` : ''}`, { x: 80, y: 1624, maxW: 640, maxLines: 1, size: 30, minSize: 20, font: crimson(), color: ink });
   lines(g, d.artist ? `Illus. ${d.artist}` : '', { x: 1062, y: 1624, maxW: 340, maxLines: 1, size: 30, minSize: 20, font: crimson(true), color: ink, align: 'right' });
   setMark(g, 1098, 1614, 22, 'duel');
 }

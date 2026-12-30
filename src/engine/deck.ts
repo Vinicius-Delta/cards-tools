@@ -650,13 +650,15 @@ export class DeckScene {
   private faceContext(i: number, ctx: CanvasRenderingContext2D): FaceContext {
     const { w, h } = this.faceSizeOf(i);
     const { theme, number } = this.spec.cards[i];
-    return { ctx, w, h, theme, type: this.type, brand: this.spec.header.brand, footer: this.spec.header.footer, index: number?.index ?? i, total: number?.total ?? this.spec.cards.length };
+    return { ctx, w, h, theme, type: this.type, brand: this.spec.header.brand, named: this.named, footer: this.spec.header.footer, index: number?.index ?? i, total: number?.total ?? this.spec.cards.length };
   }
 
   /**
    * Redraw card i's face for local time `lt` if it changed; returns the canvas. The content stops at
    * its duration, while animated pictures go on looping.
    */
+  /** True while cards are drawn to go out by themselves ("Card only"), which says the name on them. */
+  named = false;
   /** True while the deck is on the editor's screen: cards with a `screenFx` lean and show it there. */
   live = false;
   private readonly tilt = new Tilt();
@@ -719,7 +721,7 @@ export class DeckScene {
     const solo = this.heldSide?.i === i ? this.heldSide.side : null;
     // a card by itself dives inside its own outline; in the video the dive is drawn over the frame
     const dive = this.alone && f.dive && lt > REVEAL_LEAD && lt < REVEAL_LEAD + f.dive.seconds ? lt - REVEAL_LEAD : undefined;
-    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '') + (dive === undefined ? '' : `|dive ${dive.toFixed(3)}`);
+    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '') + (dive === undefined ? '' : `|dive ${dive.toFixed(3)}`) + (this.named ? '|named' : '');
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();

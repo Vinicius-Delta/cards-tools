@@ -25,7 +25,9 @@ export interface FaceContext {
   /** The project's fonts and text size. */
   type: Typeface;
   brand: string;
-  /** What the foot of each card says after the brand; empty shows the brand alone. */
+  /** A picture of the card by itself ("Card only"), with no video header around: it says the name. */
+  named?: boolean;
+  /** What the foot of each card says; empty leaves it bare. */
   footer: string;
   /** Set while measuring: the headline and the text report here that they had to be cut. */
   report?: Cuts;

@@ -100,9 +100,12 @@ export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   ctx.globalAlpha = alpha;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  ctx.fillStyle = theme.ink;
-  ctx.font = fc.type.body(600, BRAND_SIZE);
-  ctx.fillText(ellipsize(ctx, fc.brand, (w - PAD * 2) * 0.55), PAD, HEADER_Y);
+  // the video's header says the name; a card says it only when it goes out by itself
+  if (fc.named) {
+    ctx.fillStyle = theme.ink;
+    ctx.font = fc.type.body(600, BRAND_SIZE);
+    ctx.fillText(ellipsize(ctx, fc.brand, (w - PAD * 2) * 0.55), PAD, HEADER_Y);
+  }
   ctx.textAlign = 'right';
   ctx.fillStyle = theme.muted;
   ctx.font = fc.type.body(500, NUMBER_SIZE);
@@ -111,7 +114,7 @@ export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
   if (footer) {
     ctx.textAlign = 'left';
     ctx.font = fc.type.body(500, FOOTER_SIZE);
-    const words = ellipsize(ctx, [fc.brand, fc.footer.trim()].filter(Boolean).join(' · '), w - PAD * 2);
+    const words = ellipsize(ctx, fc.footer.trim(), w - PAD * 2);
     ctx.fillText(words, PAD, h - FOOTER_UP);
     const m = ctx.measureText(words);
     if (words) footers.set(ctx.canvas, { x: PAD, y: h - FOOTER_UP - m.fontBoundingBoxAscent, w: m.width, h: m.fontBoundingBoxAscent + m.fontBoundingBoxDescent });
