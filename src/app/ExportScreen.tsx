@@ -212,10 +212,32 @@ interface Shot {
 
 const NONE: Shot[] = [];
 
+/** The pictures drawn so far, and how far the drawing is. */
+interface Drawing {
+  shots: Shot[];
+  /** How many there will be; 0 until that is known. */
+  total: number;
+  done: boolean;
+  /** Why they could not be drawn. */
+  error?: string;
+}
+
+const NOTHING: Drawing = { shots: NONE, total: 0, done: false };
+
 /** The video's pictures at rest (or the cards alone), drawn off screen a moment after edits stop. */
 export function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Shot[] {
-  const [made, setMade] = useState<{ format: Project['format']; shots: Shot[] }>({ format: project.format, shots: [] });
-  const setShots = (shots: Shot[]): void => setMade({ format: project.format, shots });
+  return useDrawing(project, urlOf, kind, longSide).shots;
+}
+
+/**
+ * As `useShots`, saying how far it is. The first pictures of a format and kind come one by one, as a
+ * long deck takes a while; after an edit the old ones stay until the new ones are all there.
+ */
+function useDrawing(project: Project, urlOf: UrlOf, kind: PngKind, longSide: number): Drawing {
+  const [made, setMade] = useState<Drawing & { of: string }>({ ...NOTHING, of: '' });
+  const of = `${project.format} ${kind}`;
+  const latest = useRef(made);
+  latest.current = made;
   const drawer = useRef<Preview | null>(null);
   useEffect(() => {
     const p = new Preview(document.createElement('canvas'), null);
@@ -228,39 +250,56 @@ export function useShots(project: Project, urlOf: UrlOf, kind: PngKind, longSide
   }, []);
   useEffect(() => {
     let live = true;
+    const show = (d: Drawing): void => setMade({ ...d, of });
     const handle = window.setTimeout(() => {
       const p = drawer.current;
-      if (!p || !shownCards(project).length) return setShots([]);
+      if (!p || !shownCards(project).length) return show({ shots: NONE, total: 0, done: true });
+      const oneByOne = !(latest.current.of === of && latest.current.done);
+      const out: Shot[] = [];
+      let total = 0;
+      // the pictures come in the video's order
+      const keys = [project.intro.hidden ? null : '@opening', ...shownCards(project).map((c) => c.id), project.outro.hidden ? null : '@closing'].filter((k): k is string => k !== null);
       void (async () => {
+        if (oneByOne) show({ shots: NONE, total: 0, done: false });
         const full = FORMAT_SIZE[project.format];
         const k = longSide / Math.max(full.width, full.height);
         p.setFormat(project.format);
         await p.setDeck(toDeckSpec(project, urlOf));
         if (!live) return;
-        const out: Shot[] = [];
         await p.exportPngs(
           kind,
           { width: Math.round(full.width * k), height: Math.round(full.height * k) },
           async (name, bytes) => {
-            out.push({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' })) });
+            // an edit or another choice since: the rest is not wanted
+            if (!live) throw new Error('stale');
+            out.push({ name, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' })), key: kind === 'frame' ? keys[out.length] : undefined });
+            if (oneByOne) show({ shots: out.slice(), total, done: false });
           },
           pngNames(project),
+          (_, count) => (total = count),
         );
-        // the pictures come in the video's order
-        const keys = [project.intro.hidden ? null : '@opening', ...shownCards(project).map((c) => c.id), project.outro.hidden ? null : '@closing'].filter((k): k is string => k !== null);
-        if (kind === 'frame') out.forEach((s, i) => (s.key = keys[i]));
-        if (live) setShots(out);
-        else out.forEach((s) => URL.revokeObjectURL(s.url));
-      })().catch(() => undefined); // the main preview reports what is wrong with the deck
+        if (live) show({ shots: out, total: out.length, done: true });
+      })().catch((err: unknown) => {
+        if (!live) return;
+        console.error('The pictures could not be drawn', err);
+        show({ shots: out, total, done: true, error: err instanceof Error ? err.message : String(err) });
+      });
     }, 250);
     return () => {
       live = false;
       window.clearTimeout(handle);
     };
   }, [project, urlOf, kind, longSide]);
-  useEffect(() => () => made.shots.forEach((s) => URL.revokeObjectURL(s.url)), [made]);
-  // pictures of the other format are not stretched into this one while the new ones are drawn
-  return made.format === project.format ? made.shots : NONE;
+  // a picture is let go of once it is no longer among those shown
+  const held = useRef<Shot[]>(NONE);
+  useEffect(() => {
+    const now = new Set(made.shots.map((s) => s.url));
+    held.current.forEach((s) => now.has(s.url) || URL.revokeObjectURL(s.url));
+    held.current = made.shots;
+  }, [made]);
+  useEffect(() => () => held.current.forEach((s) => URL.revokeObjectURL(s.url)), []);
+  // pictures of the other format or kind are not shown as this one while the new ones are drawn
+  return made.of === of ? made : NOTHING;
 }
 
 // ---- MP4: how long each part is -------------------------------------------------------------------
@@ -674,17 +713,16 @@ export function GifView({
 
 // ---- PNG ------------------------------------------------------------------------------------------
 export function PngView({ project, urlOf, kind }: { project: Project; urlOf: UrlOf; kind: PngKind }): React.JSX.Element {
-  const shots = useShots(project, urlOf, kind, 640);
+  const { shots, total, done, error } = useDrawing(project, urlOf, kind, 640);
   const ends = kind !== 'card' && (!project.intro.hidden || !project.outro.hidden);
   const pairs = (kind === 'post' || kind === 'captioned') && postCount(project) > shownCards(project).length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
   return (
     <section className="pnggrid" aria-label="Pictures">
       <header>
-        <b>
-          {shots.length} {shots.length === 1 ? 'picture' : 'pictures'}
-        </b>
+        <b role="status">{done ? `${shots.length} ${shots.length === 1 ? 'picture' : 'pictures'}` : total ? `Drawing pictures: ${shots.length} of ${total}` : 'Drawing pictures…'}</b>
         <span>{kind === 'card' ? 'One per card, with see-through corners' : `One per card${ends ? ', with opening and closing' : ''}${pairs ? ' · Before / after makes two' : ''}`}</span>
       </header>
+      {error ? <p role="alert">The preview could not be drawn: {error}</p> : null}
       <ul className={`${project.format === '16:9' ? 'wide' : 'tall'} ${kind}`}>
         {shots.map((s) => (
           <li key={s.name}>
