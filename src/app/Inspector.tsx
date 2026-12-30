@@ -1,5 +1,5 @@
 /** The right panel: what the selected item says (Content), how it looks (Design), and Export. */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rendererFor, templateBlocks } from '../cards';
 import { modelOf } from '../cards/collectible/colors';
 import { CollectibleContext, KindPicker, LayoutPicker, RarityPicker } from './CollectibleFields';
@@ -127,7 +127,9 @@ function useMeters(project: Project, card: ProjectCard): Meters {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.format, project.fonts, card, epoch]);
-  return Object.fromEntries(keys.map((k) => [k, { limit: limits[k], cut: cutNow(project, card, k) }]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cut = useMemo(() => keys.map((k) => cutNow(project, card, k)), [project.format, project.fonts, project.theme, project.header, card, epoch]);
+  return Object.fromEntries(keys.map((k, i) => [k, { limit: limits[k], cut: cut[i] }]));
 }
 
 export function CardContent({

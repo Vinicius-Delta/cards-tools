@@ -51,7 +51,7 @@ let drawer: Preview | null = null;
 let idle = 0;
 
 /** How long a job goes on with no view asking: enough to go from one view to the next. */
-const UNWATCHED = 3000;
+const UNWATCHED = 600;
 /** How long the drawer and what it has loaded are kept with nothing to draw. */
 const KEPT = 60_000;
 

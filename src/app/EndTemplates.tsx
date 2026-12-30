@@ -20,6 +20,10 @@ const SHORT = 240;
 let painter: THREE.WebGLRenderer | null = null;
 /** One renderer for every picture, so they are drawn one after the other. */
 let queue: Promise<unknown> = Promise.resolve();
+/** The last scene drawn, let go only after the next one: what they share stays compiled. */
+let held: DeckScene | null = null;
+/** Resolves when the window has nothing else to do, so that pictures nobody sees yet wait. */
+const rest = (): Promise<void> => new Promise((done) => void window.requestIdleCallback(() => done(), { timeout: 500 }));
 
 async function draw(spec: DeckSpec, end: End): Promise<string> {
   if (!painter) {
@@ -39,7 +43,8 @@ async function draw(spec: DeckSpec, end: End): Promise<string> {
     deck.render(painter, (end === 'intro' ? deck.rest.opening : deck.rest.closing) ?? 0);
     return painter.domElement.toDataURL();
   } finally {
-    deck.dispose();
+    held?.dispose();
+    held = deck;
   }
 }
 
@@ -147,10 +152,15 @@ function usePictures(project: Project, end: End): string[] {
     const handle = window.setTimeout(() => {
       queue = queue.then(async () => {
         const specs = end === 'intro' ? OPENING_TEMPLATES.map((t) => () => openingOnly(project, urlOf, t.id)) : CLOSING_TEMPLATES.map((t) => () => closingOnly(project, urlOf, t.id));
+        // the look in use first, since the button shows it; the others as the window has time
+        const list = end === 'intro' ? OPENING_TEMPLATES : CLOSING_TEMPLATES;
+        const current = Math.max(0, list.findIndex((t) => t.id === project[end].template));
         const out: string[] = [];
-        for (const spec of specs) {
+        for (const i of [current, ...specs.keys()].filter((n, at, all) => all.indexOf(n) === at)) {
+          if (i !== current) await rest();
           if (!live) return;
-          out.push(await draw(spec(), end).catch(() => ''));
+          out[i] = await draw(specs[i](), end).catch(() => '');
+          if (i === current && live) setPics((old) => Object.assign([...old], { [i]: out[i] }));
         }
         if (live) setPics(out);
       });

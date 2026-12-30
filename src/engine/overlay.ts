@@ -8,7 +8,8 @@ import type { ShellState } from './timeline';
 import type { FaceTheme, ChromeSpot, ShellColors } from './types';
 
 
-export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+/** `most` stops the wrapping once that many lines are whole, for callers that only fit a text. */
+export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, most = Infinity): string[] {
   const words = text.split(/\s+/);
   const lines: string[] = [];
   let line = '';
@@ -16,6 +17,7 @@ export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: num
     const test = line ? `${line} ${w}` : w;
     if (line && ctx.measureText(test).width > maxW) {
       lines.push(line);
+      if (lines.length >= most) return lines;
       line = w;
     } else {
       line = test;

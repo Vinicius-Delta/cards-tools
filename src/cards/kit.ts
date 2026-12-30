@@ -152,7 +152,8 @@ export function fitText(ctx: CanvasRenderingContext2D, text: string, o: FitOptio
   let size = o.size;
   for (;;) {
     ctx.font = o.font(size);
-    const lines = wrapLines(ctx, text, o.maxW);
+    // one line past the limit is enough to know it does not fit
+    const lines = wrapLines(ctx, text, o.maxW, o.maxLines + 1);
     const tooWide = lines.some((l) => ctx.measureText(l).width > o.maxW);
     if (lines.length <= o.maxLines && !tooWide) return { size, lines, cut: false };
     if (size - step < o.minSize) {

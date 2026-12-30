@@ -37,10 +37,12 @@ export const title = (size: number, lines?: number): SmallBlock => ({
     ctx.fillStyle = theme.ink;
     const usual = lines ?? s.lines;
     // `from` is the biggest size tried, `down` the smallest
+    const firstAt = (at: number): number => (flow.after === null ? 190 + (s.off * at) / size : flow.y + at * 0.95);
+    const lineAt = (at: number): number => Math.round((at * s.line) / size);
     const fitted = (maxLines: number, from = size * k, down = s.min * k) => {
       const fit = fitText(ctx, d.title, { maxW: col.w, maxLines, size: from, minSize: down, font: (n) => fc.type.title(700, n) });
-      const first = flow.after === null ? 190 + (s.off * fit.size) / size : flow.y + fit.size * 0.95;
-      const lineH = Math.round((fit.size * s.line) / size);
+      const first = firstAt(fit.size);
+      const lineH = lineAt(fit.size);
       return { ...fit, first, lineH, end: first + fit.lines.length * lineH };
     };
     let fit = fitted(usual);
@@ -52,7 +54,9 @@ export const title = (size: number, lines?: number): SmallBlock => ({
       // all of it, at the biggest size at which it fits the room
       let whole: ReturnType<typeof fitted> | undefined;
       for (let at = size * k; at >= min && !whole; at -= 4) {
-        const f = fitted(ANY_LINES, at, at);
+        // no more lines than the room holds: a longer wrap is refused below whatever it says
+        const lines = Math.min((limit - firstAt(at)) / lineAt(at), (above - firstAt(at)) / lineAt(at) + 1);
+        const f = fitted(Math.max(1, Math.min(ANY_LINES, Math.floor(lines))), at, at);
         if (!f.cut && f.end <= limit && f.end - f.lineH <= above) whole = f;
       }
       if (whole) fit = whole;
