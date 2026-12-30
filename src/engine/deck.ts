@@ -21,10 +21,13 @@ import { fontStack, typeface, type Typeface } from './fonts';
 import { drawNotes, NOTE_DRAWN, type Note, type PlacedNote } from './notes';
 import { DARK_SHELL, LIGHT_SHELL, Overlay } from './overlay';
 import { buildTimeline, REVEAL_LEAD, type Timeline } from './timeline';
+import { CardWall, wallShape, type WallFace } from './wall';
 import type { Pose } from './pose';
 import type { ChromeSpot, DeckSpec, Format, ShellColors } from './types';
 import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
 
+/** How dark the cards' shadows fall on the page. */
+const GROUND_SHADE = 0.22;
 const DEFAULT_BG = '#e7e4df';
 /** Room left around a card drawn by itself, for a sticker curling off it (world units). */
 export const CARD_ROOM = 0.12;
@@ -186,6 +189,8 @@ export class DeckScene {
   private tinted: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; key: string } | null = null;
   /** The wallpaper, once its picture has loaded, and the blur it was last painted with. */
   private wall: Backdrop | null = null;
+  /** The closing of a long deck: its cards drifting in columns. Made once a frame size is set. */
+  private cardWall: CardWall | null = null;
   private wallTex: THREE.CanvasTexture | null = null;
   private lastWall = -1;
   /** What the opening has behind its words, if anything, and what shows when it has gone. */
@@ -325,7 +330,7 @@ export class DeckScene {
 
     const ground = (this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(60, 80),
-      new THREE.ShadowMaterial({ color: 0x3a312a, opacity: 0.22 }),
+      new THREE.ShadowMaterial({ color: 0x3a312a, opacity: GROUND_SHADE }),
     ));
     ground.position.z = groundZ(spec.cards.length);
     ground.receiveShadow = true;
@@ -510,6 +515,7 @@ export class DeckScene {
     }
     for (const fx of this.fx.values()) fx.dispose();
     this.wallTex?.dispose();
+    this.cardWall?.dispose();
     this.cover?.dispose();
     this.tinted?.tex.dispose();
     this.overlay.dispose();
@@ -656,6 +662,18 @@ export class DeckScene {
     const stack = opening === null ? null : this.reach(opening);
     const grid = closing === null ? null : this.reach(closing);
     this.overlay.room = { stackTop: stack?.top ?? 1, gridTop: grid?.top ?? 1, gridBottom: grid?.bottom ?? 0 };
+    this.cardWall?.dispose();
+    this.cardWall = null;
+    const { wall } = this.timeline;
+    if (wall) {
+      const aspect = this.width / this.height;
+      const card = computeLayout(aspect, this.spec.format ?? '9:16', hasCaptions(this.spec));
+      this.cardWall = new CardWall(this.faces.length, card.cardW / card.cardH, wall.seconds);
+      this.cardWall.resize(this.width, this.height);
+      // the words stand clear of the wall, as they do of the grid
+      const { top, bottom } = wallShape(aspect);
+      this.overlay.room = { ...this.overlay.room, gridTop: top, gridBottom: bottom + 0.02 };
+    }
     this.lastShell = '';
   }
 
@@ -940,6 +958,7 @@ export class DeckScene {
       this.timeline.shell(t),
       [...this.notes].map(([i, notes]) => [notes.map((n) => Math.min(NOTE_DRAWN, Math.max(0, this.localTime(i, t) - n.at))), this.timeline.captionAlpha(i, t)]),
       this.blurAt(t),
+      this.timeline.wall?.at(t),
       this.cover && this.timeline.shell(t).cover > 0 ? this.cover.frameKey(this.timeline.shell(t).coverAt) : null,
       screening ? t : null,
     ]);
@@ -1433,7 +1452,31 @@ export class DeckScene {
     return [...this.notes.keys()].flatMap((i) => this.placeNotes(i, this.localTime(i, t), this.timeline.captionAlpha(i, t), this.width, this.height));
   }
 
+  /** A card for the wall: its still picture. */
+  private readonly onWall = (i: number): WallFace => ({ canvas: this.drawStill(i), radius: this.faceRadius(i) });
+
+  /**
+   * As the wall comes in, the cards that left take their shadows with them: a long deck's pile,
+   * however far out of the frame, would still shade a corner of it, and costs as much to draw.
+   */
+  private clearForWall(t: number): void {
+    const { wall } = this.timeline;
+    if (!wall) return;
+    const { alpha } = wall.at(t);
+    (this.ground.material as THREE.ShadowMaterial).opacity = GROUND_SHADE * (1 - alpha);
+    for (const card of this.cards) card.group.visible = alpha < 1;
+  }
+
+  /** The wall of cards over the page and the cards that are leaving, under the words. */
+  private drawWall(renderer: THREE.WebGLRenderer, t: number): void {
+    const state = this.timeline.wall?.at(t);
+    if (state && state.alpha > 0.001) this.cardWall?.render(renderer, this.onWall, state.time, state.alpha);
+  }
+
   render(renderer: THREE.WebGLRenderer, t: number): void {
+    // one card of the wall at a time ahead of the closing, before the cards are placed for this frame
+    this.cardWall?.ahead(this.onWall, renderer.capabilities.maxTextureSize, 1);
+    this.clearForWall(t);
     const poses = this.place(t);
     // the soft shadow only changes when a card (or a sticker lifting off one) moves
     const shadow = JSON.stringify([poses, this.faces.map((_, i) => [this.peelAt(i, t), this.live && this.tilt.of(i)])]);
@@ -1463,6 +1506,7 @@ export class DeckScene {
       this.scene.background = this.cover.texture;
     } else this.scene.background = page?.tex ?? this.under;
     renderer.render(this.scene, this.camera);
+    this.drawWall(renderer, t);
     this.overlay.render(renderer);
     this.plunge(renderer, t);
     this.screen(renderer, t);
@@ -1475,10 +1519,12 @@ export class DeckScene {
   layers(renderer: THREE.WebGLRenderer, t: number): { cards: HTMLCanvasElement; words: (colors: ShellColors) => HTMLCanvasElement } {
     const { background } = this.scene;
     this.scene.background = null;
+    this.clearForWall(t);
     this.place(t);
     renderer.setClearColor(0, 0);
     renderer.shadowMap.needsUpdate = true;
     renderer.render(this.scene, this.camera);
+    this.drawWall(renderer, t);
     this.scene.background = background;
     this.lastShadow = '';
     const copy = (from: HTMLCanvasElement): HTMLCanvasElement => {

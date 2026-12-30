@@ -1,4 +1,5 @@
 import type { Layout } from './layout';
+import { WALL_FROM } from './wall';
 import { clamp01, easeInCubic, easeInOutCubic, easeOutCubic } from './ease';
 import { Track, type MoveOptions, type Pose } from './pose';
 import { COMPARE_LENGTH } from './opening';
@@ -19,6 +20,9 @@ const D_DEAL = 0.85;
 const D_RISE = 0.85;
 const GRID_MOVE = 1.0;
 const GRID_STAGGER = 0.06;
+/** The wall of cards coming in, and leaving again on the way back to the start. */
+const WALL_IN = 0.7;
+const WALL_OUT = 0.45;
 const MIN_HOLD = 1.2;
 /** How long a card rests after landing when nothing else is asked, in seconds. */
 export const CARD_REST = 6;
@@ -143,6 +147,13 @@ export interface Timeline {
   shell(t: number): ShellState;
   /** How far a wallpaper is into its blur: 0 sharp, as under the opening, to 1. */
   backdrop(t: number): number;
+  /** Set on a deck whose closing is the drifting wall of cards rather than the grid. */
+  wall: {
+    /** How long it drifts, the way out of a loop included. */
+    seconds: number;
+    /** How far it is in, and how long it has been drifting, at `t`. */
+    at(t: number): { alpha: number; time: number };
+  } | null;
 }
 
 const win = (t: number, a: number, b: number): number => clamp01((t - a) / (b - a));
@@ -414,7 +425,9 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
   const tp = tCur;
   const ending = spec.outro.template ?? 'grid';
   const points = ending === 'recap' ? (spec.outro.points ?? []) : [];
-  const gathers = closing && ending === 'grid';
+  // a long deck's cards would be too small in a grid: its closing is a wall that drifts instead
+  const walled = closing && ending === 'grid' && N >= WALL_FROM;
+  const gathers = closing && ending === 'grid' && !walled;
   const grid = gathers ? gridPoses(N, N - 1, L, (j) => (j === N - 1 ? 0.1 : pilePose(N - 2 - j).z)) : [];
   for (let j = 0; gathers && j < N; j++) {
     const g0 = tp + GRID_STAGGER * (N - 1 - j);
@@ -618,6 +631,15 @@ export function buildTimeline(spec: TimelineSpec, L: Layout): Timeline {
     closing: closing ? fixed(tp, played, gather + CLOSING_HOLD, Math.max(gather, CLOSING_WORDS), gather) : null,
   };
   const loop = looping ? { start: played, end: duration, reset } : null;
+  const wall: Timeline['wall'] = walled
+    ? {
+        seconds: played - tp + (looping ? WALL_OUT : 0),
+        at: (t) => ({
+          alpha: easeInOutCubic(win(t, tp, tp + WALL_IN)) * (looping && t > played ? 1 - easeInOutCubic(win(t, played, played + WALL_OUT)) : 1),
+          time: Math.max(0, t - tp),
+        }),
+      }
+    : null;
   const coverEnd = opening && !stacked ? introEnd - 0.1 + COVER_OUT : 0;
-  return { duration, revealAt, landing, holdEnd, rest, videos, parts, captionAlpha, coverEnd, coverFade: COVER_OUT, loop, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
+  return { duration, revealAt, landing, holdEnd, rest, videos, parts, captionAlpha, coverEnd, coverFade: COVER_OUT, loop, wall, poses: (t) => tracks.map((tr) => tr.at(t)), shell, backdrop };
 }
