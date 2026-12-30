@@ -16,18 +16,24 @@ const namesOf = (d: { image?: unknown; image2?: unknown; pictureNames?: unknown 
 
 /**
  * How a card with a second picture shows the two: side by side or one above the other, and whether
- * both are taller than wide. Null with one picture. Left to itself (`imageLayout` "auto"), wide
- * pictures stack on a portrait card and tall ones stand side by side; a wide card has them side by
- * side, except wide ones in the column beside other text (`area`), which would cut most of each.
+ * both are taller than wide. Null with one picture. `top` is where a wide card was told to put the
+ * headline: over the pictures (true), at their left (false), or left to the card (null). Left to
+ * itself (`imageLayout` "auto"), wide pictures stack on a portrait card and tall ones stand side by
+ * side; a wide card has them side by side, except wide ones in the column beside other text (`area`),
+ * which would cut most of each.
  */
-export function arrangement(d: { image?: unknown; image2?: unknown; imageLayout?: unknown; pictureNames?: unknown }, landscape: boolean, area?: { w: number; h: number }): { side: boolean; tall: boolean } | null {
+export function arrangement(d: { image?: unknown; image2?: unknown; imageLayout?: unknown; pictureNames?: unknown }, landscape: boolean, area?: { w: number; h: number }): { side: boolean; tall: boolean; top: boolean | null } | null {
   if (!d.image2) return null;
   const known = namesOf(d)
     .filter((n): n is string => typeof n === 'string' && !!n)
     .map((n) => tallness.get(n));
   const tall = known.length > 0 && known.every(Boolean);
   const room = landscape && (!area || area.w > area.h * 1.6);
-  return { side: d.imageLayout === 'side' || (d.imageLayout !== 'stacked' && (room || tall)), tall };
+  const layout = d.imageLayout;
+  const chosen = layout === 'side' || layout === 'side-top' || layout === 'side-left';
+  // "side by side" chosen on a portrait card says nothing of the headline: on a wide one it goes by the pictures
+  const top = layout === 'side-top' ? true : layout === 'side-left' ? false : layout === 'side' ? !tall : null;
+  return { side: chosen || (layout !== 'stacked' && (room || tall)), tall, top };
 }
 
 /** One picture, cropped to fill its area unless framed otherwise; a second one shares that area. */
@@ -39,7 +45,7 @@ export const image: LargeBlock = {
     // its editor handles the two below as well
     { key: 'image', label: 'Image', kind: 'image', pair: true },
     { key: 'image2', label: 'Second image', kind: 'image', showIf: () => false },
-    { key: 'imageLayout', label: 'Layout', kind: 'select', options: ['auto', 'stacked', 'side'], optionLabels: ['Auto', 'Stacked', 'Side by side'], hint: 'How two pictures share the card: "auto" follows their shapes.', showIf: () => false },
+    { key: 'imageLayout', label: 'Layout', kind: 'select', options: ['auto', 'stacked', 'side', 'side-top', 'side-left'], optionLabels: ['Auto', 'Stacked', 'Side by side', 'Side by side, headline on top', 'Side by side, headline at the left'], hint: 'How two pictures share the card: "auto" follows their shapes. The last two also place the headline of a wide card.', showIf: () => false },
   ],
   defaults: { image: '' },
   duration: () => 1.6,

@@ -220,9 +220,10 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
   const landscape = fc.w > fc.h;
   const largeKind = blocks.find(isLarge) ?? null;
   const large = largeKind ? (BLOCKS[largeKind] as LargeBlock) : null;
-  // two wide pictures side by side on a wide card need its whole width: a lone headline goes above
+  // two pictures side by side on a wide card may take its whole width, under the headline: as chosen,
+  // or for wide ones when the headline is all there is beside them
   const two = landscape && largeKind === 'image' ? arrangement(d, true) : null;
-  const under = !!two && two.side && !two.tall && blocks.every((k) => k === 'title' || k === 'image' || !shows(k, d));
+  const under = !!two && two.side && (two.top ?? (!two.tall && blocks.every((k) => k === 'title' || k === 'image' || !shows(k, d))));
   const split = landscape && !!large && largeKind !== 'board' && !under;
   const about = {
     split,

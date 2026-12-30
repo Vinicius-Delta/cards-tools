@@ -10,6 +10,7 @@ import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from 
 import { Swatches } from './CollectibleFields';
 import { ChartPicker } from './ChartPicker';
 import { DropZone, useFileDrop } from './DropZone';
+import { PictureLayoutPicker } from './PictureLayout';
 import { TrashIcon } from './icons';
 
 /** What the form needs from the app: image storage. */
@@ -489,10 +490,6 @@ function CompareField({ data, onChange }: { data: Record<string, unknown>; onCha
   );
 }
 
-const LAYOUTS = ['auto', 'stacked', 'side'];
-const LAYOUT_NAMES = ['Auto', 'Stacked', 'Side by side'];
-const LAYOUT_SAYS = ['Follows the shape of the pictures.', 'One above the other, in every format.', 'Next to each other, in every format.'];
-
 /** The image block's pictures: one, with room to add a second; with two, each on its own and how they are laid out. */
 function PairField({ data, onChange }: { data: Record<string, unknown>; onChange: (key: string, value: unknown, coalesceKey?: string) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
@@ -553,7 +550,6 @@ function PairField({ data, onChange }: { data: Record<string, unknown>; onChange
       </DropZone>
     );
   };
-  const layout = Math.max(0, LAYOUTS.indexOf(str(data.imageLayout)));
   return (
     <div className="comparefield pairfield">
       <div className="slots">
@@ -563,11 +559,7 @@ function PairField({ data, onChange }: { data: Record<string, unknown>; onChange
       <button type="button" onClick={swap}>
         ↔ Swap images
       </button>
-      <div>
-        <span className="pairlabel">Layout</span>
-        <Segmented label="Layout" options={LAYOUTS} labels={LAYOUT_NAMES} value={LAYOUTS[layout]} onChange={(v) => onChange('imageLayout', v)} />
-        <small className="hint">{LAYOUT_SAYS[layout]}</small>
-      </div>
+      <PictureLayoutPicker value={str(data.imageLayout) || 'auto'} onChange={(v) => onChange('imageLayout', v)} />
     </div>
   );
 }

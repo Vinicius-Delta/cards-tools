@@ -1029,4 +1029,11 @@ button.picker.typepick > span { display: flex; align-items: center; gap: 8px; }
 .addsecond:hover:not(:disabled), .addsecond.over { border-color: var(--accent); background: rgba(232, 164, 94, 0.12); }
 .pairfield { margin-top: 6px; }
 .pairfield .shot b { padding: 0; width: 24px; height: 24px; display: grid; place-items: center; }
-.pairlabel { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+/* the two pictures' layout, picked from small pictures of the card */
+button.layoutpick img, button.layoutpick .blank { flex: none; width: 33px; height: 44px; border-radius: 3px; }
+button.layoutpick.wide img, button.layoutpick.wide .blank { width: 66px; height: 44px; }
+.pop.themes.picturelayouts { grid-template-columns: repeat(3, 70px); }
+.pop.themes.picturelayouts.wide { grid-template-columns: repeat(4, 96px); }
+.pop.themes.picturelayouts img, .pop.themes.picturelayouts .blank { display: block; width: 58px; height: 77px; margin: 0 auto; border-radius: 4px; }
+.pop.themes.picturelayouts.wide img, .pop.themes.picturelayouts.wide .blank { width: 90px; height: 60px; }
+button.layoutpick .blank, .picturelayouts .blank { background: #3a3b42; }

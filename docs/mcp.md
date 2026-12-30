@@ -54,9 +54,10 @@ listed, and the captions under cards are not drawn.
 ## Pictures
 
 - `add_image` puts a picture on a card. `field: "image2"` adds a second one to a card with an image
-  block, and `data.imageLayout` (`auto`, `stacked` or `side`) says how the two share it. With `auto`,
-  wide pictures stack on a portrait card and sit side by side under the title on a wide one; tall
-  pictures sit side by side.
+  block, and `data.imageLayout` says how the two share it: `auto`, `stacked`, `side`, or `side-top`
+  and `side-left`, which also put the headline of a wide card over the pictures or at their left.
+  With `auto`, wide pictures stack on a portrait card and sit side by side under the headline on a
+  wide one; tall pictures sit side by side.
 
 ## Videos and export
 

@@ -11,6 +11,8 @@ import { applyColors, shownCards, type Project, type ProjectCard } from '../proj
 import { BlockEditor } from './BlockEditor';
 import { capacity, countedFields, cutNow } from './limits';
 import { ImageField, FieldContext, Fields, ImageEditContext, LineInput, Section, type Meters, type PictureField } from './Fields';
+import { PictureCardContext } from './PictureLayout';
+import { cardFace } from './thumbs';
 import { OpeningPictures } from './OpeningPictures';
 import { ClosingFields, RecapFields } from './ClosingFields';
 import { EndPicker } from './EndTemplates';
@@ -212,6 +214,7 @@ export function CardContent({
       ) : null}
 
       <ImageEditContext.Provider value={openEditor}>
+      <PictureCardContext.Provider value={data.image2 ? cardFace(project, card.id, fields.urlOf, index) : null}>
       {!templateBlocks(card.type) ? (
         <section className="block">
           <h4>{type.label}</h4>
@@ -235,6 +238,7 @@ export function CardContent({
         </TileThemeContext.Provider>
       )}
       {immersive ? <ImmersiveFields data={data as never} onChange={set} number={place + 1} total={shown.length} post={project.format === '4:5'} onDive={project.format === '4:5' || place < 0 ? undefined : onDive} /> : null}
+      </PictureCardContext.Provider>
       </ImageEditContext.Provider>
       {card.slide?.other ? (
         <div className="swapslide">
