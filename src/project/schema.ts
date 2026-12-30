@@ -240,7 +240,9 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
   const data = mapImages(type.fields, c.data, (v) => (v.startsWith(ASSET_PREFIX) ? (urlOf(v) ?? v) : v));
   if (c.type === 'cover') data.accent = coverAccent(p, c.palette, c.data.middle);
   // a framing is only for the picture it was made on: another file starts over
-  for (const [key, of] of [['imageFrame', 'image'], ['cutoutFrame', 'cutout'], ['frontFrame', 'front']] as const) {
+  // two pictures are laid out by their shapes, which are known by their files
+  if (c.data.image2) data.pictureNames = [c.data.image, c.data.image2];
+  for (const [key, of] of [['imageFrame', 'image'], ['image2Frame', 'image2'], ['cutoutFrame', 'cutout'], ['frontFrame', 'front']] as const) {
     const frame = c.data[key] as { of?: unknown } | undefined;
     if (frame && frame.of !== c.data[of]) delete data[key];
   }

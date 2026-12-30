@@ -12,6 +12,7 @@
  */
 import { badgeSticker, badgeStickerRect } from './blocks/badge';
 import { BLOCKS, isLarge } from './blocks';
+import { arrangement } from './blocks/image';
 import { title, titleSize } from './blocks/title';
 import type { BlockKind, Box, Column, Flow, LargeBlock, SmallBlock } from './blocks/types';
 import { PAD, drawBase } from './kit';
@@ -219,7 +220,10 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
   const landscape = fc.w > fc.h;
   const largeKind = blocks.find(isLarge) ?? null;
   const large = largeKind ? (BLOCKS[largeKind] as LargeBlock) : null;
-  const split = landscape && !!large && largeKind !== 'board';
+  // two wide pictures side by side on a wide card need its whole width: a lone headline goes above
+  const two = landscape && largeKind === 'image' ? arrangement(d, true) : null;
+  const under = !!two && two.side && !two.tall && blocks.every((k) => k === 'title' || k === 'image' || !shows(k, d));
+  const split = landscape && !!large && largeKind !== 'board' && !under;
   const about = {
     split,
     alone: blocks.length === 1 || loneBlock(d, blocks) === 'stat',
@@ -250,7 +254,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
   inColumn.forEach((kind, i) => {
     const rest = inColumn.slice(i + 1).filter((k) => !isLarge(k));
     if (large && kind === largeKind) {
-      const preferred = large.top(d, landscape);
+      const preferred = large.top(d, landscape, under);
       if (!rest.length) {
         const top = Math.max(preferred, flow.after === null ? 0 : clearOf(flow));
         const bleed = kind === 'device';
@@ -275,7 +279,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     const grow = !large || split || (before && largeKind !== 'chart');
     // one that can sit lower at the same size lets the headline take that room too
     const sinks = before && !rest.length ? (large!.lowest?.(d, fc) ?? 0) : 0;
-    const above = before ? Math.max(large!.top(d, landscape), sinks) - ABOVE_GAP : undefined;
+    const above = before ? Math.max(large!.top(d, landscape, under), sinks) - ABOVE_GAP : undefined;
     let baseline: number | undefined;
     const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room, grow, above, settled: (b) => (baseline = b) });
     // a block with nothing to show leaves the flow as it was

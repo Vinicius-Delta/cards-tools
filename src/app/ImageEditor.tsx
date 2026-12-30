@@ -28,6 +28,8 @@ export interface Target {
   side?: Side;
   /** The card's field the picture is in, when it is not `image`. */
   field?: string;
+  /** What to call it when it shares the card with another: "Image 1", "Image 2". */
+  name?: string;
 }
 
 /** Where the framing of a target is kept in its card's data. */
@@ -56,7 +58,8 @@ export async function cardSurface(project: Project, cardId: string, targets: Tar
     ctx.imageSmoothingQuality = 'high';
     type.draw(
       { ctx, w: fs.w, h: fs.h, theme: input.theme, type: typeface(input.fonts), brand: input.brand, footer: input.footer, index: input.index, total: input.total, onPicture: (b) => (area = { ...b }) },
-      side ? { ...data, [key]: f, compareShow: side } : { ...data, [key]: f },
+      // of two pictures, the card is asked where this one is
+      { ...data, [key]: f, ...(side ? { compareShow: side } : {}), ...(targets[i].name ? { imageShow: targets[i].field === 'image2' ? 1 : 0 } : {}) },
       prepared,
       type.duration(data),
     );
@@ -353,8 +356,8 @@ export function ImageEditor({
           {targets.length > 1 && (
             <div className="pill" role="group" aria-label="Which picture">
               {targets.map((t, i) => (
-                <button type="button" key={t.side} aria-pressed={i === at} onClick={() => show(i)}>
-                  {t.side}
+                <button type="button" key={t.side ?? t.field} aria-pressed={i === at} onClick={() => show(i)}>
+                  {t.side ?? t.name}
                 </button>
               ))}
             </div>

@@ -172,11 +172,15 @@ export function CardContent({
   const openEditor = useCallback((from: DOMRect, side?: Side, field?: PictureField) => setEditing({ card: card.id, from, back: document.activeElement, side, field }), [card.id]);
   const framed = editing?.field ?? 'image';
   // the pictures the editor is on: the card's own, or whichever screens its before and after has
+  // two pictures share the image block: the window holds both
+  const paired = (framed === 'image' || framed === 'image2') && !!data.image2 && !!(card.blocks ?? templateBlocks(card.type))?.includes('image');
   const targets: Target[] = editing?.side
     ? (['Before', 'After'] as const).filter((side) => data[`compare${side}`]).map((side) => ({ side, asset: String(data[`compare${side}`]) }))
-    : data[framed]
-      ? [{ asset: String(data[framed]), field: framed }]
-      : [];
+    : paired
+      ? (['image', 'image2'] as const).map((field, i) => ({ field, name: `Image ${i + 1}`, asset: String(data[field] ?? '') })).filter((t) => t.asset)
+      : data[framed]
+        ? [{ asset: String(data[framed]), field: framed }]
+        : [];
   const closeEditor = (): void => {
     const back = editing?.back;
     setEditing(null);
@@ -243,13 +247,14 @@ export function CardContent({
       {editing?.card === card.id && targets.length > 0 && (
         <ImageEditor
           targets={targets}
-          initial={targets.map(({ asset, side }) => {
+          initial={targets.map((target) => {
+            const { asset, side } = target;
             // a framing left from another picture is not this one's
-            const saved = side ? sideFraming(card.data, side) : (card.data[`${framed}Frame`] as { of?: unknown } | undefined);
+            const saved = side ? sideFraming(card.data, side) : (card.data[frameKey(target)] as { of?: unknown } | undefined);
             return saved && (side || saved.of === asset) ? framingOf(saved) : UNFRAMED;
           })}
           load={(first) => cardSurface(project, card.id, targets, fields.urlOf, first)}
-          start={Math.max(0, targets.findIndex((t) => t.side === editing.side))}
+          start={Math.max(0, targets.findIndex((t) => (editing.side ? t.side === editing.side : t.field === framed)))}
           origin={editing.from}
           onCancel={closeEditor}
           onDone={(frames) => {

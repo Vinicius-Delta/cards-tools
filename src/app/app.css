@@ -1023,3 +1023,10 @@ button.picker.typepick > span { display: flex; align-items: center; gap: 8px; }
 .dragging li.lifted.stacked button { outline: 1.5px solid var(--accent); outline-offset: 0; box-shadow: 8px 8px 0 -1.5px #2c2d33, 8px 8px 0 0 var(--accent), 16px 16px 0 -1.5px #2c2d33, 16px 16px 0 0 var(--accent), 0 22px 40px 10px rgba(0, 0, 0, 0.55); }
 .dragging .cardrow.lifted.stacked { box-shadow: 6px 6px 0 -1px #2f3036, 6px 6px 0 0 var(--accent), 0 16px 34px 4px rgba(0, 0, 0, 0.55); }
 .dragging .cardrow.lifted.stacked::after { top: -10px; right: 2px; width: 24px; height: 24px; font-size: 12px; }
+
+/* the image block with a second picture */
+.addsecond { width: 100%; margin-top: 8px; padding: 10px; border: 1.5px dashed var(--accent); border-radius: 10px; background: none; color: var(--accent); font-weight: 600; }
+.addsecond:hover:not(:disabled), .addsecond.over { border-color: var(--accent); background: rgba(232, 164, 94, 0.12); }
+.pairfield { margin-top: 6px; }
+.pairfield .shot b { padding: 0; width: 24px; height: 24px; display: grid; place-items: center; }
+.pairlabel { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }

@@ -51,6 +51,13 @@ smaller to stay in the frame and clear of the cards; they are listed when even t
 ends in "…", and so is a header that does not fit. Chips and names on charts can be shortened without being
 listed, and the captions under cards are not drawn.
 
+## Pictures
+
+- `add_image` puts a picture on a card. `field: "image2"` adds a second one to a card with an image
+  block, and `data.imageLayout` (`auto`, `stacked` or `side`) says how the two share it. With `auto`,
+  wide pictures stack on a portrait card and sit side by side under the title on a wide one; tall
+  pictures sit side by side.
+
 ## Videos and export
 
 - `import_pptx` makes cards from a .pptx file: per slide an editable card or a picture of the slide

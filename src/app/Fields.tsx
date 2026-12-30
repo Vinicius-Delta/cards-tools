@@ -9,7 +9,7 @@ import { defaultFor } from '../project/schema';
 import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from '../project/site';
 import { Swatches } from './CollectibleFields';
 import { ChartPicker } from './ChartPicker';
-import { DropZone } from './DropZone';
+import { DropZone, useFileDrop } from './DropZone';
 import { TrashIcon } from './icons';
 
 /** What the form needs from the app: image storage. */
@@ -27,7 +27,7 @@ const PreviewContext = createContext<React.RefObject<HTMLVideoElement | null>>({
 /** Opens the image editor from the button at `from`, on the card's picture or one side of its before and after. */
 export const ImageEditContext = createContext<((from: DOMRect, side?: Side, field?: PictureField) => void) | undefined>(undefined);
 /** The card's fields a picture can be framed in: its picture and, on an immersive card, the other layers. */
-export type PictureField = 'image' | 'cutout' | 'front';
+export type PictureField = 'image' | 'image2' | 'cutout' | 'front';
 
 /** `key` lets the store merge consecutive edits to the same input into one undo step. */
 export type OnChange = (value: unknown, coalesceKey?: string) => void;
@@ -77,6 +77,8 @@ export function Fields({
       {f.section ? <h4 className="sec">{f.section}</h4> : null}
       {f.kind === 'image' && f.compare ? (
         <CompareField data={data} onChange={onChange} />
+      ) : f.kind === 'image' && f.pair ? (
+        <PairField data={data} onChange={onChange} />
       ) : f.kind === 'image' && f.site ? (
         <SiteField data={data} onChange={onChange} />
       ) : f.kind === 'number' && f.trim ? (
@@ -487,8 +489,117 @@ function CompareField({ data, onChange }: { data: Record<string, unknown>; onCha
   );
 }
 
+const LAYOUTS = ['auto', 'stacked', 'side'];
+const LAYOUT_NAMES = ['Auto', 'Stacked', 'Side by side'];
+const LAYOUT_SAYS = ['Follows the shape of the pictures.', 'One above the other, in every format.', 'Next to each other, in every format.'];
+
+/** The image block's pictures: one, with room to add a second; with two, each on its own and how they are laid out. */
+function PairField({ data, onChange }: { data: Record<string, unknown>; onChange: (key: string, value: unknown, coalesceKey?: string) => void }): React.JSX.Element {
+  const ctx = useContext(FieldContext);
+  const editImage = useContext(ImageEditContext);
+  const first = str(data.image);
+  const second = str(data.image2);
+  // each change below is one step to undo, however many values it writes
+  const set = (values: Record<string, unknown>): void => {
+    const step = `pair:${Date.now()}`;
+    for (const [key, v] of Object.entries(values)) onChange(key, v, step);
+  };
+  // two files at once fill both, in order
+  const add = async (keys: string[], files: File[]): Promise<void> => {
+    const names = await Promise.all(files.slice(0, keys.length).map((f) => ctx.addImage(f))).catch(() => null);
+    if (names) set(Object.fromEntries(names.map((name, i) => [keys[i], name])));
+  };
+
+  if (!second) {
+    return (
+      <>
+        <ImageField value={first} framed onChange={(v) => onChange('image', v)} onMany={(f) => void add(['image', 'image2'], f)} />
+        {first && !isVideoName(first) ? <AddSecond onFiles={(f) => void add(['image2'], f)} /> : <small className="hint">Without one, the card shows a sample picture.</small>}
+      </>
+    );
+  }
+
+  // a framing stays with its picture
+  const swap = (): void => set({ image: second, image2: first, imageFrame: data.image2Frame, image2Frame: data.imageFrame });
+  // the second moves up when the first goes
+  const remove = (n: number): void => set({ ...(n === 1 ? { image: second, imageFrame: data.image2Frame } : {}), image2: '', image2Frame: undefined });
+  const slot = (n: number, key: 'image' | 'image2', value: string): React.JSX.Element => {
+    const url = value && !isVideoName(value) ? ctx.urlOf(value) : undefined;
+    return (
+      <DropZone title={`Image ${n}`} hint={value && !url ? 'Missing file' : 'Drop a picture'} choose="Choose file…" onFiles={(f) => void add([key], f)}>
+        {url
+          ? (choose) => (
+              <>
+                <div className="shot">
+                  <img src={url} alt={`Image ${n}`} />
+                  <b>{n}</b>
+                  <button type="button" aria-label={`Remove image ${n}`} title="Remove" onClick={() => remove(n)}>
+                    ✕
+                  </button>
+                </div>
+                <div className="acts">
+                  {editImage && (
+                    <button type="button" aria-label={`Edit image ${n}`} onClick={(e) => editImage(e.currentTarget.getBoundingClientRect(), undefined, key)}>
+                      Edit…
+                    </button>
+                  )}
+                  <button type="button" aria-label={`Replace image ${n}`} onClick={choose}>
+                    Replace…
+                  </button>
+                </div>
+              </>
+            )
+          : undefined}
+      </DropZone>
+    );
+  };
+  const layout = Math.max(0, LAYOUTS.indexOf(str(data.imageLayout)));
+  return (
+    <div className="comparefield pairfield">
+      <div className="slots">
+        {slot(1, 'image', first)}
+        {slot(2, 'image2', second)}
+      </div>
+      <button type="button" onClick={swap}>
+        ↔ Swap images
+      </button>
+      <div>
+        <span className="pairlabel">Layout</span>
+        <Segmented label="Layout" options={LAYOUTS} labels={LAYOUT_NAMES} value={LAYOUTS[layout]} onChange={(v) => onChange('imageLayout', v)} />
+        <small className="hint">{LAYOUT_SAYS[layout]}</small>
+      </div>
+    </div>
+  );
+}
+
+/** The way to a second picture: pick a file, or drop one on it. */
+function AddSecond({ onFiles }: { onFiles: (files: File[]) => void }): React.JSX.Element {
+  const input = useRef<HTMLInputElement>(null);
+  const { over, wrong, take, handlers } = useFileDrop(onFiles);
+  return (
+    <>
+      <button type="button" className={`addsecond ${over ? 'over' : ''}`} {...handlers} onClick={() => input.current?.click()}>
+        + Add second image
+      </button>
+      <small className="hint" role={wrong ? 'alert' : undefined}>
+        {wrong ? 'That file is not a picture.' : 'Click or drop a picture here.'}
+      </small>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          if (e.target.files) take(e.target.files);
+          e.target.value = '';
+        }}
+      />
+    </>
+  );
+}
+
 /** A card's one picture (or video, with `video`): a drop area while it is empty, then what it has. */
-export function ImageField({ value, video, framed, onChange }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void }): React.JSX.Element {
+export function ImageField({ value, video, framed, onChange, onMany }: { value: string; video?: boolean; framed?: boolean; onChange: (v: string) => void; /** Takes several files dropped on it while it is empty. */ onMany?: (files: File[]) => void }): React.JSX.Element {
   const ctx = useContext(FieldContext);
   const editImage = useContext(ImageEditContext);
   const preview = useContext(PreviewContext);
@@ -498,10 +609,13 @@ export function ImageField({ value, video, framed, onChange }: { value: string; 
   const info = isVideo ? ctx.videoInfo(value) : undefined;
   const fileName = value.slice('assets/'.length).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '');
   // a video that could not be added says why in the top bar
-  const add = async (files: File[]): Promise<void> => ctx.addImage(files[0]).then(onChange, () => undefined);
+  const add = async (files: File[]): Promise<void> => {
+    if (files.length > 1 && onMany) return onMany(files);
+    await ctx.addImage(files[0]).then(onChange, () => undefined);
+  };
   const empty = isVideo && !video ? 'The video is kept for the Full image card' : value && !url ? `Missing: ${value}` : video ? 'PNG, JPG, GIF, SVG, MP4, MOV or WebM' : 'PNG, JPG, GIF, WebP or SVG';
   return (
-    <DropZone title={video ? 'Drop an image or video here' : 'Drop an image here'} hint={empty} video={video} onFiles={(f) => void add(f)}>
+    <DropZone title={video ? 'Drop an image or video here' : 'Drop an image here'} hint={empty} video={video} multiple={!!onMany && !url} choose="Choose file…" onFiles={(f) => void add(f)}>
       {url
         ? (choose) => (
             <>
