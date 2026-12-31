@@ -9,6 +9,7 @@ import { MOSAIC, mosaicPick } from '../engine/opening';
 import { CLOSING_TEMPLATES, FORMAT_SIZE, OPENING_TEMPLATES, type CardSpec, type ClosingTemplate, type DeckSpec, type FaceTheme, type OpeningTemplate, type RecapPoint } from '../engine/types';
 import { recapPoints, shownCards, toDeckSpec, type Project } from '../project/schema';
 import { whenBooted } from './boot';
+import { breathe } from './breathe';
 import { FieldContext } from './Fields';
 import { Popover, usePopover } from './Popover';
 
@@ -45,7 +46,10 @@ async function draw(spec: DeckSpec, end: End): Promise<string> {
   try {
     await deck.prepare();
     deck.setSize(w, h);
-    deck.render(painter, (end === 'intro' ? deck.rest.opening : deck.rest.closing) ?? 0);
+    const at = (end === 'intro' ? deck.rest.opening : deck.rest.closing) ?? 0;
+    // the cards are drawn one at a time, so that the window goes on answering meanwhile
+    for (const _ of deck.warm(painter, at)) await breathe();
+    deck.render(painter, at);
     return painter.domElement.toDataURL();
   } finally {
     held?.dispose();
@@ -151,7 +155,9 @@ function usePictures(project: Project, end: End): string[] {
   const cards = shownCards(project);
   // of the cards a "Mosaic" shows four, and the closing's grid all of them
   const seen = end === 'outro' ? [cards, recapPoints(project)] : mosaicPick(toDeckSpec(project, urlOf).cards).map((i) => cards[i]);
-  const key = JSON.stringify([project.format, project[end], project.header, project.theme, project.wallpaper, project.fonts, seen]);
+  // every look is drawn whichever one is in use, so changing it, or hiding the end, redraws nothing
+  const { template: _template, hidden: _hidden, ...words } = project[end];
+  const key = JSON.stringify([project.format, words, project.header, project.theme, project.wallpaper, project.fonts, seen]);
   useEffect(() => {
     const same = kept[end];
     if (same && same.key === key && same.urlOf === urlOf) {

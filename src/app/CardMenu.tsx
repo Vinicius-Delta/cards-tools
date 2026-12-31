@@ -166,6 +166,9 @@ function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose 
     leave();
     action();
   };
+  // drawn as the menu opens, so that they are there by the time the pointer reaches "Change template"
+  const { urlOf } = useContext(FieldContext);
+  const pics = useTemplatePics((id) => ({ ...retypedFace(project, card, retype(card, id).card, urlOf), width: PIC }), [project, card.id], !many);
 
   const shortcut = (e: React.KeyboardEvent): (() => void) | null => {
     if (e.ctrlKey || e.metaKey) {
@@ -250,7 +253,7 @@ function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose 
       {sub ? (
         <div ref={fly} className="cardflyout" role="dialog" aria-label="Change template" style={flyPlace} onPointerEnter={over(true)}>
           <b>Change template</b>
-          <RetypeGrid project={project} card={card} onPick={(id) => run(() => onRetype(card.id, id))} />
+          <RetypeGrid project={project} card={card} pics={pics} onPick={(id) => run(() => onRetype(card.id, id))} />
         </div>
       ) : null}
     </div>,
@@ -258,9 +261,7 @@ function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose 
   );
 }
 
-function RetypeGrid({ project, card, onPick }: { project: Project; card: ProjectCard; onPick: (id: string) => void }): React.JSX.Element {
-  const { urlOf } = useContext(FieldContext);
-  const pics = useTemplatePics((id) => ({ ...retypedFace(project, card, retype(card, id).card, urlOf), width: PIC }), [project, card.id]);
+function RetypeGrid({ project, card, pics, onPick }: { project: Project; card: ProjectCard; pics: string[]; onPick: (id: string) => void }): React.JSX.Element {
   const blocks = card.blocks ?? templateBlocks(card.type);
   // a card whose blocks were changed is none of the templates
   const current = sameBlocks(blocks, templateBlocks(card.type)) ? card.type : '';

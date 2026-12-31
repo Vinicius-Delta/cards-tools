@@ -9,7 +9,9 @@ import type { FaceTheme } from '../engine/types';
 import type { Project, ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
 import { Popover, usePopover } from './Popover';
+import { breathe } from './breathe';
 import { cardFace, faceThumb } from './thumbs';
+import { warmImpact } from '../cards/collectible/impact';
 
 /** The kind of the card being edited, its theme colors and, for a creature, its type. */
 export const CollectibleContext = createContext<{ model: Model; theme: FaceTheme | null; type?: string }>({ model: 'creature', theme: null });
@@ -73,6 +75,22 @@ function CardPicker<T extends string>({ label, field, value, options, project, c
   const { urlOf } = useContext(FieldContext);
   // a card made as a kind that is no longer offered still says what it is
   const name = options.find((o) => o.id === value)?.label ?? MODELS.find((m) => m.id === value)?.label ?? value;
+  // with the kinds in sight one of them is about to be picked: the Impact card's badges are slow to
+  // paint the first time, so they are painted now
+  const choosing = field === 'model' && !!pop.open && options.some((o) => o.id === 'impact');
+  useEffect(() => {
+    if (!choosing) return;
+    let live = true;
+    void (async () => {
+      for (const _ of warmImpact()) {
+        await breathe();
+        if (!live) return;
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [choosing]);
   return (
     <>
       <div className="row">

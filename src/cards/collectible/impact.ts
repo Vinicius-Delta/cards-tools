@@ -459,11 +459,24 @@ const debris = (): HTMLCanvasElement =>
 // ---- the badges -----------------------------------------------------------------------------------
 /** The liquid in a badge churns: four pictures of it, each fading into the next, four seconds round. */
 const PHASES = 4;
+const RADIUS = { orb: 164, ember: 180 };
+const liquid = (kind: 'orb' | 'ember', r: number, i: number): HTMLCanvasElement => memo(`${kind} ${i % PHASES}`, () => (kind === 'orb' ? orb : ember)(r, (i % PHASES) * 0.45));
+
+/** Paints the badges' liquid ahead of the first card that needs it, one picture at a time. */
+export function* warmImpact(): Generator<void> {
+  for (const kind of ['orb', 'ember'] as const) {
+    for (let i = 0; i < PHASES; i++) {
+      liquid(kind, RADIUS[kind], i);
+      yield;
+    }
+  }
+}
+
 function badge(g: Ctx, kind: 'orb' | 'ember', x: number, y: number, r: number, clock: number | null): void {
   const at = clock === null ? 0 : (clock % PHASES) / PHASES;
   const first = Math.floor(at * PHASES);
   const part = at * PHASES - first;
-  const phase = (i: number): HTMLCanvasElement => memo(`${kind} ${i % PHASES}`, () => (kind === 'orb' ? orb : ember)(r, (i % PHASES) * 0.45));
+  const phase = (i: number): HTMLCanvasElement => liquid(kind, r, i);
   const a = phase(first);
   g.drawImage(a, x - a.width / 2, y - a.height / 2);
   if (part > 0.02) {
@@ -768,12 +781,12 @@ function paintCard(o: Drawing, level: number): void {
   setIn(g);
   const beat = animated ? 0.9 + 0.1 * Math.sin((Math.PI * 2 * 3 * c) / IMPACT_LOOP.seconds) : 0.95;
   if (cost !== null) {
-    halo(g, 'orb', 196, 270, 164, beat);
-    badge(g, 'orb', 196, 270, 164, clock);
+    halo(g, 'orb', 196, 270, RADIUS.orb, beat);
+    badge(g, 'orb', 196, 270, RADIUS.orb, clock);
   }
   if (power !== null) {
-    halo(g, 'ember', 1004, 270, 180, beat);
-    badge(g, 'ember', 1004, 270, 180, clock);
+    halo(g, 'ember', 1004, 270, RADIUS.ember, beat);
+    badge(g, 'ember', 1004, 270, RADIUS.ember, clock);
   }
   g.restore();
   // both numbers are painted on one layer: each takes its own half of it

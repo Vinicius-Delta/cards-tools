@@ -2,6 +2,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { CARD_TYPES } from '../cards';
 import type { Project, ProjectCard } from '../project/schema';
+import { breathe } from './breathe';
 import { FieldContext } from './Fields';
 import { cardFace, faceThumb, type FaceInput } from './thumbs';
 
@@ -12,12 +13,22 @@ export const TEMPLATE_LIST = ['blank', 'statement', 'device-mock', 'full-image',
  * One picture per template, redrawn whenever `key` changes. `input` says what to draw for each; the
  * old pictures stay up until the new ones are ready.
  */
-export function useTemplatePics(input: (id: string, index: number) => FaceInput, key: unknown[]): string[] {
+export function useTemplatePics(input: (id: string, index: number) => FaceInput, key: unknown[], wanted = true): string[] {
   const [pics, setPics] = useState<string[]>([]);
   const { urlOf } = useContext(FieldContext);
   useEffect(() => {
+    if (!wanted) return;
     let live = true;
-    void Promise.all(TEMPLATE_LIST.map((t, i) => faceThumb(input(t.id, i)))).then((p) => live && setPics(p.map((x) => x.url)));
+    void (async () => {
+      const urls: string[] = [];
+      // one card at a time: all of them in one go would hold the window still until the last
+      for (const [i, t] of TEMPLATE_LIST.entries()) {
+        urls.push((await faceThumb(input(t.id, i))).url);
+        await breathe();
+        if (!live) return;
+      }
+      setPics(urls);
+    })();
     return () => {
       live = false;
     };

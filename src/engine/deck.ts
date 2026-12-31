@@ -26,6 +26,8 @@ import type { Pose } from './pose';
 import type { ChromeSpot, DeckSpec, Format, ShellColors } from './types';
 import { Backdrop, ON_DARK, ON_LIGHT } from './wallpaper';
 
+/** Seconds of a card's reveal within which one drawing may come out the same as the one before. */
+const NEAR = 0.25;
 /** How dark the cards' shadows fall on the page. */
 const GROUND_SHADE = 0.22;
 const DEFAULT_BG = '#e7e4df';
@@ -103,6 +105,8 @@ interface Face {
   version: number;
   /** The face's pixels, kept only while its content is coming in, to tell a redraw that changed nothing. */
   pixels: Uint32Array | null;
+  /** The point of its reveal it was last drawn at. */
+  drawnAt: number;
   /** How long its effects have moved on beyond its clock, under a pointer on a still picture. */
   drift: number;
   /** Set on a card with a before and after: where its frame is, and where the viewer holds the divider. */
@@ -256,7 +260,7 @@ export class DeckScene {
         small.imageSmoothingQuality = 'high';
         tex.image = small.canvas;
       }
-      return { made, type, data, shape, canvas, ctx, small, tex, prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null, zooms: [] };
+      return { made, type, data, shape, canvas, ctx, small, tex, prepared: null, duration: type.duration(data), animations: [], video: null, dive: spec.format === '4:5' ? null : (type.dive?.(data) ?? null), veil: null, lastKey: '', version: 0, pixels: null, drawnAt: 0, drift: 0, compare: c.blocks?.includes('compare') ? { area: null, split: null } : null, zooms: [] };
     });
 
     const backMade = JSON.stringify([spec.back, spec.format]);
@@ -768,7 +772,10 @@ export class DeckScene {
       // same. Those are told apart, so the texture and the frame are not sent again.
       const arriving = !f.animations.length && !loop && !lean && at < f.duration;
       // (a first drawing has nothing to be compared with, and reading it back is slow)
-      const pixels = !first && (arriving || f.pixels) ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
+      // (nor is there anything to tell apart after a jump to another moment: nothing to read back)
+      const near = Math.abs(at - f.drawnAt) < NEAR;
+      f.drawnAt = at;
+      const pixels = !first && (f.pixels || (arriving && near)) ? new Uint32Array(ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data.buffer) : null;
       if (!pixels || !f.pixels || !samePixels(pixels, f.pixels)) {
         f.version++;
         if (f.small) {
@@ -1453,7 +1460,12 @@ export class DeckScene {
   }
 
   /** A card for the wall: its still picture. */
-  private readonly onWall = (i: number): WallFace => ({ canvas: this.drawStill(i), radius: this.faceRadius(i) });
+  private readonly onWall = (i: number): WallFace => {
+    const face = this.drawStill(i);
+    // a deck drawn small has each face at a smaller size already, which is far quicker to scale
+    const canvas = this.faces[i].small?.canvas ?? face;
+    return { canvas, radius: (this.faceRadius(i) * canvas.width) / face.width };
+  };
 
   /**
    * As the wall comes in, the cards that left take their shadows with them: a long deck's pile,
@@ -1471,6 +1483,21 @@ export class DeckScene {
   private drawWall(renderer: THREE.WebGLRenderer, t: number): void {
     const state = this.timeline.wall?.at(t);
     if (state && state.alpha > 0.001) this.cardWall?.render(renderer, this.onWall, state.time, state.alpha);
+  }
+
+  /**
+   * Draws the faces that `render` at `t` will need, pausing after each card, for a caller that has
+   * the time to spread them out.
+   */
+  *warm(renderer: THREE.WebGLRenderer, t: number): Generator<void> {
+    for (let i = 0; this.cardWall && i < this.faces.length; i++) {
+      this.cardWall.ahead(this.onWall, renderer.capabilities.maxTextureSize, 1);
+      yield;
+    }
+    for (let i = 0; i < this.faces.length; i++) {
+      this.drawFace(i, this.liveTime(i, t));
+      yield;
+    }
   }
 
   render(renderer: THREE.WebGLRenderer, t: number): void {
