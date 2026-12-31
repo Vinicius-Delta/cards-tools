@@ -1486,18 +1486,43 @@ export class DeckScene {
   }
 
   /**
-   * Draws the faces that `render` at `t` will need, pausing after each card, for a caller that has
-   * the time to spread them out.
+   * Draws what `render` at `t` will need, pausing after each card, for a caller that has the time
+   * to spread it out. Each pause says how far along it is, from 0 to 1. With `send`, each face that
+   * will be seen also goes to the renderer, which is the other half of a first picture's wait.
+   * `t` is asked for again at each card, for a caller whose time moves on meanwhile.
    */
-  *warm(renderer: THREE.WebGLRenderer, t: number): Generator<void> {
-    for (let i = 0; this.cardWall && i < this.faces.length; i++) {
-      this.cardWall.ahead(this.onWall, renderer.capabilities.maxTextureSize, 1);
-      yield;
+  *warm(renderer: THREE.WebGLRenderer, t: () => number, send = false): Generator<number> {
+    const n = this.faces.length;
+    const veil = (at: number): number => this.timeline.wall?.at(at).alpha ?? 0;
+    // a wall's own pictures, only for a time the wall is in
+    const walled = this.cardWall !== null && veil(t()) > 0.001;
+    const total = walled ? 2 * n : n;
+    let done = 0;
+    for (let i = 0; walled && i < n; i++) {
+      this.cardWall?.ahead(this.onWall, renderer.capabilities.maxTextureSize, 1);
+      yield ++done / total;
     }
-    for (let i = 0; i < this.faces.length; i++) {
-      this.drawFace(i, this.liveTime(i, t));
-      yield;
+    for (let i = 0; i < n; i++) {
+      const at = t();
+      this.drawFace(i, this.liveTime(i, at));
+      if (send && this.inSight(i, at)) renderer.initTexture(this.faces[i].tex);
+      yield ++done / total;
     }
+  }
+
+  /** Whether card i is in the picture at `t`: a face out of it is not sent to the renderer. */
+  private inSight(i: number, t: number): boolean {
+    // under a wall in full the cards are not seen
+    if ((this.timeline.wall?.at(t).alpha ?? 0) >= 1) return false;
+    const { group, face } = this.cards[i];
+    const p = this.posesAt(t)[i];
+    group.position.set(p.x, p.y, p.z);
+    group.rotation.set(p.rx, p.ry, p.rz);
+    group.scale.setScalar(p.s);
+    group.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld();
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    return view.intersectsObject(face);
   }
 
   render(renderer: THREE.WebGLRenderer, t: number): void {

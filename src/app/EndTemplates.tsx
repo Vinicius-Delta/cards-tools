@@ -48,7 +48,7 @@ async function draw(spec: DeckSpec, end: End): Promise<string> {
     deck.setSize(w, h);
     const at = (end === 'intro' ? deck.rest.opening : deck.rest.closing) ?? 0;
     // the cards are drawn one at a time, so that the window goes on answering meanwhile
-    for (const _ of deck.warm(painter, at)) await breathe();
+    for (const _ of deck.warm(painter, () => at)) await breathe();
     deck.render(painter, at);
     return painter.domElement.toDataURL();
   } finally {

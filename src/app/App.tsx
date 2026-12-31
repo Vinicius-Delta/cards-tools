@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { booted } from './boot';
+import { booted, whenBooted } from './boot';
+import { DrawingNotice } from './DrawingNotice';
 import { DeckGrid } from './DeckGrid';
 import { FromImages } from './FromImages';
 import { FromDocument, IMPORT_NAME, kindOf, type DocumentKind } from './FromDocument';
@@ -114,6 +115,8 @@ export function App(): React.JSX.Element {
     if (!canvasRef.current || !stageRef.current) return;
     const p = new Preview(canvasRef.current, stageRef.current);
     p.interactive = true;
+    // while the splash is up, its cards are drawn at once
+    void whenBooted.then(() => (p.inTurns = true));
     setPreview(p);
     return () => {
       p.dispose();
@@ -1096,6 +1099,7 @@ export function App(): React.JSX.Element {
                 }}
               />
             ) : null}
+            {preview && canvasRef.current ? <DrawingNotice preview={preview} canvas={canvasRef.current} /> : null}
             {project.cards.length === 0 ? <div className="empty">No cards yet.<br />Use “+ Add card” on the left.</div> : null}
             {hiddenStill ? <HiddenStill project={project} position={selectedIndex} /> : null}
             {!hiddenStill && project.cards.length > 0 && videoCards.length === 0 ? (

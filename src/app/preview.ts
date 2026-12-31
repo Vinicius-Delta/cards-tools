@@ -58,6 +58,18 @@ export async function finishExport(signal?: AbortSignal): Promise<ExportResult> 
 }
 
 /**
+ * How long one turn of drawing goes on before it gives way, in ms, counted after its first step:
+ * that one may first have to wait for the last frame to be on screen.
+ */
+const TURN = 40;
+
+/** How far a picture that is taking several turns to draw has got, in cards. */
+export interface Drawing {
+  done: number;
+  total: number;
+}
+
+/**
  * Owns the WebGL renderer and the current DeckScene, outside React. The UI calls `setDeck` whenever
  * the project changes (the old scene is disposed once the new one is ready), and reads time/playing
  * through `subscribe`.
@@ -78,6 +90,13 @@ export class Preview {
   private busy = false; // exporting: the preview loop must not touch the canvas
   /** The editor's own picture: effects move without repeating, and cards lean with the pointer. */
   interactive = false;
+  /** Draws a picture that takes long over several frames, the one before it staying on screen. */
+  inTurns = false;
+  /** The canvas was just cleared: the next picture cannot wait. */
+  private atOnce = false;
+  private job: { deck: DeckScene; steps: Generator<number>; at: number; passes: number; far: number } | null = null;
+  private progress: Drawing | null = null;
+  private readonly watchers = new Set<() => void>();
   private raf = 0;
   private readonly listeners = new Set<() => void>();
   private readonly resizeObs: ResizeObserver | null;
@@ -160,6 +179,16 @@ export class Preview {
     for (const l of this.listeners) l();
   }
 
+  /** The picture still being drawn, when it did not fit in one frame. */
+  get drawing(): Drawing | null {
+    return this.progress;
+  }
+  // its own list, so that only what shows it is told at every step
+  watchDrawing = (fn: () => void): (() => void) => {
+    this.watchers.add(fn);
+    return () => this.watchers.delete(fn);
+  };
+
   // ---- control ---------------------------------------------------------------------------------
   /** Swaps in a new deck once its assets are loaded; stale calls (superseded by a newer one) are dropped. */
   async setDeck(spec: DeckSpec): Promise<void> {
@@ -196,6 +225,8 @@ export class Preview {
     this.retire();
     this.deck?.dispose();
     this.deck = null;
+    this.stopDrawing();
+    this.shown = '';
     this.t = 0;
     this.playing = false;
     this.stopAt = null;
@@ -321,6 +352,7 @@ export class Preview {
     this.renderer.setSize(Math.floor(w), Math.floor(h), false);
     this.applySize();
     this.dirty = true;
+    this.atOnce = true;
   }
 
   private applySize(): void {
@@ -359,13 +391,54 @@ export class Preview {
     return d ? { count: d.cardCount, typeOf: (i) => d.typeOf(i) } : null;
   }
 
+  /** One turn of drawing what the picture needs; true once it is all there. */
+  private drawTurn(deck: DeckScene): boolean {
+    const start = (): Generator<number> => deck.warm(this.renderer, () => this.t, true);
+    if (this.job?.deck !== deck) this.job = { deck, steps: start(), at: this.t, passes: 1, far: 0 };
+    const job = this.job;
+    let until = 0;
+    for (;;) {
+      const step = job.steps.next();
+      if (step.done) {
+        // the time moved on meanwhile: the cards are gone over again, quickly for those unchanged.
+        // Not for ever, so that a picture always comes, however much is asked in the meantime.
+        if (job.at === this.t || job.passes >= 3) return true;
+        job.steps = start();
+        job.at = this.t;
+        job.passes++;
+        continue;
+      }
+      job.far = Math.max(job.far, step.value);
+      const now = performance.now();
+      until ||= now + TURN;
+      if (now >= until) break;
+    }
+    const total = deck.cardCount;
+    this.report({ done: Math.floor(job.far * total), total });
+    return false;
+  }
+
+  private stopDrawing(): void {
+    this.job = null;
+    this.report(null);
+  }
+
+  private report(next: Drawing | null): void {
+    if (next?.done === this.progress?.done && next?.total === this.progress?.total) return;
+    this.progress = next;
+    for (const l of this.watchers) l();
+  }
+
   private retire(): void {
     this.retired?.dispose();
     this.retired = null;
   }
 
   private tick(now: number): void {
-    if (this.busy) return;
+    if (this.busy) {
+      this.stopDrawing();
+      return;
+    }
     this.deck?.syncVideo(this.t, this.playing);
     let moved = false;
     if (this.playing) {
@@ -389,6 +462,11 @@ export class Preview {
       if (this.interactive && this.deck.stepTilt(dt, this.playing)) this.dirty = true;
     }
     if (this.deck && (this.dirty || (moved && this.deck.signature(this.t) !== this.shown))) {
+      // playing keeps time, and the first picture has nothing to leave on screen meanwhile
+      const mayWait = this.inTurns && !this.playing && !this.atOnce && this.shown !== '';
+      if (mayWait && !this.drawTurn(this.deck)) return;
+      this.atOnce = false;
+      this.stopDrawing();
       this.renderAt(this.t);
       this.shown = this.deck.signature(this.t);
       this.dirty = false;
