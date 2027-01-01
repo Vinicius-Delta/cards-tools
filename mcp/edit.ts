@@ -294,7 +294,7 @@ function fieldView(f: Field): Data {
   if (f.kind === 'number') Object.assign(out, f.min !== undefined ? { min: f.min } : {}, f.max !== undefined ? { max: f.max } : {});
   if (f.kind === 'group') out.fields = f.fields.map(fieldView);
   if (f.kind === 'list') Object.assign(out, { item: fieldView(f.item) }, f.max !== undefined ? { max: f.max } : {});
-  if (f.kind === 'image') out.note = f.video ? 'set with add_image, or add_video for a video' : 'set with add_image';
+  if (f.kind === 'image') out.note = f.video ? 'set with add_image, or add_video for a video' : f.withIcon ? 'a picture in place of the icon; set with add_image, field "<list>.<item number>"' : 'set with add_image';
   if (typeof f.hint === 'string') out.hint = f.hint;
   return out;
 }

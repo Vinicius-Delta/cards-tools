@@ -10,6 +10,7 @@ import { pageUrl, secondsFor, shownAddress, SITE_SCREEN, type SiteDevice } from 
 import { Swatches } from './CollectibleFields';
 import { ChartPicker } from './ChartPicker';
 import { DropZone, useFileDrop } from './DropZone';
+import { IconPicker } from './IconPicker';
 import { PictureLayoutPicker } from './PictureLayout';
 import { TrashIcon } from './icons';
 
@@ -693,7 +694,9 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
     set([...latest.current, ...names].slice(0, field.max));
   };
   const item = field.item;
-  const subs = item.kind === 'group' ? item.fields : null;
+  // a picture picked in the icon's place has no column of its own
+  const subs = item.kind === 'group' ? item.fields.filter((s) => !(s.kind === 'image' && s.withIcon)) : null;
+  const pictureKey = item.kind === 'group' ? item.fields.find((s) => s.kind === 'image' && s.withIcon)?.key : undefined;
   const template = `18px ${field.columns ?? '1fr'} ${field.plain ? 28 : 24}px`;
   const least = items.length <= (field.min ?? 0);
   const name = field.itemLabel ?? 'Item';
@@ -761,7 +764,16 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
             ⋮⋮
           </button>
           {subs ? (
-            subs.map((s) => (
+            subs.map((s) =>
+              s.kind === 'select' && s.icons && pictureKey ? (
+                <IconPicker
+                  key={s.key}
+                  label={`${name} ${i + 1} ${s.label.toLowerCase()}`}
+                  icon={str(obj(it)[s.key])}
+                  image={str(obj(it)[pictureKey])}
+                  onChange={(icon, image) => update(i, { ...obj(it), [s.key]: icon, [pictureKey]: image })}
+                />
+              ) : (
               <Input
                 key={s.key}
                 field={s}
@@ -769,7 +781,8 @@ function ListEditor({ field, value, onChange, path, bare }: Props & { field: Ext
                 value={obj(it)[s.key]}
                 onChange={(v) => update(i, { ...obj(it), [s.key]: v }, `${path}[${i}].${s.key}`)}
               />
-            ))
+              ),
+            )
           ) : item.kind === 'image' ? (
             <ImageBox value={str(it)} onChange={(v) => update(i, v)} />
           ) : (

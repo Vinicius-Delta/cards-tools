@@ -136,6 +136,12 @@ try {
       for (const f of getCardType(card.type).fields) assert.deepEqual(back2.data[f.key], card.data[f.key], `${card.type} -> ${via}: ${f.key}`);
     }
   }
+  // the names of an icon grid follow the card into another list, and its icons come back with it
+  const grid = { ...getFresh('blank'), blocks: ['title', 'icongrid'] as const, data: { icons: [{ icon: 'atom', image: '', label: 'React' }] } };
+  const gridListed = retype({ ...grid, blocks: [...grid.blocks] }, 'checklist');
+  assert.deepEqual(gridListed.card.data.checks, ['React']);
+  assert.ok(gridListed.hidden.includes('Icons'), gridListed.hidden.join('|'));
+  assert.deepEqual(retype(gridListed.card, 'chips').card.data.chips, [{ label: 'React', count: -1 }]);
   // the paragraph and the list follow the card, and edits made on the way come back
   const asCover = retype(statementCard, 'cover');
   assert.equal(asCover.card.data.tagline, statementCard.data.body);

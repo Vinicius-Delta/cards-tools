@@ -62,6 +62,7 @@ function shows(k: BlockKind, d: Data): boolean {
   if (k === 'text') return !!String(d.body ?? '').trim();
   if (k === 'checklist') return !!d.checks?.length;
   if (k === 'chips') return !!(d.chips?.length || d.slots?.length);
+  if (k === 'icongrid') return !!d.icons?.length;
   return true;
 }
 
@@ -100,6 +101,7 @@ const BIGGER: Partial<Record<BlockKind, { up: number; fill: number }>> = {
   stat: ROOMY,
   checklist: ROOMY,
   chips: ROOMY,
+  icongrid: ROOMY,
   chart: ROOMY,
   badge: ROOMY,
   board: ROOMY,
@@ -247,7 +249,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     // measured well down the card: a block that will not start above some line is not counted from 0
     let flow: Flow = { y: fc.h, after };
     for (const k of list) {
-      const y = smallBlock(k, blocks, split, landscape).draw(m, d, LANDED, flow, { ...column, bottom: fc.h * 4, grow: !large || split });
+      const y = smallBlock(k, blocks, split, landscape).draw(m, d, LANDED, flow, { ...column, bottom: fc.h * 4, grow: !large || split, measure: true });
       if (y !== flow.y) flow = { y, after: k };
     }
     return flow.y - fc.h;
@@ -288,7 +290,7 @@ function flowBlocks(fc: FaceContext, d: Data, t: number, blocks: BlockKind[]): P
     const sinks = before && !rest.length ? (large!.lowest?.(d, fc) ?? 0) : 0;
     const above = before ? Math.max(large!.top(d, landscape, under), sinks) - ABOVE_GAP : undefined;
     let baseline: number | undefined;
-    const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room, grow, above, settled: (b) => (baseline = b) });
+    const y = smallBlock(kind, blocks, split, landscape).draw(fc, d, t, flow, { ...column, bottom, room, grow, above, last: i === inColumn.length - 1, settled: (b) => (baseline = b) });
     // a block with nothing to show leaves the flow as it was
     if (y !== flow.y) flow = { y, after: kind, baseline };
   });
@@ -312,7 +314,8 @@ export function cutTexts(fc: FaceContext, d: Data, blocks: BlockKind[]): Cuts {
 }
 
 /** Draws a whole card face made of `blocks`, at local time `t`. */
-export function drawBlocks(fc: FaceContext, d: Data, prepared: Prepared, t: number, blocks: BlockKind[]): void {
+export function drawBlocks(given: FaceContext, d: Data, prepared: Prepared, t: number, blocks: BlockKind[]): void {
+  const fc: FaceContext = { ...given, assets: prepared };
   const { ctx } = fc;
   // a device that runs off the bottom edge leaves no room for the footer
   const plan = flowBlocks(measuring(fc), d, LANDED, blocks);

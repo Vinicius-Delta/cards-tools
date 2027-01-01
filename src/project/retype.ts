@@ -8,6 +8,7 @@
  */
 import { getCardType, rendererFor, sameBlocks, templateBlocks } from '../cards';
 import { MAX_CHECKS } from '../cards/blocks/checklist';
+import { MAX_ICONS } from '../cards/blocks/icongrid';
 import type { BlockKind } from '../cards/blocks';
 import type { Field } from '../cards/types';
 import { isVideoName } from './media';
@@ -51,6 +52,20 @@ const BLOCK_LISTS: Partial<Record<BlockKind, ListSlot>> = {
         // same label keeps its count; a renamed chip keeps the count at its position
         const match = old.find((c) => c.label === label) ?? (items.length === old.length ? old[i] : undefined);
         return { label, count: typeof match?.count === 'number' ? match.count : -1 };
+      });
+    },
+  },
+  icongrid: {
+    id: 'icongrid',
+    key: 'icons',
+    max: MAX_ICONS,
+    read: (v) => arr(v).map((c) => str(obj(c).label)),
+    write(items, previous) {
+      const old = arr(previous).map(obj);
+      return items.slice(0, MAX_ICONS).map((label, i) => {
+        // same label keeps its icon; a renamed item keeps the one at its position
+        const match = old.find((c) => c.label === label) ?? (items.length === old.length ? old[i] : undefined);
+        return { icon: str(match?.icon), image: str(match?.image), label };
       });
     },
   },
@@ -166,6 +181,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
       if (cut > 0) hidden.push(`${plural(cut, 'list item')} (${to.label} shows ${toList.max})`);
       const counted = arr(current[fromList.key]).some((c) => typeof obj(c).count === 'number' && (obj(c).count as number) >= 0);
       if (fromList.id === 'chips' && toList.id !== 'chips' && counted) hidden.push('Chip counts');
+      if (fromList.id === 'icongrid' && toList.id !== 'icongrid' && arr(current[fromList.key]).some((c) => obj(c).icon || obj(c).image)) hidden.push('Icons');
     }
   }
 
@@ -208,7 +224,7 @@ export function retype(card: ProjectCard, toId: string): Retype {
 }
 
 /** A field as the confirmation window names it. */
-const NAMES: Record<string, string> = { image: 'Image', image2: 'Second image', imageLayout: 'Image layout', checks: 'Checklist items', images: 'Screenshots', page: 'Website recording', pageHead: 'Website recording', videoIn: 'Video trim', videoOut: 'Video trim', videoFor: 'Video trim', compareBefore: 'Before picture', compareAfter: 'After picture', compareBeforeLabel: 'Before label', compareAfterLabel: 'After label', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group' };
+const NAMES: Record<string, string> = { image: 'Image', image2: 'Second image', imageLayout: 'Image layout', checks: 'Checklist items', images: 'Screenshots', page: 'Website recording', pageHead: 'Website recording', videoIn: 'Video trim', videoOut: 'Video trim', videoFor: 'Video trim', compareBefore: 'Before picture', compareAfter: 'After picture', compareBeforeLabel: 'Before label', compareAfterLabel: 'After label', rows: 'Board rows', slotsLabel: 'Second group title', slots: 'Second group', icons: 'Icon grid' };
 
 function describe(f: Field, v: unknown): string {
   const name = NAMES[f.key] ?? f.block ?? f.label.replace(/ \(.*\)$/, '');

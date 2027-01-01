@@ -20,7 +20,7 @@ import { rendererFor } from '../src/cards';
 import { CLOSING_TEMPLATES, OPENING_TEMPLATES, type ClosingTemplate, type OpeningTemplate } from '../src/engine/types';
 import { connectedDir, PRESENCE_MS, remove, writeJson, type Connected } from '../electron/agent-files';
 import { takeVideo } from '../electron/video-file';
-import { usedAssets } from '../src/project/schema';
+import { defaultFor, usedAssets } from '../src/project/schema';
 import { cardView, describe, findCard, makeCard, projectView, startProject, updateCard, updateProject, type CardInput } from './edit';
 import { Renderer, type Part } from './render';
 import { Refusal, Store } from './store';
@@ -355,7 +355,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
   server.registerTool(
     'add_image',
     {
-      description: 'Copies a picture from this computer into the project and puts it on a card. field: "image" (default), "image2" (a second picture on a card with an image block, shown beside or under the first; its data.imageLayout is "auto", "stacked", "side", or on a 16:9 project "side-top" or "side-left" to also place the headline), "cutout" (the figure of a collectible, a transparent png), "front" (the props of an immersive collectible, behind its figure, a transparent png), "compareBefore", "compareAfter" or "images" (adds a device screenshot). With card "opening", field is "image" (the picture template), "before" or "after" (the compare template).',
+      description: 'Copies a picture from this computer into the project and puts it on a card. field: "image" (default), "image2" (a second picture on a card with an image block, shown beside or under the first; its data.imageLayout is "auto", "stacked", "side", or on a 16:9 project "side-top" or "side-left" to also place the headline), "cutout" (the figure of a collectible, a transparent png), "front" (the props of an immersive collectible, behind its figure, a transparent png), "compareBefore", "compareAfter", "images" (adds a device screenshot) or "icons.3" (the picture in place of the icon of the third item of an Icon grid; one number past the last adds an item). With card "opening", field is "image" (the picture template), "before" or "after" (the compare template).',
       inputSchema: z.object({ project: projectArg, revision: revisionArg, card: cardRef, file: z.string().describe('Full path of a png, jpg, webp, gif, svg or avif.'), field: z.string().optional() }),
     },
     ({ project, revision, card, file, field = 'image' }) =>
@@ -381,6 +381,20 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
         let id = '';
         const out = await store.change(p, agent(), revision, (draft, _loaded, added) => {
           const target = draft.cards[findCard(draft, card)];
+          // "icons.3": the picture of one item of a list, in the place of its icon
+          const [, key, nth] = /^(\w+)\.(\d+)$/.exec(field) ?? [];
+          const rows = key ? rendererFor(target).fields.find((x) => x.key === key) : undefined;
+          const own = rows?.kind === 'list' && rows.item.kind === 'group' ? rows.item.fields.find((x) => x.kind === 'image' && x.withIcon) : undefined;
+          if (rows?.kind === 'list' && own) {
+            const now = Array.isArray(target.data[key]) ? [...(target.data[key] as Record<string, unknown>[])] : [];
+            const at = Number(nth) - 1;
+            if (at < 0 || at > now.length || (rows.max !== undefined && at >= rows.max)) throw new Refusal(`${key} has ${now.length} items and holds at most ${rows.max}.`);
+            now[at] = { ...(defaultFor(rows.item) as Record<string, unknown>), ...now[at], [own.key]: name, icon: '' };
+            added[name] = bytes;
+            target.data[key] = now;
+            id = target.id;
+            return id;
+          }
           const f = rendererFor(target).fields.find((x) => x.key === field);
           const list = f?.kind === 'list' && f.item.kind === 'image';
           if (!f || (f.kind !== 'image' && !list) || (f.kind === 'image' && f.site)) {

@@ -155,7 +155,7 @@ export function cutsOf(project: Project, card: ProjectCard): string[] {
     const cuts = cutTexts(fc, data, blocks);
     if (cuts.title) out.push('title');
     if (cuts.body) out.push('body');
-    if (cuts.list) out.push(blocks.includes('checklist') ? 'checks' : 'stat.label');
+    if (cuts.list) out.push(blocks.includes('checklist') ? 'checks' : blocks.includes('icongrid') ? 'icons' : 'stat.label');
   } else out.push(...countedFields(card).filter((key) => isCut(fc, card, data, key)));
   const { brand, suffix, footer } = project.header;
   const chrome: [ChromeKey, string][] = [['brand', brand], ['suffix', suffix], ['footer', footer]];

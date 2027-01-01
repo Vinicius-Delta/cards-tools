@@ -87,6 +87,19 @@ try {
   await refused('add_image', { project: file, revision, card: 1, file: '/etc/hostname' }, /full path of a png/);
   const put = await must('add_image', { project: file, revision, card: pictured.added[0].id, file: png });
   revision = put.revision;
+  // an icon grid: ready icons by name, and a picture in the place of one
+  const gridded = await must('add_cards', { project: file, revision, cards: [{ blocks: ['title', 'icongrid'], data: { title: 'The stack', icons: [{ icon: 'atom', label: 'React' }, { label: 'CSS' }] } }] });
+  revision = gridded.revision;
+  const grid = gridded.added[0].id;
+  await refused('update_card', { project: file, revision, card: grid, data: { icons: [{ icon: 'nope', label: 'x' }] } }, /must be one of/);
+  await refused('update_card', { project: file, revision, card: grid, data: { icons: Array.from({ length: 10 }, () => ({ label: 'x' })) } }, /at most 9/);
+  await refused('add_image', { project: file, revision, card: grid, file: png, field: 'icons.5' }, /holds at most 9/);
+  const own = await must('add_image', { project: file, revision, card: grid, file: png, field: 'icons.1' });
+  revision = (await must('add_image', { project: file, revision: own.revision, card: grid, file: png, field: 'icons.3' })).revision;
+  const rows = (await must('read_project', { project: file })).cards.at(-1).data.icons;
+  assert.deepEqual(rows.map((r: { icon: string; image: string; label: string }) => [r.icon, r.image, r.label]), [['', own.picture, 'React'], ['', '', 'CSS'], ['', own.picture, '']]);
+  revision = (await must('remove_card', { project: file, revision, cards: [grid] })).revision;
+
   const saved = await readProjectFile(file, path.join(root, 'work'));
   assert.ok(saved.assets[put.picture], 'the picture is inside the project file');
   const project = JSON.parse(saved.json);

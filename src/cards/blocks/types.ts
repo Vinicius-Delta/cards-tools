@@ -1,6 +1,6 @@
 import type { FaceContext, Field } from '../types';
 
-export type BlockKind = 'title' | 'text' | 'stat' | 'chips' | 'checklist' | 'image' | 'compare' | 'device' | 'badge' | 'board' | 'chart';
+export type BlockKind = 'title' | 'text' | 'stat' | 'chips' | 'icongrid' | 'checklist' | 'image' | 'compare' | 'device' | 'badge' | 'board' | 'chart';
 
 /** Where a small block starts: the bottom of what is above it, and what that was. */
 export interface Flow {
@@ -24,6 +24,10 @@ export interface Column {
   above?: number;
   /** A headline reports the baseline of its last line. */
   settled?: (baseline: number) => void;
+  /** Only the block's height is wanted, to leave room for it: one that can shrink answers with less than its most. */
+  measure?: boolean;
+  /** No block comes after this one. */
+  last?: boolean;
   /** Two columns (16:9 with a large block beside the text). */
   split: boolean;
   /** Nothing else on the card shows anything. */

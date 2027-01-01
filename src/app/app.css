@@ -359,6 +359,16 @@ svg.dots { flex: none; fill: #8b8d96; }
 
 .pop.insert { display: flex; flex-direction: column; gap: 6px; width: 232px; padding: 8px; }
 .pop.insert small { padding: 4px 4px 0; }
+/* the icon of an Icon grid's item, and the panel that picks it */
+.listrow .iconpick { display: grid; place-content: center; width: 36px; height: 28px; padding: 0; }
+.listrow .iconpick.none { border-style: dashed; color: var(--muted); }
+.iconpick img, .pop.icons .upload img { width: 18px; height: 18px; object-fit: cover; border-radius: 4px; }
+.pop.icons { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.pop.icons .icongrid { display: grid; grid-template-columns: repeat(6, 34px); gap: 4px; }
+.pop.icons .icongrid button { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+.pop.icons button[aria-pressed='true'] { border-color: var(--accent); }
+.pop.icons .upload { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pop.icons .upload.on { border-color: var(--accent); }
 .irow { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid #45464e; border-radius: 8px; background: #222327; text-align: left; cursor: grab; }
 .irow span { flex: 1; }
 .irow em { font-style: normal; font-size: 11px; color: var(--muted); }

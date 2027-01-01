@@ -5,6 +5,7 @@ import { checklist } from './checklist';
 import { chips } from './chips';
 import { compare } from './compare';
 import { device } from './device';
+import { iconGrid } from './icongrid';
 import { image } from './image';
 import { stat } from './stat';
 import { text } from './text';
@@ -17,9 +18,9 @@ export type { Block, BlockKind } from './types';
 export const MAX_BLOCKS = 3;
 
 /** Every block, in the order the insert list shows them. */
-export const BLOCK_ORDER: BlockKind[] = ['title', 'text', 'stat', 'chart', 'chips', 'checklist', 'image', 'compare', 'device', 'badge', 'board'];
+export const BLOCK_ORDER: BlockKind[] = ['title', 'text', 'stat', 'chart', 'chips', 'icongrid', 'checklist', 'image', 'compare', 'device', 'badge', 'board'];
 
-export const BLOCKS: Record<BlockKind, Block> = { title: title(150), text, stat, chart, chips, checklist, image, compare, device, badge, board };
+export const BLOCKS: Record<BlockKind, Block> = { title: title(150), text, stat, chart, chips, icongrid: iconGrid, checklist, image, compare, device, badge, board };
 
 /** Chart, image, before and after, device, badge and board each fill the card: only one of them fits. */
 export const isLarge = (k: BlockKind): boolean => BLOCKS[k].large;

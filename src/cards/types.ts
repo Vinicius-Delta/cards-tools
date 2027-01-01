@@ -42,6 +42,8 @@ export interface FaceContext {
   total: number;
   /** Seconds since the content started, not stopping at `duration`: animated pictures loop on it. */
   clock?: number;
+  /** What the card's blocks loaded, by block: for a small block that draws pictures. */
+  assets?: Partial<Record<string, unknown>>;
   /** Set on the editor's screen, which lays the card's `screenFx` over it: the card leaves it out. */
   screen?: boolean;
   /** How the pointer leans the card on the editor's screen, for a type whose layers part with it. */
@@ -135,8 +137,11 @@ export type Field = FieldLayout &
     | { key: string; label: string; kind: 'check'; on?: boolean }
     /** `theme`: one of the theme's five colors, or a hex ('' picks by itself). */
     | { key: string; label: string; kind: 'color'; theme?: boolean }
-    /** `video`: a video file may go here too. `site`: it is recorded from a web page, not picked. */
-    | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean; compare?: boolean; pair?: boolean }
+    /**
+     * `video`: a video file may go here too. `site`: it is recorded from a web page, not picked.
+     * `withIcon`: a picture that stands for the icon beside it, picked in the same place.
+     */
+    | { key: string; label: string; kind: 'image'; video?: boolean; site?: boolean; compare?: boolean; pair?: boolean; withIcon?: boolean }
     /** `emptyValue`: the stored number that an empty box stands for. */
     /** `trim`: the strip that sets which part of a video plays. */
     /** `slider`: dragged between `min` and `max`, with the number and `unit` beside it. */
@@ -144,8 +149,9 @@ export type Field = FieldLayout &
     /**
      * `segmented`: side-by-side buttons instead of a dropdown, labelled with `optionLabels`.
      * `pictures`: a button that opens one small picture per option (the chart's views).
+     * `icons`: a button that opens the ready icons, and takes a picture for the `withIcon` field.
      */
-    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean; pictures?: boolean; swatches?: 'card' | 'border' }
+    | { key: string; label: string; kind: 'select'; options: string[]; optionLabels?: string[]; segmented?: boolean; pictures?: boolean; swatches?: 'card' | 'border'; icons?: boolean }
     /** `columns`: CSS grid columns that lay the sub-fields out in one row. */
     | { key: string; label: string; kind: 'group'; fields: Field[]; columns?: string }
     /**
