@@ -92,13 +92,6 @@ export class Preview {
   interactive = false;
   /** Draws a picture that takes long over several frames, the one before it staying on screen. */
   inTurns = false;
-  /** Places on cards to outline on the editor's screen, by card of the deck. */
-  private marks: DeckScene['marks'] = new Map();
-
-  mark(marks: DeckScene['marks']): void {
-    this.marks = marks;
-    this.dirty = true;
-  }
   /** The canvas was just cleared: the next picture cannot wait. */
   private atOnce = false;
   private job: { deck: DeckScene; steps: Generator<number>; at: number; passes: number; far: number } | null = null;
@@ -466,7 +459,6 @@ export class Preview {
     this.last = now;
     if (this.deck) {
       this.deck.live = this.interactive;
-      this.deck.marks = this.marks;
       if (this.interactive && this.deck.stepTilt(dt, this.playing)) this.dirty = true;
     }
     if (this.deck && (this.dirty || (moved && this.deck.signature(this.t) !== this.shown))) {

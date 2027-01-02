@@ -39,7 +39,6 @@ export function DeckList({
   onMenu,
   locked,
   marked,
-  warned,
 }: {
   project: Project;
   selection: Selection;
@@ -59,8 +58,6 @@ export function DeckList({
   locked?: boolean;
   /** The card the agent changed last. */
   marked?: string;
-  /** How many reading warnings each card has, by id. */
-  warned?: Record<string, { length: number }>;
 }): React.JSX.Element {
   const activeRow = useRef<HTMLButtonElement>(null);
   // the selection follows the video while it plays: keep the picked row in view
@@ -163,7 +160,6 @@ export function DeckList({
                   <b>{cardSummary(c)}</b>
                   <small>
                     {c.hidden ? 'Hidden from the video' : kindOf(c)}
-                    {!c.hidden && warned?.[c.id] ? <em className="warns"> · {warned[c.id].length === 1 ? '1 warning' : `${warned[c.id].length} warnings`}</em> : null}
                   </small>
                 </span>
               </button>

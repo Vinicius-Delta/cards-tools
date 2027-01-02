@@ -51,10 +51,6 @@ smaller to stay in the frame and clear of the cards; they are listed when even t
 ends in "…", and so is a header that does not fit. Chips and names on charts can be shortened without being
 listed, and the captions under cards are not drawn.
 
-A card may also come with `warnings`, which the app shows too, under "Before you export": words with
-low contrast against what is behind them (`ratio`, and what it `needs`) or too small to read on a
-phone (`pt`, an estimate). They block nothing. Collectible cards are not checked.
-
 ## Cards of their own
 
 - `{"type": "poster"}`: a giant headline on a flat color, a picture standing on a band of a second

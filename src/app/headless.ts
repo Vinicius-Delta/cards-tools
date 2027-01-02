@@ -7,7 +7,6 @@ import { ASSET_REF } from '../player/data';
 import { exportGif, sequenceSpec, type GifPlan } from './gif';
 import { cutsOf } from './limits';
 import { colorsOfPicture } from './picture-colors';
-import { reviewCard } from './review';
 import { pngNames } from './names';
 import { faceThumb } from './thumbs';
 import type { LaunchArgs } from '../renderer/api';
@@ -47,7 +46,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
     if (args.preview) {
       // cards as they rest in the video, one picture each, and what of their words is cut
       const shown = shownCards(project);
-      const out: { card: number | string; file: string; cut: string[]; warnings?: unknown[]; hidden?: boolean }[] = [];
+      const out: { card: number | string; file: string; cut: string[]; hidden?: boolean }[] = [];
       for (const n of args.pick) {
         const card = project.cards[n - 1];
         if (!card) throw new Error(`There is no card ${n}`);
@@ -67,9 +66,7 @@ export async function runHeadless(args: LaunchArgs): Promise<void> {
         });
         const file = `card-${n}.png`;
         await window.api.saveStill(file, await pngOf(picture.canvas));
-        const found = await reviewCard({ type: spec.type, blocks: spec.blocks, data: spec.data, theme: spec.theme, fonts: project.fonts, format: project.format });
-        // where on the card they are is for the editor
-        out.push({ card: n, file, cut: cutsOf(project, card), warnings: found.map(({ box: _box, ...w }) => w) });
+        out.push({ card: n, file, cut: cutsOf(project, card) });
       }
       if (args.ends.length) {
         if (!shown.length) throw new Error('The opening and closing show the cards: add one first');

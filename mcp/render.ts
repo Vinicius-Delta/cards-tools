@@ -27,8 +27,6 @@ export interface Pictured {
   card: Part;
   png: Buffer;
   cut: string[];
-  /** What of a card is hard to read on a phone (app/review.ts). */
-  warnings?: unknown[];
   /** An end that is turned off in the project. */
   hidden?: boolean;
 }

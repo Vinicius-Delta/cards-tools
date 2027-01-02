@@ -30,7 +30,6 @@ import { ASSET_REF } from '../player/data';
 import { cardSummary, DeckList, type Selection } from './Panels';
 import { CardMenu, type MenuAt } from './CardMenu';
 import { MultiPanel, type GroupActions } from './MultiPanel';
-import { ReviewList, useReview } from './ReviewList';
 import { holds, pickCards, type Held } from './selection';
 import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
@@ -1033,18 +1032,6 @@ export function App(): React.JSX.Element {
     [assets, say],
   );
 
-  const warned = useReview(project, fieldCtx.urlOf);
-  // on the editor's screen, the words with too little contrast are outlined on their card
-  useEffect(() => {
-    preview?.mark(
-      new Map(
-        shownCards(projectRef.current).flatMap((c, i) => {
-          const w = warned[c.id]?.find((x) => x.box);
-          return w?.box ? [[i, { ...w.box, label: `${w.ratio!.toFixed(1)}:1` }] as const] : [];
-        }),
-      ),
-    );
-  }, [preview, warned]);
 
   const selectedCard = selectedIndex >= 0 ? project.cards[selectedIndex] : null;
   const hiddenStill = still && selectedCard?.hidden ? selectedCard : null;
@@ -1111,7 +1098,7 @@ export function App(): React.JSX.Element {
         </header>
 
         <aside className="left" hidden={onExportScreen || gridOn} inert={!!exporting}>
-          <DeckList project={project} selection={shown} picked={picked} onSelect={choose} onClear={() => setPicks([])} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onFromPptx={() => setDoc({ kind: 'pptx', file: null })} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} warned={warned} />
+          <DeckList project={project} selection={shown} picked={picked} onSelect={choose} onClear={() => setPicks([])} edit={edit} addCard={addCard} onFromText={() => setPaste('')} onFromImages={() => setFromImages(true)} onFromPptx={() => setDoc({ kind: 'pptx', file: null })} onMenu={(at) => !locked && setMenu(at)} locked={locked} marked={agent.state.phase === 'editing' ? agent.state.changed?.id : undefined} />
         </aside>
         <Sizer kind="left" hidden={onExportScreen || gridOn} />
 
@@ -1201,7 +1188,6 @@ export function App(): React.JSX.Element {
           {tab === 'design' ? (
             <Design project={project} card={selectedCard} edit={edit} library={library} header={{ wanted: chromeWanted, onWanted: gotChrome, onEditing: setChromeEditing }} />
           ) : null}
-          {tab === 'export' ? <ReviewList project={project} warned={warned} onOpen={(id) => select({ kind: 'card', id })} /> : null}
           {tab === 'export' && preview ? (
             <ExportPanel project={project} preview={preview} choice={choice} onChoice={onChoice} gif={gif} edit={edit} canExport={hasApi && !exporting && videoCards.length > 0} onExport={onExport} onFix={fixExample} />
           ) : null}

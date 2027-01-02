@@ -500,7 +500,7 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
     'preview_cards',
     {
       description:
-        'Pictures of up to 8 parts of the video as the app draws them, at rest: cards (by id or position), "opening" and "closing", each with what does not fit in "cut". On a card those fields end in "…"; the words of the opening and closing (intro.*, outro.*) get smaller to fit, and are listed when even the smallest size ends in "…"; header.* leaves the frame or runs into something. Use it after writing, shorten what is listed and look again. Chips and names on charts can be shortened without being listed: read the picture. Captions under cards are not shown. A card may also come with "warnings": words with low contrast against what is behind them, or too small to read on a phone (about pt points). They measure reading, not taste; collectible cards are not checked.',
+        'Pictures of up to 8 parts of the video as the app draws them, at rest: cards (by id or position), "opening" and "closing", each with what does not fit in "cut". On a card those fields end in "…"; the words of the opening and closing (intro.*, outro.*) get smaller to fit, and are listed when even the smallest size ends in "…"; header.* leaves the frame or runs into something. Use it after writing, shorten what is listed and look again. Chips and names on charts can be shortened without being listed: read the picture. Captions under cards are not shown.',
       inputSchema: z.object({ project: projectArg, cards: z.array(cardRef).min(1).max(8) }),
       annotations: { readOnlyHint: true },
     },
@@ -511,8 +511,8 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
         const parts = [...new Set(cards.map((c): Part => (c === 'opening' || c === 'closing' ? c : findCard(loaded, c) + 1)))];
         const pictures = await renderer.preview(p, parts);
         return new Blocks(
-          pictures.flatMap(({ card, png, cut, warnings, hidden }): Content[] => [
-            { type: 'text', text: JSON.stringify({ card, ...(typeof card === 'number' ? { id: loaded.cards[card - 1].id } : {}), ...(hidden ? { hidden } : {}), cut, ...(warnings?.length ? { warnings } : {}) }) },
+          pictures.flatMap(({ card, png, cut, hidden }): Content[] => [
+            { type: 'text', text: JSON.stringify({ card, ...(typeof card === 'number' ? { id: loaded.cards[card - 1].id } : {}), ...(hidden ? { hidden } : {}), cut }) },
             { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
           ]),
         );
