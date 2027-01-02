@@ -30,7 +30,7 @@ import { ASSET_REF } from '../player/data';
 import { cardSummary, DeckList, type Selection } from './Panels';
 import { CardMenu, type MenuAt } from './CardMenu';
 import { MultiPanel, type GroupActions } from './MultiPanel';
-import { ReviewList, useReview } from './Review';
+import { ReviewList, useReview } from './ReviewList';
 import { holds, pickCards, type Held } from './selection';
 import { Preview, type PngKind } from './preview';
 import { HiddenStill } from './HiddenStill';
