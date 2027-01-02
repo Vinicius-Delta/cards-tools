@@ -1,5 +1,5 @@
 /** "Before you export": the cards that are hard to read somewhere, checked as the project changes. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Project } from '../project/schema';
 import { shownCards } from '../project/schema';
 import { cardNumber } from './MultiPanel';
@@ -45,29 +45,40 @@ export function useReview(project: Project, urlOf: (asset: string) => string | u
 }
 
 export function ReviewList({ project, warned, onOpen }: { project: Project; warned: Warned; onOpen: (id: string) => void }): React.JSX.Element | null {
+  const [open, setOpen] = useState(false);
+  const list = useId();
   const cards = shownCards(project).filter((c) => warned[c.id]);
   if (!cards.length) return null;
+  const count = cards.reduce((n, c) => n + warned[c.id].length, 0);
   return (
     <section className="review" aria-label="Before you export">
-      <h4>Before you export</h4>
-      <ul>
-        {cards.map((c) => (
-          <li key={c.id}>
-            {warned[c.id].map((w) => (
-              <div key={w.kind}>
-                <b>
-                  Card {cardNumber(project, c.id)} · {w.kind}
-                </b>
-                <p>{warningText(w)}</p>
-              </div>
-            ))}
-            <button type="button" onClick={() => onOpen(c.id)}>
-              Go to card
-            </button>
-          </li>
-        ))}
-      </ul>
-      <small>A warning never blocks the export. It measures reading, not taste.</small>
+      <button type="button" className="fold" aria-expanded={open} aria-controls={list} onClick={() => setOpen(!open)}>
+        <b>Before you export</b>
+        <span>
+          {count} {count === 1 ? 'warning' : 'warnings'}
+        </span>
+        <i aria-hidden="true" />
+      </button>
+      <div id={list} hidden={!open}>
+        <ul>
+          {cards.map((c) => (
+            <li key={c.id}>
+              {warned[c.id].map((w) => (
+                <div key={w.kind}>
+                  <b>
+                    Card {cardNumber(project, c.id)} · {w.kind}
+                  </b>
+                  <p>{warningText(w)}</p>
+                </div>
+              ))}
+              <button type="button" onClick={() => onOpen(c.id)}>
+                Go to card
+              </button>
+            </li>
+          ))}
+        </ul>
+        <small>A warning never blocks the export. It measures reading, not taste.</small>
+      </div>
     </section>
   );
 }

@@ -1101,7 +1101,11 @@ button.layoutpick .blank, .picturelayouts .blank { background: #3a3b42; }
 /* what is hard to read, before exporting and beside the card in the list */
 .warns { color: var(--accent); font-style: normal; }
 .review { padding: 14px 14px 0; }
-.review h4 { margin: 0 0 8px; font-size: 13px; }
+.review .fold { display: flex; gap: 8px; align-items: center; width: 100%; margin: 0 0 8px; padding: 9px 11px; border: 1px solid var(--accent); border-radius: 9px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 13px; text-align: left; }
+.review .fold span { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.review .fold i { width: 7px; height: 7px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg) translate(-2px, -2px); transition: transform 0.15s ease-out; }
+.review .fold[aria-expanded='true'] i { transform: rotate(225deg) translate(-1px, -1px); }
+@media (prefers-reduced-motion: reduce) { .review .fold i { transition: none; } }
 .review ul { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; padding: 0 6px 0 0; list-style: none; max-height: 264px; overflow-y: auto; }
 .review li { flex-shrink: 0; padding: 9px 11px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 9px; font-size: 12px; }
 .review li p { margin: 3px 0 7px; color: var(--muted); }
