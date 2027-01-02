@@ -543,7 +543,8 @@ export class Preview {
 
   /**
    * One PNG per part of the deck. `frame`: the video's picture at rest, opening and closing included,
-   * at `width` x `height`. `card`: each card alone at its own size, with see-through corners.
+   * at `width` x `height`. `card`: each card alone at its own size, with see-through corners; in a
+   * 4:5 deck a before and after makes two of these, one of each.
    * `post` (for a 4:5 deck): each card fills its picture, the two ends are as on screen, and a before
    * and after makes two pictures, one of each. `captioned` (the other way for a post): every picture
    * is as on screen, words around the card included, and a before and after makes two all the same.
@@ -578,7 +579,7 @@ export class Preview {
         this.renderAt(t);
         return this.canvas;
       };
-      const card = (i: number) => (): HTMLCanvasElement => rounded(deck.drawStill(i), deck.faceRadius(i));
+      const card = (i: number, face = (): HTMLCanvasElement => deck.drawStill(i)) => (): HTMLCanvasElement => rounded(face(), deck.faceRadius(i));
       const post = kind === 'post';
       const captioned = kind === 'captioned';
       const pairs = post || captioned;
@@ -600,7 +601,11 @@ export class Preview {
             if (!deck.hasCompare(i)) return [[`${names.cards[i]}.png`, full(() => deck.drawStill(i))]];
             return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${pairName(side)}.png`, full(() => deck.drawSide(i, side))]);
           })
-        : cards.map((t, i) => [`${names.cards[i]}.png`, kind === 'frame' ? scene(t) : card(i)]);
+        : cards.flatMap((t, i): [string, () => HTMLCanvasElement][] => {
+            if (kind === 'frame') return [[`${names.cards[i]}.png`, scene(t)]];
+            if (deck.format !== '4:5' || !deck.hasCompare(i)) return [[`${names.cards[i]}.png`, card(i)]];
+            return (['Before', 'After'] as const).map((side) => [`${names.cards[i]} - ${pairName(side)}.png`, card(i, () => deck.drawSide(i, side))]);
+          });
       if (kind === 'frame' || pairs) {
         if (opening !== null && pairs && deck.openingCompares) {
           const held = (side: 0 | 1) => (): HTMLCanvasElement => {

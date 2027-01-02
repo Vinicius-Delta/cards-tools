@@ -40,7 +40,7 @@ export interface ExportChoice {
 
 /** What each picture can show, for a video's formats and for a 4:5 post. */
 const PNG_SHOWS: [PngKind, string][] = [['frame', 'Video frame'], ['card', 'Card only']];
-const POST_SHOWS: [PngKind, string][] = [['post', 'Full card'], ['captioned', 'With caption']];
+const POST_SHOWS: [PngKind, string][] = [['post', 'Full card'], ['captioned', 'With caption'], ['card', 'Card only']];
 
 export const FIRST_CHOICE: ExportChoice = { as: 'mp4', gifMode: 'one', one: null, sequence: null, pngKind: 'frame', loopMp4: false, loopGif: true };
 
@@ -107,10 +107,11 @@ export function ExportPanel({
   const duration = useSyncExternalStore(preview.subscribe, () => preview.duration);
   const { width, height } = FORMAT_SIZE[project.format];
   const count = shownCards(project).length;
-  // 4:5 is a post: its pictures are one per card, the card filling each
+  // 4:5 is a post: its pictures are one per card, the card filling each, or the cards by themselves
   const post = project.format === '4:5';
-  const files = post ? postCount(project) : choice.pngKind === 'card' || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
-  const png = choice.pngKind === 'card' && !post ? cardSizes(project) : `${width} × ${height}`;
+  const alone = choice.pngKind === 'card';
+  const files = post ? postCount(project, !alone) : alone || !count ? count : count + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  const png = alone ? cardSizes(project) : `${width} × ${height}`;
   const options: { as: ExportAs; name: string; note: string }[] = [
     { as: 'mp4', name: 'Video (MP4)', note: `${width} × ${height} · 30 fps${count ? ` · ${seconds(duration)}` : ''}` },
     { as: 'gif', name: 'GIF', note: `Loops · up to ${GIF_LIMIT} s` },
@@ -627,12 +628,17 @@ export function GifView({
 export function PngView({ project, urlOf, kind }: { project: Project; urlOf: UrlOf; kind: PngKind }): React.JSX.Element {
   const { shots, total, done, error } = useDrawing(project, urlOf, kind, 640);
   const ends = kind !== 'card' && (!project.intro.hidden || !project.outro.hidden);
-  const pairs = (kind === 'post' || kind === 'captioned') && postCount(project) > shownCards(project).length + (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  // in a post a before and after is two pictures, the card by itself too
+  const around = kind === 'card' ? 0 : (project.intro.hidden ? 0 : 1) + (project.outro.hidden ? 0 : 1);
+  const pairs = project.format === '4:5' && kind !== 'frame' && postCount(project, kind !== 'card') > shownCards(project).length + around;
   return (
     <section className="pnggrid" aria-label="Pictures">
       <header>
         <b role="status">{done ? `${shots.length} ${shots.length === 1 ? 'picture' : 'pictures'}` : total ? `Drawing pictures: ${shots.length} of ${total}` : 'Drawing pictures…'}</b>
-        <span>{kind === 'card' ? 'One per card, with see-through corners' : `One per card${ends ? ', with opening and closing' : ''}${pairs ? ' · Before / after makes two' : ''}`}</span>
+        <span>
+          {kind === 'card' ? 'One per card, with see-through corners' : `One per card${ends ? ', with opening and closing' : ''}`}
+          {pairs ? ' · Before / after makes two' : ''}
+        </span>
       </header>
       {error ? <p role="alert">The preview could not be drawn: {error}</p> : null}
       <ul className={`${project.format === '16:9' ? 'wide' : 'tall'} ${kind}`}>

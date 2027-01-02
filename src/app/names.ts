@@ -43,10 +43,10 @@ export function pngNames(p: Project): PngNames {
 }
 
 /** How many pictures a 4:5 post of this deck makes: a before and after makes two. */
-export function postCount(p: Project): number {
+export function postCount(p: Project, ends = true): number {
   const cards = shownCards(p);
   if (!cards.length) return 0;
   const pairs = cards.filter((c) => (c.blocks ?? templateBlocks(c.type))?.includes('compare')).length;
   const opening = p.intro.hidden ? 0 : p.intro.template === 'compare' && p.intro.before && p.intro.after ? 2 : 1;
-  return cards.length + pairs + opening + (p.outro.hidden ? 0 : 1);
+  return cards.length + pairs + (ends ? opening + (p.outro.hidden ? 0 : 1) : 0);
 }

@@ -535,7 +535,7 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .exportas small { display: block; font-size: 12px; }
 .exportopt { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .exportopt > span { color: var(--muted); }
-.exportopt .seg { grid-template-columns: 1fr 1fr; }
+.exportopt .seg { grid-auto-flow: column; grid-auto-columns: 1fr; }
 .exportopt .seg button { padding: 8px 4px; font-size: 13px; }
 
 /* the strip of parts under the export preview */
