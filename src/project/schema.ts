@@ -260,6 +260,7 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
     });
     data.gapColor = p.theme.palettes[String(c.data.gap ?? '')]?.top ?? GRID_GAP_COLOR;
   }
+  if (c.type === 'poster') data.band = p.theme.palettes[bandOf(p, c)];
   return {
     type: c.type,
     blocks: c.blocks,
@@ -269,6 +270,13 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
     transition: p.transition,
     hold: c.hold,
   };
+}
+
+/** The color set of a poster's band: the one chosen, or the one after the card's. */
+export function bandOf(p: Project, c: ProjectCard): string {
+  const sets = Object.keys(p.theme.palettes);
+  const chosen = String(c.data.bottomColor ?? '');
+  return sets.includes(chosen) ? chosen : sets[(Math.max(0, sets.indexOf(c.palette)) + 1) % sets.length];
 }
 
 /** The cards a grid card shows, in its order. One that was deleted is no longer among them. */

@@ -1084,3 +1084,27 @@ button.layoutpick.wide img, button.layoutpick.wide .blank { width: 66px; height:
 .pop.themes.picturelayouts img, .pop.themes.picturelayouts .blank { display: block; width: 58px; height: 77px; margin: 0 auto; border-radius: 4px; }
 .pop.themes.picturelayouts.wide img, .pop.themes.picturelayouts.wide .blank { width: 90px; height: 60px; }
 button.layoutpick .blank, .picturelayouts .blank { background: #3a3b42; }
+
+/* theme colors taken from a picture */
+.frompicture { margin-top: 10px; }
+.frompicture .wide { width: 100%; text-align: left; }
+.frompicture .box { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.frompicture .box img { width: 100%; height: 110px; object-fit: contain; border-radius: 8px; background: #141518; }
+.frompicture .picked { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.frompicture .picked i { height: 28px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.14); }
+.frompicture small { color: var(--muted); font-size: 12px; }
+.frompicture .acts { display: flex; gap: 8px; }
+.frompicture .acts button { flex: 1; }
+
+/* what is hard to read, before exporting and beside the card in the list */
+.warns { color: var(--accent); font-style: normal; }
+.review { padding: 14px 14px 0; }
+.review h4 { margin: 0 0 8px; font-size: 13px; }
+.review ul { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; padding: 0 6px 0 0; list-style: none; max-height: 264px; overflow-y: auto; }
+.review li { flex-shrink: 0; padding: 9px 11px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 9px; font-size: 12px; }
+.review li p { margin: 3px 0 7px; color: var(--muted); }
+.review li button { font-size: 12px; }
+.review small { color: var(--muted); font-size: 12px; }
+/* three lettering names do not fit beside their label */
+.poster .lettering .row { grid-template-columns: 1fr; gap: 4px; }
+.poster h4.sec { margin-top: 14px; }

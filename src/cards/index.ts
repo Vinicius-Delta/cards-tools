@@ -5,6 +5,7 @@ import { composeType } from './compose';
 import { cover } from './cover';
 import { fullImage } from './full-image';
 import { grid } from './grid';
+import { poster } from './poster';
 import { shapeOf, type CardType, type Field } from './types';
 
 /** The templates: a name, the blocks it starts with and the example text it starts with. */
@@ -42,6 +43,7 @@ export const CARD_TYPES: Record<string, CardType<any>> = Object.fromEntries(
     cover,
     collectible,
     grid,
+    poster,
   ].map((t) => [t.id, t]),
 );
 

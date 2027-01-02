@@ -192,6 +192,15 @@ try {
     await refused('update_card', { project: file, revision, card: 2, data: { title: 'no' } }, /took this project back/);
     fs.rmSync(takenPath(file));
     revision = (await must('update_card', { project: file, revision, card: 2, data: { title: 'Back' } })).revision;
+    // a poster, in a project of its own: its two colors go by letter
+    const other = await must('create_project', { name: 'Poster' });
+    const posted = await must('add_cards', { project: other.project, revision: other.revision, cards: [{ type: 'poster', data: { title: 'Big\nnews', lettering: 'chunky', topColor: 'C', bottomColor: 'D' } }, { type: 'full-image', data: { clean: true } }] });
+    const [sheet, clean] = (await must('read_project', { project: other.project })).cards.slice(-2);
+    assert.deepEqual([sheet.type, sheet.data.topColor, sheet.data.bottomColor, sheet.data.lettering, clean.data.clean], ['poster', 'C', 'D', 'chunky', true]);
+    await refused('add_cards', { project: other.project, revision: posted.revision, cards: [{ type: 'poster', data: { bottomColor: 'Z' } }] }, /./);
+    await refused('update_project', { project: other.project, revision: posted.revision, colorsFrom: 'assets/none.png' }, /colorsFrom takes a picture/);
+    await must('finish_editing', { project: other.project });
+
     // the agent's program closing says so
     child.stdin.end();
     await new Promise((r) => child.on('exit', r));

@@ -7,7 +7,7 @@ import { FieldContext } from './Fields';
 import { cardFace, faceThumb, type FaceInput } from './thumbs';
 
 /** The templates in the order they are offered. */
-export const TEMPLATE_LIST = ['blank', 'statement', 'device-mock', 'full-image', 'collectible', 'chart', 'checklist', 'before-after', 'stat', 'image', 'cover', 'chips', 'badge', 'board'].map((id) => CARD_TYPES[id]);
+export const TEMPLATE_LIST = ['blank', 'statement', 'poster', 'device-mock', 'full-image', 'collectible', 'chart', 'checklist', 'before-after', 'stat', 'image', 'cover', 'chips', 'badge', 'board'].map((id) => CARD_TYPES[id]);
 
 /**
  * One picture per template, redrawn whenever `key` changes. `input` says what to draw for each; the

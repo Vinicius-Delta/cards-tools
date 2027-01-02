@@ -12,7 +12,7 @@ import { type Format, TRANSITIONS, type ClosingTemplate, type OpeningTemplate } 
 import { isHex } from '../src/project/color';
 import { DECK_TEMPLATES } from '../src/project/deck-templates';
 import { isVideoName } from '../src/project/media';
-import { applyColors, blankProject, defaultFor, linkedCards, newCard, pointWords, usedAssets, type Project, type ProjectCard } from '../src/project/schema';
+import { applyColors, blankProject, defaultFor, bandOf, linkedCards, newCard, pointWords, usedAssets, type Project, type ProjectCard } from '../src/project/schema';
 import { THEME_PRESETS } from '../src/project/theme';
 import { Refusal } from './store';
 
@@ -127,6 +127,14 @@ function setGrid(p: Project, card: ProjectCard, given: Data): Data {
   return rest;
 }
 
+/** A poster's two colors, as an agent gives them: letters. Returns the rest. */
+function setPoster(p: Project, card: ProjectCard, given: Data): Data {
+  const { topColor, bottomColor, ...rest } = given;
+  if (topColor !== undefined) card.palette = palette(p, String(topColor));
+  if (bottomColor !== undefined) card.data.bottomColor = bottomColor === '' || bottomColor === 'auto' ? '' : palette(p, String(bottomColor));
+  return rest;
+}
+
 /** Everything of `input` but its type, onto a card. */
 function apply(p: Project, card: ProjectCard, input: CardInput, images: Set<string>): void {
   if (input.blocks) {
@@ -135,9 +143,9 @@ function apply(p: Project, card: ProjectCard, input: CardInput, images: Set<stri
     const defaults = rendererFor(card).defaults as Data;
     for (const [k, v] of Object.entries(defaults)) if (!(k in card.data)) card.data[k] = structuredClone(v);
   }
-  if (input.data) setData(card, card.type === 'grid' ? setGrid(p, card, input.data) : input.data, images);
-  if (input.caption) setData(card, { ...input.caption }, images);
   if (input.color) card.palette = palette(p, input.color);
+  if (input.data) setData(card, card.type === 'grid' ? setGrid(p, card, input.data) : card.type === 'poster' ? setPoster(p, card, input.data) : input.data, images);
+  if (input.caption) setData(card, { ...input.caption }, images);
   if (input.hidden !== undefined) card.hidden = input.hidden || undefined;
   if (input.hold !== undefined) card.hold = input.hold === null ? undefined : Math.max(0, input.hold);
 }
@@ -264,6 +272,10 @@ export function cardView(p: Project, card: ProjectCard, position: number): Data 
   const data: Data = {};
   for (const f of type.fields) if (f.key in card.data) data[f.key] = card.data[f.key];
   if (card.caption) Object.assign(data, card.caption);
+  if (card.type === 'poster') {
+    data.topColor = LETTERS[Object.keys(p.theme.palettes).indexOf(card.palette)];
+    data.bottomColor = LETTERS[Object.keys(p.theme.palettes).indexOf(bandOf(p, card))];
+  }
   if (card.type === 'grid') {
     data.cells = linkedCards(p, card).map((c) => c.id);
     data.gap = LETTERS[Object.keys(p.theme.palettes).indexOf(String(card.data.gap ?? ''))] ?? '';
@@ -331,6 +343,13 @@ export function describe(): Data {
             type: id,
             fields: CARD_TYPES[id].fields.map(fieldView),
             note: `Shows ${GRID_MIN} to ${GRID_MAX} other cards side by side and follows their edits. data.cells: their ids in order. data.gap: a letter A to E, or "" for dark. A deleted card leaves the grid. Text gets small with many cards: look with preview_cards.`,
+          };
+        }
+        if (id === 'poster') {
+          return {
+            type: id,
+            fields: CARD_TYPES[id].fields.filter((f) => f.key !== 'bottomColor').map(fieldView),
+            note: 'A giant headline (a \\n in data.title breaks the line), a picture standing on a band and one line in the band. data.topColor and data.bottomColor: letters A to E. Add the picture with add_image, field "image": a transparent png reads best; it never covers the headline.',
           };
         }
         return blocks ? { type: id, blocks } : { type: id, fields: CARD_TYPES[id].fields.filter((f) => !(id === 'collectible' && f.key === 'border')).map(fieldView) };

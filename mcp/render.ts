@@ -27,6 +27,8 @@ export interface Pictured {
   card: Part;
   png: Buffer;
   cut: string[];
+  /** What of a card is hard to read on a phone (app/review.ts). */
+  warnings?: unknown[];
   /** An end that is turned off in the project. */
   hidden?: boolean;
 }
@@ -157,6 +159,30 @@ export class Renderer {
       }).finally(() => clearTimeout(stuck));
       const { ok, failed } = answerIn(said);
       if (!ok) throw new Refusal(`The file could not be read: ${failed ?? `the app closed early (${code})`}`);
+    });
+    this.pictures = next;
+    return next;
+  }
+
+  /** The five theme colors of one of the project's pictures, read by the app. */
+  colors(project: string, asset: string): Promise<string[]> {
+    const next = this.pictures.catch(() => {}).then(async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-preview-'));
+      try {
+        const child = run([`--project=${project}`, `--preview=${dir}`, `--colors=${asset}`], path.join(this.data, 'preview'));
+        let said = '';
+        child.stdout!.on('data', (d: Buffer) => (said = (said + d.toString()).slice(-8000)));
+        const stuck = setTimeout(() => child.kill(), PICTURES_MS);
+        const code = await new Promise<number | null>((resolve, reject) => {
+          child.on('error', reject);
+          child.on('close', resolve);
+        }).finally(() => clearTimeout(stuck));
+        const { ok, failed } = answerIn(said);
+        if (!ok) throw new Refusal(`The colors could not be read: ${failed ?? `the app closed early (${code})`}`);
+        return (JSON.parse(ok) as { colors: string[] }).colors;
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
     this.pictures = next;
     return next;

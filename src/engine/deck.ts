@@ -49,6 +49,31 @@ const luminance = (hex: string): number => {
   return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 };
 
+/** A dashed box around words that are hard to read, with what is wrong above it. */
+function outline(ctx: CanvasRenderingContext2D, m: { x: number; y: number; w: number; h: number; label: string }): void {
+  const pad = 22;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#f0ad5c';
+  ctx.lineWidth = 6;
+  ctx.setLineDash([22, 16]);
+  ctx.strokeRect(m.x - pad, m.y - pad, m.w + 2 * pad, m.h + 2 * pad);
+  ctx.setLineDash([]);
+  ctx.font = '700 40px sans-serif';
+  const w = ctx.measureText(m.label).width + 40;
+  const [x, y] = [Math.max(0, m.x + m.w + pad - w), Math.max(0, m.y - pad - 58)];
+  ctx.fillStyle = '#f0ad5c';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 58, 10);
+  ctx.fill();
+  ctx.fillStyle = '#1b1308';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(m.label, x + 20, y + 30);
+  ctx.restore();
+}
+
 /** Draws a face whole in the middle of a canvas, `k` of its height or width at most, corners rounded. */
 export function contain(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, radius: number, k: number, shadow?: string, body?: { x: number; y: number; w: number; h: number; r: number }): void {
   const { width, height } = ctx.canvas;
@@ -696,6 +721,8 @@ export class DeckScene {
   /** True while the deck is on the editor's screen: cards with a `screenFx` lean and show it there. */
   live = false;
   private readonly tilt = new Tilt();
+  /** Places on a card the editor points out, by card: outlined on the screen only. */
+  marks: ReadonlyMap<number, { x: number; y: number; w: number; h: number; label: string }> = new Map();
 
   /** Card i's effect as the screen has it at its time `clock`, if the card has one and is on screen. */
   private liveOf(i: number): LiveState | undefined {
@@ -755,7 +782,9 @@ export class DeckScene {
     const solo = this.heldSide?.i === i ? this.heldSide.side : null;
     // a card by itself dives inside its own outline; in the video the dive is drawn over the frame
     const dive = this.alone && f.dive && lt > REVEAL_LEAD && lt < REVEAL_LEAD + f.dive.seconds ? lt - REVEAL_LEAD : undefined;
-    const key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '') + (dive === undefined ? '' : `|dive ${dive.toFixed(3)}`) + (this.named ? '|named' : '');
+    let key = this.faceKey(f, at, clock, screen ? null : loop) + (screen ? '|screen' : '') + (lean ? `|${lean.rx},${lean.ry},${lean.lift}` : '') + (solo ? `|${solo}` : '') + (dive === undefined ? '' : `|dive ${dive.toFixed(3)}`) + (this.named ? '|named' : '');
+    const mark = this.live ? this.marks.get(i) : undefined;
+    if (mark) key += `|${mark.label}|${mark.x},${mark.y}`;
     if (key !== f.lastKey) {
       const { ctx } = f;
       ctx.reset();
@@ -766,6 +795,7 @@ export class DeckScene {
         if (typeof src === 'string' && src && !isVideoName(src)) f.zooms.push({ x: b.x, y: b.y, w: b.w, h: b.h, src });
       };
       f.type.draw({ ...this.faceContext(i, ctx), ...compare, clock, screen, lean, dive, onZoom }, solo ? { ...f.data, compareShow: solo } : f.data, f.prepared, at);
+      if (mark) outline(ctx, mark);
       const first = f.lastKey === '';
       f.lastKey = key;
       // Much of a card's time is for reading: the content is all there and redraws come out the
@@ -1025,7 +1055,7 @@ export class DeckScene {
       words.width = w;
       words.height = h;
       veil.words(this.faceContext(i, words.getContext('2d')!), f.data);
-      f.veil = { words, shade: veil.shade };
+      f.veil = { words, shade: (ctx, box) => veil.shade(ctx, box, f.data) };
     }
     return f.veil;
   }

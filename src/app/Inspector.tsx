@@ -22,6 +22,8 @@ import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../card
 import { cardSurface, frameKey, ImageEditor, type Target } from './ImageEditor';
 import { ImmersiveFields } from './ImmersiveFields';
 import { GridFields } from './GridFields';
+import { PosterFields } from './PosterFields';
+import { PaletteFromPicture } from './PaletteFromPicture';
 import type { ThemeLibrary } from './useThemes';
 import { WallpaperSection } from './Wallpaper';
 import { FontPicker } from './FontPicker';
@@ -223,6 +225,8 @@ export function CardContent({
       <PictureCardContext.Provider value={data.image2 ? cardFace(project, card.id, fields.urlOf, index) : null}>
       {card.type === 'grid' ? (
         <GridFields project={project} card={card} mut={mut} onOpen={onOpen} />
+      ) : card.type === 'poster' ? (
+        <PosterFields project={project} card={card} fields={type.fields} data={data} meters={meters} mut={mut} />
       ) : !templateBlocks(card.type) ? (
         <section className="block">
           <h4>{type.label}</h4>
@@ -301,8 +305,8 @@ export function CardContent({
         </label>
         <small className="hint">Rest after landing. The card always finishes its animation.</small>
       </Section>
-      {/* a grid card takes the colors of its cards, and has one of its own for the gaps */}
-      {card.type === 'grid' ? null : (
+      {/* a grid card takes the colors of its cards, and a poster has its two above */}
+      {card.type === 'grid' || card.type === 'poster' ? null : (
         <Section title="Color">
           <CardColors project={project} chosen={card.palette} onPick={(name) => mut((c) => (c.palette = name))} />
         </Section>
@@ -441,6 +445,7 @@ export function Design({
       </Section>
       <Section title="Colors">
         <ThemeColors project={project} onChange={(i, v) => edit((d) => applyColors(d, d.theme.colors.map((c, j) => (j === i ? v : c))), `color:${i}`)} />
+        <PaletteFromPicture project={project} card={card} edit={edit} />
       </Section>
       <WallpaperSection project={project} edit={edit} />
       <Section title="Fonts">

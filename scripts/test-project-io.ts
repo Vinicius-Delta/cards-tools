@@ -27,7 +27,8 @@ import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
 import { computeLayout } from '../src/engine/layout';
 import { resolveTimelineSpec } from '../src/cards';
-import { applyColors, blankProject, newCard, parseProject, toDeckSpec, usedAssets, canMerge, cardSpec, emptiedGrids, gridCard, linkedCards } from '../src/project/schema';
+import { applyColors, blankProject, newCard, parseProject, toDeckSpec, usedAssets, canMerge, cardSpec, emptiedGrids, gridCard, linkedCards, bandOf } from '../src/project/schema';
+import { paletteFromPixels } from '../src/project/palette';
 
 const getFresh = (type: string) => newCard(DEMO_PROJECT, type);
 
@@ -131,7 +132,7 @@ try {
   const [statementCard, chipsCard] = DEMO_PROJECT.cards;
   // untouched round trip restores the original exactly, through any number of types
   for (const card of DEMO_PROJECT.cards) {
-    for (const via of ['statement', 'chips', 'device-mock', 'checklist', 'badge', 'board', 'cover']) {
+    for (const via of ['statement', 'chips', 'device-mock', 'checklist', 'badge', 'board', 'cover', 'poster']) {
       const back2 = retype(retype(card, via).card, card.type).card;
       for (const f of getCardType(card.type).fields) assert.deepEqual(back2.data[f.key], card.data[f.key], `${card.type} -> ${via}: ${f.key}`);
     }
@@ -609,6 +610,31 @@ assert.deepEqual([accents({ accent: '#d8668a' }), accents({ accent: '#336699' })
   const saved = parseProject(JSON.parse(JSON.stringify(p)));
   assert.deepEqual(saved.cards.at(-1)!.data.cells, [a.id, b.id]);
   assert.equal(saved.cards.at(-1)!.type, 'grid');
+}
+
+// ---- poster cards and colors from a picture -------------------------------------------------
+{
+  const p = blankProject();
+  const names = Object.keys(p.theme.palettes);
+  const card = { ...newCard(p, 'poster'), palette: names[2] };
+  p.cards.push(card);
+  // the band takes the color after the card's until one is chosen
+  assert.equal(bandOf(p, card), names[3]);
+  card.data.bottomColor = names[0];
+  assert.equal(bandOf(p, card), names[0]);
+  card.data.bottomColor = 'gone';
+  assert.equal(bandOf(p, card), names[3]);
+  assert.deepEqual((cardSpec(p, card).data as { band: unknown }).band, p.theme.palettes[names[3]]);
+  assert.equal(parseProject(JSON.parse(JSON.stringify(p))).cards.at(-1)!.type, 'poster');
+  assert.equal(parseProject(JSON.parse(JSON.stringify(p))).cards.at(-1)!.data.lettering, 'condensed');
+
+  const pixels = (...parts: [string, number][]): Uint8ClampedArray =>
+    new Uint8ClampedArray(parts.flatMap(([hex, n]) => Array.from({ length: n }, () => [...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), 255]).flat()));
+  const colors = paletteFromPixels(pixels(['#fbf6e8', 50], ['#ff5f3c', 300], ['#171426', 120], ['#3458d5', 80]))!;
+  assert.equal(colors.length, 5);
+  assert.equal(colors[0], '#fbf6e8', 'a light color is the page');
+  assert.ok(colors.includes('#ff5f3c') && colors.includes('#171426') && colors.includes('#3458d5'));
+  assert.equal(paletteFromPixels(new Uint8ClampedArray(400)), null, 'nothing to see, no colors');
 }
 
 console.log('project io + schema + retype + timeline + theme: ok');

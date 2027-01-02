@@ -247,7 +247,7 @@ export interface CardType<D> {
   sticker?: StickerSpec<D>;
   /** What lies over a video's picture, for the moments it grows from the card and back. */
   veil?: {
-    shade(ctx: CanvasRenderingContext2D, box: { x: number; y: number; w: number; h: number }): void;
+    shade(ctx: CanvasRenderingContext2D, box: { x: number; y: number; w: number; h: number }, data?: D): void;
     words(fc: FaceContext, data: D): void;
   };
 }

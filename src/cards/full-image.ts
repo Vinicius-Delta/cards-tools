@@ -19,6 +19,8 @@ export interface FullImageData {
   videoFit: string;
   title: string;
   body: string;
+  /** The picture as it is: no shade, words or card number over it. */
+  clean?: boolean;
 }
 
 
@@ -158,12 +160,13 @@ export const fullImage: CardType<FullImageData> = {
       hint: 'Auto fills the screen when the video and the format are both wide or both tall.',
       showIf: (d) => isVideoName(d.image),
     },
-    { key: 'title', label: 'Headline', kind: 'text' },
-    { key: 'body', label: 'Text', kind: 'multiline' },
+    { key: 'clean', label: 'Picture only', kind: 'check', hint: 'No shade, no words and no card number over the picture.' },
+    { key: 'title', label: 'Headline', kind: 'text', showIf: (d) => d.clean !== true },
+    { key: 'body', label: 'Text', kind: 'multiline', showIf: (d) => d.clean !== true },
     { key: 'kicker', label: 'Caption kicker', kind: 'text' },
     { key: 'line', label: 'Caption line', kind: 'text' },
   ],
-  defaults: { kicker: '', line: '', image: '', videoIn: 0, videoOut: 0, videoFor: '', videoFit: 'auto', title: 'Headline', body: 'One line about this picture.' },
+  defaults: { kicker: '', line: '', image: '', videoIn: 0, videoOut: 0, videoFor: '', videoFit: 'auto', title: 'Headline', body: 'One line about this picture.', clean: false },
   duration: () => 1.8,
   caption: (d) => ({ kicker: d.kicker, line: d.line }),
   async prepare(d): Promise<Picture | Video | null> {
@@ -190,11 +193,12 @@ export const fullImage: CardType<FullImageData> = {
     if (picture && !(prep instanceof Video)) fc.onZoom?.(box, d.image);
     ctx.restore();
 
+    if (d.clean) return;
     shade(ctx, { x: 0, y: 0, w, h }, h);
     words(fc, d, t);
   },
   veil: {
-    shade: (ctx, box) => shade(ctx, box, box.w > box.h ? 1200 : 1600),
-    words: (fc, d) => words(fc, d, 10),
+    shade: (ctx, box, d) => (d?.clean ? undefined : shade(ctx, box, box.w > box.h ? 1200 : 1600)),
+    words: (fc, d) => (d.clean ? undefined : words(fc, d, 10)),
   },
 };

@@ -51,6 +51,24 @@ smaller to stay in the frame and clear of the cards; they are listed when even t
 ends in "…", and so is a header that does not fit. Chips and names on charts can be shortened without being
 listed, and the captions under cards are not drawn.
 
+A card may also come with `warnings`, which the app shows too, under "Before you export": words with
+low contrast against what is behind them (`ratio`, and what it `needs`) or too small to read on a
+phone (`pt`, an estimate). They block nothing. Collectible cards are not checked.
+
+## Cards of their own
+
+- `{"type": "poster"}`: a giant headline on a flat color, a picture standing on a band of a second
+  color and one line in the band. `data`: `title` (`\n` breaks a line), `lettering` (`condensed`,
+  `chunky`, `handwritten`), `tag`, `bottomLine`, `topColor` and `bottomColor` (A to E). Put the
+  picture on it with `add_image`; a transparent png reads best. It has its own place and never covers
+  the headline.
+- `{"type": "full-image", "data": {"clean": true}}`: the picture as it is, with no shade, words or
+  card number over it.
+- `{"type": "grid", "data": {"cells": [id, id]}}`: 2 to 9 other cards side by side, following their
+  edits. `gap` is a color A to E, or `""` for dark.
+- `update_project` with `colorsFrom: "assets/<picture>"` takes the five theme colors from a picture
+  of the project, and answers with them and with the ones there were.
+
 ## Pictures
 
 - `add_image` puts a picture on a card. `field: "image2"` adds a second one to a card with an image

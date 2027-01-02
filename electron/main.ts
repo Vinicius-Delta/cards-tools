@@ -18,6 +18,7 @@ import { showAbout, splashDone, splashStep, startSplash } from './splash';
 import { registerPresentation } from './present';
 import { fontFaces, pageHtml } from './page';
 import { CARD_FAMILIES } from '../src/cards/collectible/fonts';
+import { POSTER_FAMILIES } from '../src/cards/poster-fonts';
 import type { PageData } from '../src/player/data';
 import { addMedia, copyMedia, mediaAssumedMatrix, mediaFile, mediaHasSound, openMedia, registerMediaScheme, serveMedia } from './media';
 
@@ -168,6 +169,7 @@ ipcMain.handle('app:args', () => ({
   pngs: pngsArg,
   captions: captionsArg,
   ends: (argValue('ends') ?? '').split(',').filter((e) => e === 'opening' || e === 'closing'),
+  colors: argValue('colors') ?? null,
   times: argTimes,
   faces: argFaces,
   project: projectArg,
@@ -368,8 +370,10 @@ ipcMain.handle('html:save', async (_e, o: { out: string; title: string; spec: Pa
   const out = path.resolve(root, o.out);
   const fonts = o.spec.fonts;
   const families = [fonts?.title ?? 'Figtree', fonts?.body ?? 'Figtree', 'Gelasio', 'Cascadia Mono'];
-  // a collectible card is set in its own lettering
-  if (o.spec.cards.some((c) => c.type === 'collectible')) families.push(...CARD_FAMILIES);
+  // collectible cards and posters are set in their own lettering, in the cells of a grid card too
+  const drawn = o.spec.cards.flatMap((c) => [c.type, ...((c.data.linked as { type: string }[] | undefined) ?? []).map((l) => l.type)]);
+  if (drawn.includes('collectible')) families.push(...CARD_FAMILIES);
+  if (drawn.includes('poster')) families.push(...POSTER_FAMILIES);
   const assets = [
     ...Object.entries(o.images).map(([name, b]) => ({ name, bytes: Buffer.from(b.buffer, b.byteOffset, b.byteLength) })),
     ...o.videos.map((name) => {

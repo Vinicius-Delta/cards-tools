@@ -62,6 +62,8 @@ export interface LaunchArgs {
   captions: boolean;
   /** Folder for --preview=<dir>: a picture of each card in `pick` and end in `ends`, and what of it is cut. */
   preview: string | null;
+  /** --colors=assets/<file>, with --preview: only the five theme colors of that picture are said. */
+  colors: string | null;
   /** --ends=opening,closing, for --preview. */
   ends: ('opening' | 'closing')[];
   /** Scene times (seconds) to capture, from --times=a,b,c. */

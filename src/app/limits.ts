@@ -7,6 +7,7 @@ import { rendererFor, templateBlocks } from '../cards';
 import { cutTexts } from '../cards/compose';
 import { fitCoverTitle, fitTagline } from '../cards/cover';
 import { fitWords } from '../cards/full-image';
+import { posterCuts, type PosterData } from '../cards/poster';
 import { BRAND_SIZE, faceSize, FOOTER_SIZE, PAD, rng } from '../cards/kit';
 import type { FaceContext } from '../cards/types';
 import { typeface } from '../engine/fonts';
@@ -57,6 +58,7 @@ const blocksOf = (card: ProjectCard) => card.blocks ?? templateBlocks(card.type)
 export function countedFields(card: ProjectCard): string[] {
   const blocks = blocksOf(card);
   if (blocks) return [...(blocks.includes('title') ? ['title'] : []), ...(blocks.includes('text') ? ['body'] : [])];
+  if (card.type === 'poster') return ['title', 'bottomLine'];
   return card.type === 'full-image' ? ['title', 'body'] : card.type === 'cover' ? ['title', 'tagline'] : [];
 }
 
@@ -66,8 +68,9 @@ function isCut(fc: FaceContext, card: ProjectCard, data: Data, key: string): boo
   if (blocks) return !!cutTexts(fc, data, blocks)[key as 'title' | 'body'];
   const text = String(data[key] ?? '');
   if (!text) return false;
+  if (card.type === 'poster') return posterCuts(fc, data as unknown as PosterData)[key as 'title' | 'bottomLine'];
   // on the image card the headline and the text share the room above the bottom
-  if (card.type === 'full-image') return !!fitWords(fc, String(data.title ?? ''), String(data.body ?? ''))[key as 'title' | 'body']?.cut;
+  if (card.type === 'full-image') return !data.clean && !!fitWords(fc, String(data.title ?? ''), String(data.body ?? ''))[key as 'title' | 'body']?.cut;
   return (key === 'title' ? fitCoverTitle : fitTagline)(fc, text).cut;
 }
 
