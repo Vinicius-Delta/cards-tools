@@ -27,7 +27,7 @@ import { rng } from '../src/cards/kit';
 import { buildTimeline } from '../src/engine/timeline';
 import { computeLayout } from '../src/engine/layout';
 import { resolveTimelineSpec } from '../src/cards';
-import { applyColors, blankProject, newCard, parseProject, toDeckSpec, usedAssets } from '../src/project/schema';
+import { applyColors, blankProject, newCard, parseProject, toDeckSpec, usedAssets, canMerge, cardSpec, emptiedGrids, gridCard, linkedCards } from '../src/project/schema';
 
 const getFresh = (type: string) => newCard(DEMO_PROJECT, type);
 
@@ -586,6 +586,29 @@ assert.deepEqual([accents({ accent: '#d8668a' }), accents({ accent: '#336699' })
   assert.ok(usedAssets(project).has('assets/slide-4.png'), 'the other way keeps its picture');
   switchSlide(back);
   assert.equal(back.data.image, 'assets/slide-4.png');
+}
+
+// ---- grid cards -----------------------------------------------------------------------------
+{
+  const p = blankProject();
+  const [a, b] = p.cards;
+  const grid = gridCard(p, [a.id, b.id]);
+  p.cards.push(grid);
+  assert.ok(canMerge([a, b]) && !canMerge([a]) && !canMerge([a, grid]));
+  const spec = cardSpec(p, grid).data as { linked: { data: { title?: string } }[]; gapColor: string };
+  assert.equal(spec.linked.length, 2);
+  assert.equal(spec.gapColor, '#1d1c1a');
+  // an edit of a card shows on the grid
+  a.data.title = 'Changed';
+  assert.equal((cardSpec(p, grid).data as typeof spec).linked[0].data.title, 'Changed');
+  assert.deepEqual(emptiedGrids(p, new Set([a.id])), []);
+  assert.deepEqual(emptiedGrids(p, new Set([a.id, b.id])), [grid.id]);
+  // a deleted card leaves the grid, and comes back with it
+  p.cards = p.cards.filter((c) => c.id !== a.id);
+  assert.deepEqual(linkedCards(p, grid).map((c) => c.id), [b.id]);
+  const saved = parseProject(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(saved.cards.at(-1)!.data.cells, [a.id, b.id]);
+  assert.equal(saved.cards.at(-1)!.type, 'grid');
 }
 
 console.log('project io + schema + retype + timeline + theme: ok');

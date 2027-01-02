@@ -95,6 +95,7 @@ const footers = new WeakMap<object, Box>();
 export const footerOn = (canvas: HTMLCanvasElement): Box | null => footers.get(canvas) ?? null;
 
 export function drawChrome(fc: FaceContext, alpha = 1, footer = true): void {
+  if (fc.bare) return;
   const { ctx, w, h, theme } = fc;
   ctx.save();
   ctx.globalAlpha = alpha;

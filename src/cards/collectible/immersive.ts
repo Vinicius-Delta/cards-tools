@@ -462,7 +462,7 @@ export function paintImmersive(g: Ctx, box: Box, radius: number, d: ImmersiveDat
     g.globalCompositeOperation = 'screen';
     g.drawImage(kept('immersive shine', W, H, shine), 0, 0);
     g.globalCompositeOperation = 'source-over';
-    const number = `${fc.index + 1}/${fc.total}`;
+    const number = fc.bare ? '' : `${fc.index + 1}/${fc.total}`;
     g.drawImage(
       kept(`immersive ${wordsKey(d, number)}`, W, H, (q) => dress(q, d, number)),
       0,

@@ -6,10 +6,10 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { sameBlocks, templateBlocks } from '../cards';
 import { retype } from '../project/retype';
-import type { Project, ProjectCard } from '../project/schema';
+import { canMerge, type Project, type ProjectCard } from '../project/schema';
 import { FieldContext } from './Fields';
 import { EndTemplates, type End } from './EndTemplates';
-import { ChevronIcon, CopyIcon, CutIcon, EyeIcon, PasteIcon, PlusIcon, TrashIcon } from './icons';
+import { ChevronIcon, CopyIcon, CutIcon, EyeIcon, GridIcon, PasteIcon, PlusIcon, TrashIcon } from './icons';
 import { cardNumber, sharedColor, type GroupActions } from './MultiPanel';
 import type { Edit } from './Panels';
 import { retypedFace, TemplateGrid, useTemplatePics } from './TemplateGrid';
@@ -168,11 +168,12 @@ function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose 
   };
   // drawn as the menu opens, so that they are there by the time the pointer reaches "Change template"
   const { urlOf } = useContext(FieldContext);
-  const pics = useTemplatePics((id) => ({ ...retypedFace(project, card, retype(card, id).card, urlOf), width: PIC }), [project, card.id], !many);
+  const pics = useTemplatePics((id) => ({ ...retypedFace(project, card, retype(card, id).card, urlOf), width: PIC }), [project, card.id], !many && card.type !== 'grid');
 
   const shortcut = (e: React.KeyboardEvent): (() => void) | null => {
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase();
+      if (k === 'g' && canMerge(cards)) return () => actions.merge(ids);
       if (k === 'd') return () => actions.duplicate(ids);
       if (k === 'x') return () => actions.cut(ids);
       if (k === 'c') return () => actions.copy(ids);
@@ -224,6 +225,12 @@ function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose 
     <div ref={root} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       <div ref={box} className="cardmenu" role="menu" aria-label="Card actions" tabIndex={-1} style={place}>
         {many ? null : item(<PlusIcon />, 'New card', '', () => actions.add(card.id))}
+        {many ? (
+          <>
+            {item(<GridIcon />, 'Merge into grid card', `${MOD}G`, () => actions.merge(ids), !canMerge(cards))}
+            <hr />
+          </>
+        ) : null}
         {item(<CopyIcon />, `Duplicate${count}`, `${MOD}D`, () => actions.duplicate(ids))}
         <hr />
         {item(<CutIcon />, `Cut${count}`, `${MOD}X`, () => actions.cut(ids))}
@@ -238,7 +245,7 @@ function Menu({ project, card, at, canPaste, actions, picked, onRetype, onClose 
           <CardColors project={project} chosen={sharedColor(cards)} onPick={(name) => actions.paint(ids, name)} />
         </div>
         <hr />
-        {many ? null : (
+        {many || card.type === 'grid' ? null : (
           <>
             <button type="button" role="menuitem" className="item" data-sub aria-haspopup="dialog" aria-expanded={!!sub} onPointerEnter={over(true)} onClick={(e) => setSub({ focus: e.detail === 0 })}>
               <span className="noicon" />

@@ -1038,6 +1038,28 @@ button.picker.typepick > span { display: flex; align-items: center; gap: 8px; }
 .groupactions button span { flex: 1; }
 .groupactions button kbd { color: var(--muted); font: inherit; font-size: 12px; }
 .groupactions button.danger { color: var(--danger); }
+.groupactions button.merge { background: var(--accent); border-color: var(--accent); color: #1b1308; font-weight: 600; }
+.groupactions button.merge kbd { color: inherit; font-weight: 400; }
+.groupactions button.merge:disabled { opacity: 0.4; }
+.multipanel p.mergehint { margin: 0 0 6px; }
+
+/* the cards of a grid card, in the order of its cells */
+.gridfields .cellshead { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 8px; font-size: 13px; }
+.gridfields .cellshead small { color: var(--muted); font-size: 12px; }
+.gridfields .cells { display: flex; flex-direction: column; gap: 6px; }
+.gridfields .cell { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); cursor: grab; touch-action: none; }
+.gridfields .cell.lifted { background: #2f3036; cursor: grabbing; }
+.gridfields .cell button { padding: 2px 6px; border: 0; background: none; font-size: 12px; }
+.gridfields .cell button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.gridfields .cell .grip { color: var(--muted); cursor: inherit; }
+.gridfields .cell .pic { flex: none; width: 32px; height: 44px; display: grid; place-items: center; }
+.gridfields .cell .pic img { max-width: 32px; max-height: 44px; border-radius: 4px; }
+.gridfields .cell .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gridfields .cell .meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.gridfields .cell .meta small { color: var(--muted); font-size: 12px; }
+.gridfields .cell .open { flex: none; color: var(--accent); }
+.gridfields .cell .take { flex: none; color: var(--muted); }
+.gridfields .addcell { width: 100%; margin-top: 8px; }
 
 /* dragging them: the one held carries the count, and a dashed gap shows where they land */
 .dropgap { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed var(--accent); border-radius: 8px; background: rgba(232, 163, 92, 0.08); pointer-events: none; }

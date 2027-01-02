@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef } from 'react';
 import { cardTypeName } from '../cards';
 import { clockText, isVideoName, trimRange, trimRequest } from '../project/media';
-import type { Project, ProjectCard } from '../project/schema';
+import { linkedCards, type Project, type ProjectCard } from '../project/schema';
 import { AddCard } from './AddCard';
 import { CLOSING_MENU, menuAt, OPENING_MENU, type MenuAt } from './CardMenu';
 import { FieldContext } from './Fields';
@@ -20,7 +20,8 @@ export function cardSummary(c: ProjectCard): string {
   if (c.blocks && !c.blocks.length) return 'Untitled card';
   // a picture of a slide or page with no title is named by where it came from
   const from = c.slide && (c.slide.title || `${c.slide.kind === 'pdf' ? 'Page' : 'Slide'} ${c.slide.n}`);
-  return pick('title') || pick('name') || from || cardTypeName(c);
+  // a grid card goes by the line under it
+  return pick('title') || pick('name') || from || (c.type === 'grid' && pick('line')) || cardTypeName(c);
 }
 
 // ---- left: the cards ----------------------------------------------------------------
@@ -71,6 +72,10 @@ export function DeckList({
   const thumbs = useDeckThumbs(project, urlOf);
   /** The card's type, or for a card that plays a video, that and its length. */
   const kindOf = (c: ProjectCard): string => {
+    if (c.type === 'grid') {
+      const n = linkedCards(project, c).length;
+      return `Grid · ${n} ${n === 1 ? 'card' : 'cards'}`;
+    }
     const image = c.data.image;
     if (c.type !== 'full-image' || !isVideoName(image)) return cardTypeName(c);
     const info = videoInfo(image);

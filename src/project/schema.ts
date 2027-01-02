@@ -3,6 +3,7 @@ import { ALL_BLOCK_FIELDS, cardCaption, CARD_TYPES, getCardType, rendererFor, te
 import { parseBlocks, type BlockKind } from '../cards/blocks';
 import { migrateChart } from '../cards/blocks/chart';
 import { framingOf, sideFraming, type Framing } from '../cards/framing';
+import { GRID_GAP_COLOR, GRID_MAX, GRID_MIN } from '../cards/grid';
 import type { Field } from '../cards/types';
 import { CLOSING_TEMPLATES, OPENING_TEMPLATES, TRANSITIONS, type CardSpec, type Caption, type DeckSpec, type FaceTheme, type Format, type RecapPoint, type TransitionKind } from '../engine/types';
 import { DEFAULT_FONTS, parseFonts, type Fonts } from '../engine/fonts';
@@ -252,6 +253,13 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
     else delete data[`compare${side}Frame`];
   }
   delete data.compareFrame;
+  if (c.type === 'grid') {
+    data.linked = linkedCards(p, c).map((linked) => {
+      const { type: kind, blocks, data: held, theme } = cardSpec(p, linked, urlOf);
+      return { type: kind, blocks, data: held, theme };
+    });
+    data.gapColor = p.theme.palettes[String(c.data.gap ?? '')]?.top ?? GRID_GAP_COLOR;
+  }
   return {
     type: c.type,
     blocks: c.blocks,
@@ -261,6 +269,32 @@ export function cardSpec(p: Project, c: ProjectCard, urlOf: (asset: string) => s
     transition: p.transition,
     hold: c.hold,
   };
+}
+
+/** The cards a grid card shows, in its order. One that was deleted is no longer among them. */
+export function linkedCards(p: Project, grid: ProjectCard): ProjectCard[] {
+  const ids = Array.isArray(grid.data.cells) ? (grid.data.cells as string[]) : [];
+  return ids.flatMap((id) => p.cards.find((c) => c.id === id && c.type !== 'grid') ?? []).slice(0, GRID_MAX);
+}
+
+/** Whether these cards can be put together on a grid card. */
+export const canMerge = (cards: ProjectCard[]): boolean => cards.length >= GRID_MIN && cards.length <= GRID_MAX && cards.every((c) => c.type !== 'grid');
+
+/** A grid card that shows the cards of `ids`. */
+export function gridCard(p: Project, ids: string[]): ProjectCard {
+  const card = newCard(p, 'grid');
+  card.data.cells = [...ids];
+  card.palette = p.cards.find((c) => c.id === ids[0])?.palette ?? card.palette;
+  return card;
+}
+
+/** The grid cards that would be left with nothing once the cards of `going` are deleted. */
+export function emptiedGrids(p: Project, going: ReadonlySet<string>): string[] {
+  return p.cards.flatMap((c) => {
+    if (c.type !== 'grid' || going.has(c.id)) return [];
+    const linked = linkedCards(p, c);
+    return linked.length && linked.every((x) => going.has(x.id)) ? [c.id] : [];
+  });
 }
 
 /** The cards that are in the video, in order. */

@@ -4,6 +4,7 @@
  */
 import { CARD_TYPES, cardTypeName, rendererFor, templateBlocks } from '../src/cards';
 import { modelOf, OFFERED, TEMPLATES } from '../src/cards/collectible/colors';
+import { GRID_MAX, GRID_MIN } from '../src/cards/grid';
 import { BLOCK_ORDER, BLOCKS, isLarge, MAX_BLOCKS, parseBlocks, type BlockKind } from '../src/cards/blocks';
 import type { Field } from '../src/cards/types';
 import { FONT_FAMILIES } from '../src/engine/fonts';
@@ -11,7 +12,7 @@ import { type Format, TRANSITIONS, type ClosingTemplate, type OpeningTemplate } 
 import { isHex } from '../src/project/color';
 import { DECK_TEMPLATES } from '../src/project/deck-templates';
 import { isVideoName } from '../src/project/media';
-import { applyColors, blankProject, defaultFor, newCard, pointWords, usedAssets, type Project, type ProjectCard } from '../src/project/schema';
+import { applyColors, blankProject, defaultFor, linkedCards, newCard, pointWords, usedAssets, type Project, type ProjectCard } from '../src/project/schema';
 import { THEME_PRESETS } from '../src/project/theme';
 import { Refusal } from './store';
 
@@ -111,6 +112,21 @@ function blocksFrom(given: string[]): BlockKind[] {
   return out;
 }
 
+/** A grid card's cards and gap color, as an agent gives them: ids or positions, and a letter. Returns the rest. */
+function setGrid(p: Project, card: ProjectCard, given: Data): Data {
+  const { cells, gap, ...rest } = given;
+  if (cells !== undefined) {
+    const refs = Array.isArray(cells) && cells.length <= GRID_MAX && cells.every((c) => typeof c === 'string' || typeof c === 'number') ? (cells as (string | number)[]) : bad(`cells is a list of ${GRID_MIN} to ${GRID_MAX} card ids.`);
+    const shown = refs.map((ref) => p.cards[findCard(p, ref)]);
+    if (shown.some((c) => c.type === 'grid')) bad('A grid card cannot show another grid card.');
+    const ids = [...new Set(shown.map((c) => c.id))];
+    if (!ids.length) bad(`cells is a list of ${GRID_MIN} to ${GRID_MAX} card ids.`);
+    card.data.cells = ids;
+  }
+  if (gap !== undefined) card.data.gap = gap === '' || gap === 'auto' ? '' : palette(p, String(gap));
+  return rest;
+}
+
 /** Everything of `input` but its type, onto a card. */
 function apply(p: Project, card: ProjectCard, input: CardInput, images: Set<string>): void {
   if (input.blocks) {
@@ -119,7 +135,7 @@ function apply(p: Project, card: ProjectCard, input: CardInput, images: Set<stri
     const defaults = rendererFor(card).defaults as Data;
     for (const [k, v] of Object.entries(defaults)) if (!(k in card.data)) card.data[k] = structuredClone(v);
   }
-  if (input.data) setData(card, input.data, images);
+  if (input.data) setData(card, card.type === 'grid' ? setGrid(p, card, input.data) : input.data, images);
   if (input.caption) setData(card, { ...input.caption }, images);
   if (input.color) card.palette = palette(p, input.color);
   if (input.hidden !== undefined) card.hidden = input.hidden || undefined;
@@ -133,6 +149,7 @@ export function makeCard(p: Project, input: CardInput, images: Set<string>): Pro
   // the sample sentence is for the person picking a template, not for a card an agent writes
   if (typeId === 'statement') card.data.body = '';
   apply(p, card, input, images);
+  if (typeId === 'grid' && linkedCards(p, card).length < GRID_MIN) bad(`A grid card needs data.cells: ${GRID_MIN} to ${GRID_MAX} card ids.`);
   return card;
 }
 
@@ -247,6 +264,10 @@ export function cardView(p: Project, card: ProjectCard, position: number): Data 
   const data: Data = {};
   for (const f of type.fields) if (f.key in card.data) data[f.key] = card.data[f.key];
   if (card.caption) Object.assign(data, card.caption);
+  if (card.type === 'grid') {
+    data.cells = linkedCards(p, card).map((c) => c.id);
+    data.gap = LETTERS[Object.keys(p.theme.palettes).indexOf(String(card.data.gap ?? ''))] ?? '';
+  }
   return {
     position,
     id: card.id,
@@ -305,6 +326,13 @@ export function describe(): Data {
       'how': `Give add_cards a type, or blocks (at most ${MAX_BLOCKS}, only one large) to build a card. Every card also takes data.kicker and data.line, the caption under it. Fields left out keep the type's sample text, so set all the ones you want to read well.`,
       templates: Object.keys(CARD_TYPES).map((id) => {
         const blocks = templateBlocks(id);
+        if (id === 'grid') {
+          return {
+            type: id,
+            fields: CARD_TYPES[id].fields.map(fieldView),
+            note: `Shows ${GRID_MIN} to ${GRID_MAX} other cards side by side and follows their edits. data.cells: their ids in order. data.gap: a letter A to E, or "" for dark. A deleted card leaves the grid. Text gets small with many cards: look with preview_cards.`,
+          };
+        }
         return blocks ? { type: id, blocks } : { type: id, fields: CARD_TYPES[id].fields.filter((f) => !(id === 'collectible' && f.key === 'border')).map(fieldView) };
       }),
       blocks: BLOCK_ORDER.map((k) => ({ block: k, large: isLarge(k), fields: BLOCKS[k].fields.filter((f) => !['page', 'pageHead', 'videoFor'].includes(f.key)).map(fieldView) })),

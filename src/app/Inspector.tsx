@@ -21,6 +21,7 @@ import { switchSlide } from '../project/from-slides';
 import { framingOf, isUnframed, sideFraming, UNFRAMED, type Side } from '../cards/framing';
 import { cardSurface, frameKey, ImageEditor, type Target } from './ImageEditor';
 import { ImmersiveFields } from './ImmersiveFields';
+import { GridFields } from './GridFields';
 import type { ThemeLibrary } from './useThemes';
 import { WallpaperSection } from './Wallpaper';
 import { FontPicker } from './FontPicker';
@@ -142,7 +143,10 @@ export function CardContent({
   onMove,
   preview,
   onDive,
+  onOpen,
 }: CardProps & {
+  /** Shows another card in the panel: one that a grid card shows. */
+  onOpen: (id: string) => void;
   preview: Preview | null;
   /** Plays the card's dive on the preview. */
   onDive: () => void;
@@ -217,7 +221,9 @@ export function CardContent({
 
       <ImageEditContext.Provider value={openEditor}>
       <PictureCardContext.Provider value={data.image2 ? cardFace(project, card.id, fields.urlOf, index) : null}>
-      {!templateBlocks(card.type) ? (
+      {card.type === 'grid' ? (
+        <GridFields project={project} card={card} mut={mut} onOpen={onOpen} />
+      ) : !templateBlocks(card.type) ? (
         <section className="block">
           <h4>{type.label}</h4>
           {card.type === 'collectible' ? <KindPicker project={project} card={card} onPick={(model) => set('model', model)} /> : null}
@@ -295,9 +301,12 @@ export function CardContent({
         </label>
         <small className="hint">Rest after landing. The card always finishes its animation.</small>
       </Section>
-      <Section title="Color">
-        <CardColors project={project} chosen={card.palette} onPick={(name) => mut((c) => (c.palette = name))} />
-      </Section>
+      {/* a grid card takes the colors of its cards, and has one of its own for the gaps */}
+      {card.type === 'grid' ? null : (
+        <Section title="Color">
+          <CardColors project={project} chosen={card.palette} onPick={(name) => mut((c) => (c.palette = name))} />
+        </Section>
+      )}
     </div>
   );
 }

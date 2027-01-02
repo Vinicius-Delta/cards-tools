@@ -1,6 +1,7 @@
 /** The Content panel while several cards are selected: what can be done with all of them. */
-import { shownCards, type Project, type ProjectCard } from '../project/schema';
-import { CopyIcon, CutIcon, EyeIcon, TrashIcon } from './icons';
+import { GRID_MAX, GRID_MIN } from '../cards/grid';
+import { canMerge, shownCards, type Project, type ProjectCard } from '../project/schema';
+import { CopyIcon, CutIcon, EyeIcon, GridIcon, TrashIcon } from './icons';
 import { numbersText } from './selection';
 import { CardColors } from './ThemeColors';
 
@@ -8,6 +9,8 @@ const MAC = navigator.platform.startsWith('Mac');
 const MOD = MAC ? '⌘' : 'Ctrl+';
 
 export interface GroupActions {
+  /** Puts a grid card after them that shows them. */
+  merge: (ids: string[]) => void;
   duplicate: (ids: string[]) => void;
   copy: (ids: string[]) => void;
   cut: (ids: string[]) => void;
@@ -53,6 +56,18 @@ export function MultiPanel({ project, ids, inPlayer, actions }: { project: Proje
       {color ? null : <p>Their colors differ, so none is marked.</p>}
       <hr />
       <div className="groupactions">
+        <button type="button" className="merge" disabled={!canMerge(cards)} onClick={() => actions.merge(ids)}>
+          <GridIcon />
+          <span>Merge into grid card</span>
+          <kbd>{MOD}G</kbd>
+        </button>
+        <p className="mergehint">
+          {canMerge(cards)
+            ? `A new card linked to these ${cards.length}. They stay in the deck.`
+            : cards.some((c) => c.type === 'grid')
+              ? 'A grid card cannot go inside another.'
+              : `Pick ${GRID_MIN} to ${GRID_MAX} cards to merge.`}
+        </p>
         {row(<CopyIcon />, 'Duplicate', `${MOD}D`, () => actions.duplicate(ids))}
         {row(<CopyIcon />, 'Copy', `${MOD}C`, () => actions.copy(ids))}
         {row(<CutIcon />, 'Cut', `${MOD}X`, () => actions.cut(ids))}

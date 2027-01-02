@@ -20,7 +20,7 @@ import { rendererFor } from '../src/cards';
 import { CLOSING_TEMPLATES, OPENING_TEMPLATES, type ClosingTemplate, type OpeningTemplate } from '../src/engine/types';
 import { connectedDir, PRESENCE_MS, remove, writeJson, type Connected } from '../electron/agent-files';
 import { takeVideo } from '../electron/video-file';
-import { defaultFor, usedAssets } from '../src/project/schema';
+import { defaultFor, emptiedGrids, usedAssets } from '../src/project/schema';
 import { cardView, describe, findCard, makeCard, projectView, startProject, updateCard, updateProject, type CardInput } from './edit';
 import { Renderer, type Part } from './render';
 import { Refusal, Store } from './store';
@@ -291,6 +291,8 @@ export function createServer(store: Store, renderer: Renderer = new Renderer(sto
         const p = open(project);
         const out = await store.change(p, agent(), revision, (draft) => {
           const gone = new Set(cards.map((c) => draft.cards[findCard(draft, c)].id));
+          // a grid card with none of its cards left goes with the last of them
+          for (const id of emptiedGrids(draft, gone)) gone.add(id);
           draft.cards = draft.cards.filter((c) => !gone.has(c.id));
           return undefined;
         });

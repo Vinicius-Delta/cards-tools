@@ -27,6 +27,8 @@ export interface FaceContext {
   brand: string;
   /** A picture of the card by itself ("Card only"), with no video header around: it says the name. */
   named?: boolean;
+  /** The card as a cell of a grid: no number, footer or name around what it holds. */
+  bare?: boolean;
   /** What the foot of each card says; empty leaves it bare. */
   footer: string;
   /** Set while measuring: the headline and the text report here that they had to be cut. */

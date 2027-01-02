@@ -16,7 +16,7 @@ import { cardName, deckFile, deckName, pngNames } from './names';
 import { AssetStore } from '../project/assets';
 import { clockText, isVideoName, mediaUrl } from '../project/media';
 import { retype, type Retype } from '../project/retype';
-import { blankProject, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
+import { blankProject, canMerge, emptiedGrids, gridCard, newCard, parseProject, shownCards, toDeckSpec, uid, usedAssets, type Project, type ProjectCard } from '../project/schema';
 import { RetypeDialog } from './RetypeDialog';
 import { FieldContext } from './Fields';
 import { DeckName } from './DeckName';
@@ -425,6 +425,10 @@ export function App(): React.JSX.Element {
   /** The cards of `ids` as they stand, in deck order. */
   const cardsOf = (ids: string[]): ProjectCard[] => projectRef.current.cards.filter((c) => ids.includes(c.id));
   const copiesOf = (cards: ProjectCard[]): ProjectCard[] => cards.map((c) => ({ ...structuredClone(c), id: uid() }));
+  const mergeCards = (ids: string[]): void => {
+    const cards = cardsOf(ids);
+    if (canMerge(cards)) insertCards([gridCard(projectRef.current, cards.map((c) => c.id))], cards[cards.length - 1].id);
+  };
   const duplicateCards = (ids: string[]): void => {
     const cards = cardsOf(ids);
     if (cards.length) insertCards(copiesOf(cards), cards[cards.length - 1].id);
@@ -440,7 +444,13 @@ export function App(): React.JSX.Element {
   };
   /** After `afterId`, or by the selection. */
   const pasteCard = (afterId?: string): void => {
-    if (clipRef.current) insertCards(copiesOf(clipRef.current.cards), afterId);
+    if (!clipRef.current) return;
+    // a card that was cut comes back as itself, so that a grid card that showed it shows it again
+    const there = new Set(projectRef.current.cards.map((c) => c.id));
+    insertCards(
+      clipRef.current.cards.map((c) => ({ ...structuredClone(c), id: there.has(c.id) ? uid() : c.id })),
+      afterId,
+    );
   };
   pasteRef.current = () => pasteCard();
   /** Hides them all, or shows them all when none is in the video. */
@@ -475,6 +485,8 @@ export function App(): React.JSX.Element {
   const deleteCards = async (ids: string[], cut = false): Promise<void> => {
     const going = cardsOf(ids).map((c) => c.id);
     if (!going.length || leaving.current) return;
+    // a grid card with none of its cards left goes with the last of them
+    going.push(...emptiedGrids(projectRef.current, new Set(going)));
     leaving.current = true;
     await Promise.all(going.map(leaveList));
     leaving.current = false;
@@ -515,6 +527,7 @@ export function App(): React.JSX.Element {
   };
 
   const groupActions: GroupActions = {
+    merge: mergeCards,
     duplicate: duplicateCards,
     copy: copyCards,
     cut: cutCards,
@@ -907,6 +920,10 @@ export function App(): React.JSX.Element {
       duplicateCards(ids);
       return true;
     }
+    if (mod && k === 'g' && ids.length > 1) {
+      mergeCards(ids);
+      return true;
+    }
     // cut, copy and delete only when the keys are on the deck: elsewhere they are that panel's
     const onDeck = e.target === document.body || (e.target instanceof Element && !!e.target.closest('.cards, .deckgrid, .center, .multipanel'));
     if (!onDeck) return false;
@@ -947,7 +964,7 @@ export function App(): React.JSX.Element {
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     // while an agent edits: look, play and open, nothing that writes or changes
-    if (locked && mod && ['s', 'z', 'y', 'd', 'x', 'v'].includes(e.key.toLowerCase())) {
+    if (locked && mod && ['s', 'z', 'y', 'd', 'g', 'x', 'v'].includes(e.key.toLowerCase())) {
       e.preventDefault();
       return;
     }
@@ -1162,6 +1179,7 @@ export function App(): React.JSX.Element {
               onDuplicate={() => duplicateCards([selectedCard.id])}
               onDelete={() => void deleteCards([selectedCard.id])}
               onMove={moveCard}
+              onOpen={(id) => select({ kind: 'card', id })}
               preview={preview}
               onDive={playDive}
             />

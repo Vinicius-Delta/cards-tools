@@ -100,6 +100,20 @@ try {
   assert.deepEqual(rows.map((r: { icon: string; image: string; label: string }) => [r.icon, r.image, r.label]), [['', own.picture, 'React'], ['', '', 'CSS'], ['', own.picture, '']]);
   revision = (await must('remove_card', { project: file, revision, cards: [grid] })).revision;
 
+  // a grid card shows other cards by their ids, loses the deleted ones and goes with the last
+  const pair = await must('add_cards', { project: file, revision, cards: [{ data: { title: 'Left' } }, { data: { title: 'Right' } }] });
+  const [left, right] = pair.added.map((c: { id: string }) => c.id);
+  await refused('add_cards', { project: file, revision: pair.revision, cards: [{ type: 'grid' }] }, /needs data.cells/);
+  await refused('add_cards', { project: file, revision: pair.revision, cards: [{ type: 'grid', data: { cells: [left, 'nothing'] } }] }, /no card nothing/);
+  const merged = await must('add_cards', { project: file, revision: pair.revision, cards: [{ type: 'grid', data: { cells: [left, right], gap: 'B', line: 'Both' } }] });
+  const both = merged.added[0];
+  assert.deepEqual([both.data.cells, both.data.gap, both.data.line], [[left, right], 'B', 'Both']);
+  await refused('add_cards', { project: file, revision: merged.revision, cards: [{ type: 'grid', data: { cells: [both.id, left] } }] }, /cannot show another grid/);
+  revision = (await must('remove_card', { project: file, revision: merged.revision, cards: [left] })).revision;
+  assert.deepEqual((await must('read_project', { project: file })).cards.at(-1).data.cells, [right]);
+  revision = (await must('remove_card', { project: file, revision, cards: [right] })).revision;
+  assert.ok(!(await must('read_project', { project: file })).cards.some((c: { id: string }) => c.id === both.id), 'an emptied grid card goes too');
+
   const saved = await readProjectFile(file, path.join(root, 'work'));
   assert.ok(saved.assets[put.picture], 'the picture is inside the project file');
   const project = JSON.parse(saved.json);
