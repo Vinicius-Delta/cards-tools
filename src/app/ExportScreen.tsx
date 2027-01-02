@@ -23,6 +23,7 @@ import { Preview, type PngKind } from './preview';
 import { postCount } from './names';
 import { cardFace, faceThumb } from './thumbs';
 import { Sizer } from './Sizer';
+import { Loading } from './DrawingNotice';
 
 export type ExportAs = 'mp4' | 'gif' | 'png' | 'html';
 
@@ -406,7 +407,9 @@ export function DurationStrip({
 function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[], back: number) => void }): React.JSX.Element {
   const holder = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
+  const [drawn, setDrawn] = useState(false);
   useEffect(() => {
+    setDrawn(false);
     const box = holder.current!;
     const canvas = document.createElement('canvas');
     box.appendChild(canvas);
@@ -422,6 +425,7 @@ function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[], 
         .setDeck(plan.spec)
         .then(() => {
           if (!live || !p.parts) return;
+          setDrawn(true);
           onParts(p.parts.cards, p.loopSeconds);
           p.play(0);
         })
@@ -451,6 +455,7 @@ function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[], 
         .prepare()
         .then(() => {
           if (!live) return;
+          setDrawn(true);
           const start = performance.now();
           const tick = (now: number): void => {
             raf = requestAnimationFrame(tick);
@@ -482,6 +487,7 @@ function GifScreen({ plan, onParts }: { plan: GifPlan; onParts: (parts: Part[], 
       <div className="holder" ref={holder} />
       <span className="loop">Loop</span>
       {error ? <p role="alert">{error}</p> : null}
+      <Loading on={!drawn && !error} label="Drawing cards" />
     </div>
   );
 }
@@ -649,6 +655,7 @@ export function PngView({ project, urlOf, kind }: { project: Project; urlOf: Url
           </li>
         ))}
       </ul>
+      <Loading on={!done && !error} label="Drawing pictures" done={shots.length} total={total} />
     </section>
   );
 }
@@ -659,6 +666,7 @@ export function HtmlView({ project, urlOf, selected, fileName }: { project: Proj
   const [error, setError] = useState('');
   const latest = useRef(selected);
   latest.current = selected;
+  const [drawn, setDrawn] = useState(false);
   useEffect(() => {
     let live = true;
     let player: Player | null = null;
@@ -667,13 +675,15 @@ export function HtmlView({ project, urlOf, selected, fileName }: { project: Proj
     const handle = window.setTimeout(() => {
       if (!shownCards(project).length) return;
       holder.current!.replaceChildren(box);
+      setDrawn(false);
       const spec = toDeckSpec(project, urlOf);
       const at = shownCards(project).findIndex((c) => c.id === latest.current);
       setError('');
       void mountPlayer(box, spec, { keys: false, start: Math.max(0, at) + (project.intro.hidden ? 0 : 1) })
         .then((p) => {
-          if (live) player = p;
-          else p.destroy();
+          if (!live) return p.destroy();
+          player = p;
+          setDrawn(true);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     }, 200);
@@ -694,6 +704,7 @@ export function HtmlView({ project, urlOf, selected, fileName }: { project: Proj
           <span>{fileName}</span>
         </header>
         <div className="body" ref={holder} />
+        <Loading on={!drawn && !error && shownCards(project).length > 0} label="Drawing cards" />
       </div>
       <p role={error ? 'alert' : undefined}>{error || 'In the file, the arrows show while the mouse moves; the ← → keys work too.'}</p>
     </section>
