@@ -69,19 +69,37 @@ function fitHeadline(ctx: CanvasRenderingContext2D, text: string, lettering: Let
       cut,
     };
   };
-  let wrapped: Headline | null = null;
-  for (let size: number = most; size >= LEAST; size -= 4) {
-    ctx.font = font(size);
+  // the sizes tried are most, most - 4, ...; whatever fits at one of them fits at every smaller one
+  const sizeAt = (i: number): number => most - 4 * i;
+  const smallest = Math.floor((most - LEAST) / 4);
+  const at = (i: number): Headline | null => {
+    ctx.font = font(sizeAt(i));
     const lines = typed.flatMap((l) => wrapLines(ctx, l, maxW));
-    if (lines.length > Math.max(MOST_LINES, typed.length) || lines.some((l) => ctx.measureText(l).width > maxW)) continue;
-    const block = set(size, lines, false);
-    if (block.height > maxH) continue;
+    if (lines.length > Math.max(MOST_LINES, typed.length) || lines.some((l) => ctx.measureText(l).width > maxW)) return null;
+    const block = set(sizeAt(i), lines, false);
+    return block.height <= maxH ? block : null;
+  };
+  /** The largest size from `low` to `high` that passes, when `high` does. */
+  const largest = (low: number, high: number, found: Headline, passes: (b: Headline) => boolean): Headline => {
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const block = at(mid);
+      if (block && passes(block)) [high, found] = [mid, block];
+      else low = mid + 1;
+    }
+    return found;
+  };
+  // a text too long for the smallest size is known at once: the counters try many of those
+  const floor = at(smallest);
+  if (floor) {
+    const best = largest(0, smallest, floor, () => true);
     // a little smaller is better than breaking a line that was typed
-    if (typed.length < 2 || lines.length === typed.length) return !wrapped || size >= wrapped.size * KEEP_BREAKS ? block : wrapped;
-    wrapped ??= block;
-    if (size < wrapped.size * KEEP_BREAKS) break;
+    const whole = (b: Headline): boolean => b.lines.length === typed.length;
+    if (typed.length < 2 || whole(best)) return best;
+    const last = Math.min(smallest, Math.floor((most - best.size * KEEP_BREAKS) / 4));
+    const kept = at(last);
+    return kept && whole(kept) ? largest((most - best.size) / 4 + 1, last, kept, whole) : best;
   }
-  if (wrapped) return wrapped;
   ctx.font = font(LEAST);
   const all = typed.flatMap((l) => wrapLines(ctx, l, maxW));
   const room = Math.max(1, Math.floor((maxH - LEAST) / Math.round(LEAST * lead)) + 1);
@@ -113,8 +131,17 @@ interface Prepared {
   crop: { x: number; y: number; w: number; h: number };
 }
 
+/** Reading a picture's pixels is worth doing once: it is asked for again at every edit of the card. */
+const crops = new WeakMap<Still, Prepared['crop']>();
+
 /** The part of a picture that is not see-through. */
 function cropOf(still: Still): Prepared['crop'] {
+  let crop = crops.get(still);
+  if (!crop) crops.set(still, (crop = scan(still)));
+  return crop;
+}
+
+function scan(still: Still): Prepared['crop'] {
   const k = Math.min(1, 256 / Math.max(still.width, still.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(still.width * k));
